@@ -177,6 +177,17 @@ test.describe('canvas rendering', () => {
     expect(await canvasSnapshot(page)).toMatchSnapshot('penrose5-default.png')
   })
 
+  // ── 7-fold sub-grid (14-gons, unions, shields) ───────────────────────────
+
+  test('7-fold sub-grid — default state', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await openTab(page, 0) // Tiling tab
+    await page.locator('.tiling-thumb-item[title="Quasi-periodic: 7-fold sub-grid (14-gons)"]').click()
+    await waitForRender(page)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('subgrid7-default.png')
+  })
+
   // ── Girih ─────────────────────────────────────────────────────────────────
 
   test('girih decagons-hexagons-bowties — default state', async ({ page }) => {
