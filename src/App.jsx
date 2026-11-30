@@ -68,6 +68,7 @@ const TILINGS = [
   { label: 'Quasi-periodic: 5-fold (Penrose P3)',          config: 'penrose' },
   { label: 'Quasi-periodic: 7-fold',                       config: 'penrose7' },
   { label: 'Quasi-periodic: 8-fold (Ammann-Beenker)',      config: 'penrose8' },
+  { label: 'Quasi-periodic: 7-fold sub-grid (14-gons)',    config: 'subgrid7' },
   // ── Girih (Persian strapwork tiles) ──────────────────────────────────────
   { label: 'Girih: Decagons & Bowties',                    config: 'girih-db' },
   { label: 'Girih: Decagons, Hexagons & Bowties',          config: 'girih-dhb' },

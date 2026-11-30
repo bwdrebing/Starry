@@ -74,7 +74,14 @@ function rayExitPolygon(origin, dir, vertices) {
 // thick=false → one variant; thick=true → [bplus (outer), bminus (inner)].
 function makeEdgeRays(vertices, thetaAt, delta, thick = false, bandWidth = 0.2) {
   const n = vertices.length
-  const c = centroid(vertices)
+  // Inward normal from the winding (left of each edge for positive signed
+  // area). Unlike a centroid test this is right for non-convex tiles too.
+  let area2 = 0
+  for (let i = 0; i < n; i++) {
+    const [ax, ay] = vertices[i], [bx, by] = vertices[(i + 1) % n]
+    area2 += ax * by - bx * ay
+  }
+  const inSign = area2 >= 0 ? 1 : -1
 
   const buildVariant = (deltaForEdge) => {
     const edges = []
@@ -83,8 +90,7 @@ function makeEdgeRays(vertices, thetaAt, delta, thick = false, bandWidth = 0.2) 
       const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
       const edgeDir = norm2D(sub2D(b, a))
       const edgeLen = Math.sqrt((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2)
-      let normal = rotate2D(edgeDir, Math.PI / 2)
-      if (dot2D(normal, sub2D(c, mid)) < 0) normal = [-normal[0], -normal[1]]
+      const normal = scale2D(rotate2D(edgeDir, Math.PI / 2), inSign)
 
       const edgeTheta = thetaAt(mid[0], mid[1])
       const offset = deltaForEdge(edgeTheta) * edgeLen * 0.5
@@ -118,14 +124,22 @@ function ensureClockwise(vertices) {
 }
 
 // Maps each edge i to the partner edge whose right ray pairs with edge i's
-// left ray. Convex tiles pair around a single cycle: i → (i+1+skip) % n.
-// Non-convex tiles with exactly two reflex vertices (girih bow ties) are
-// split at the reflex vertices into two edge chains, and each chain pairs as
-// its own closed cycle — the chain-closing pair meets across the waist — so
-// the motif stays inside each lobe instead of straddling the pinch.
-// `skip` only activates for cycles with strictly more than 6 edges; smaller
-// polygons keep their adjacent-edge motif.
-function buildPairMap(vertices, skip) {
+// left ray.
+//  • Convex tiles pair around a single cycle: i → (i+1+skip) % n. `skip` only
+//    activates for cycles with strictly more than 6 edges; smaller polygons
+//    keep their adjacent-edge motif.
+//  • Non-convex tiles with exactly two reflex vertices splitting them into
+//    two short chains (≤ 6 edges each — girih and 7-fold bow ties) are split
+//    at the reflex vertices, and each chain pairs as its own closed cycle —
+//    the chain-closing pair meets across the waist — so the motif stays
+//    inside each lobe instead of straddling the pinch.
+//  • Any other non-convex tile (2n-gon unions, irregular interstices) infers
+//    its pairing from the rays themselves (after Kaplan & Salesin): every
+//    left ray / right ray pair that meets inside the tile, with both legs
+//    inside the tile, is a candidate; candidates are taken greedily, shortest
+//    combined length first, never pairing the two edges either side of a
+//    reflex corner. Rays left over pair with the next free ray as a fallback.
+function buildPairMap(vertices, skip, thetaAt, delta) {
   const n = vertices.length
   let area = 0
   for (let i = 0; i < n; i++) {
@@ -143,6 +157,11 @@ function buildPairMap(vertices, skip) {
   }
 
   const pairWith = new Array(n)
+  const shortChains = reflex.length === 2 &&
+    (reflex[1] - reflex[0]) <= 6 && (n - (reflex[1] - reflex[0])) <= 6
+  if (reflex.length > 0 && !shortChains && thetaAt) {
+    return inferPairMap(vertices, thetaAt, delta, reflex)
+  }
   if (reflex.length === 2) {
     // edge k runs v[k] → v[k+1]; the chain starting at reflex vertex r owns
     // edges r, r+1, … up to (but not including) the other reflex vertex
@@ -156,6 +175,65 @@ function buildPairMap(vertices, skip) {
   } else {
     const s = n > 6 ? skip : 0
     for (let i = 0; i < n; i++) pairWith[i] = (i + 1 + s) % n
+  }
+  return pairWith
+}
+
+// Is segment a→b inside the polygon (endpoints may lie on the boundary)?
+function segmentInside(a, b, vertices) {
+  const n = vertices.length
+  const d = sub2D(b, a)
+  const len = Math.hypot(d[0], d[1])
+  if (len < 1e-9) return true
+  for (let i = 0; i < n; i++) {
+    const p = vertices[i], q = vertices[(i + 1) % n]
+    const e = sub2D(q, p)
+    const den = cross2D(d, e)
+    if (Math.abs(den) < 1e-12) continue
+    const ap = sub2D(p, a)
+    const t = cross2D(ap, e) / den
+    const u = cross2D(ap, d) / den
+    const tol = 1e-6
+    if (t > tol && t < 1 - tol && u > tol && u < 1 - tol) return false
+  }
+  return pointInPolygon([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], vertices)
+}
+
+function inferPairMap(vertices, thetaAt, delta, reflex) {
+  const n = vertices.length
+  const [edges] = makeEdgeRays(vertices, thetaAt, delta, false)
+  const isReflex = new Array(n).fill(false)
+  for (const r of reflex) isReflex[r] = true
+  const cands = []
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      if (i === j) continue
+      // Edges either side of a reflex corner: their rays diverge and would
+      // only meet in a deep spike — let them run on across the tile instead.
+      if ((j === (i + 1) % n && isReflex[j]) || (i === (j + 1) % n && isReflex[i])) continue
+      const A = edges[i].left, B = edges[j].right
+      const hit = rayIntersect(A.origin, A.dir, B.origin, B.dir)
+      if (!hit) continue
+      const [t, u, P] = hit
+      if (!segmentInside(A.origin, P, vertices) || !segmentInside(B.origin, P, vertices)) continue
+      cands.push({ i, j, cost: t + u })
+    }
+  }
+  cands.sort((x, y) => x.cost - y.cost)
+  const pairWith = new Array(n).fill(-1)
+  const rightUsed = new Array(n).fill(false)
+  for (const { i, j } of cands) {
+    if (pairWith[i] >= 0 || rightUsed[j]) continue
+    pairWith[i] = j
+    rightUsed[j] = true
+  }
+  // Fallback for anything unmatched: nearest free right ray going round.
+  for (let i = 0; i < n; i++) {
+    if (pairWith[i] >= 0) continue
+    for (let k = 1; k <= n; k++) {
+      const j = (i + k) % n
+      if (!rightUsed[j]) { pairWith[i] = j; rightUsed[j] = true; break }
+    }
   }
   return pairWith
 }
@@ -289,7 +367,7 @@ function buildThetaAt(shapes, parquetDirection, parquetFunction, theta, thetaMin
 function computeTileSegments(vertices, thetaAt, delta, thick, overlap, overlapGap, bandWidth, skip, outUnder, outOver) {
   const n = vertices.length
 
-  const pairWith = buildPairMap(vertices, skip)
+  const pairWith = buildPairMap(vertices, skip, thetaAt, delta)
 
   const allEdgeRays = makeEdgeRays(vertices, thetaAt, delta, thick, bandWidth)
 
@@ -552,7 +630,7 @@ function drawHankinRegions(ctx, shapes, thetaAt, delta, bandWidth, skip) {
     if (!raw || raw.length < 3) continue
     const vertices = ensureClockwise(raw)
     const n = vertices.length
-    const pairWith = buildPairMap(vertices, skip)
+    const pairWith = buildPairMap(vertices, skip, thetaAt, delta)
     const [edges] = makeEdgeRays(vertices, thetaAt, delta, false, bandWidth)
     const c = centroid(vertices)
 
@@ -651,7 +729,7 @@ export function drawHankin(ctx, shapes, theta = Math.PI / 4, delta = 0, debug = 
       const vertices = ensureClockwise(raw)
       const n = vertices.length
 
-      const pairWith = buildPairMap(vertices, skip)
+      const pairWith = buildPairMap(vertices, skip, thetaAt, delta)
       const allEdgeRays = makeEdgeRays(vertices, thetaAt, delta, thick, bandWidth)
       for (let di = 0; di < allEdgeRays.length; di++) {
         const edges = allEdgeRays[di]

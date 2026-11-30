@@ -30,6 +30,14 @@ Two tiling systems are supported:
 - Tile meta is `{ girih: true, kind }`. Girih tiles follow the global Density (skip) setting like any other polygon: at Density 2 the decagon pairs edge *i* with edge *i+3*, producing the classic {10/3} ten-pointed star, while hexagons and bow ties (cycles of 6 edges or fewer) keep their adjacent-edge knots at every Density. The canonical girih angle is θ = 36° (straps cross edges at 54°).
 - Both arrangements are verified combinatorially (interior vertex angles sum to 360°, every interior edge shared by exactly two tiles); the bow tie is non-convex and gets special motif handling (see edge pairing below).
 
+**7-fold sub-grid** (`src/subgrid.js`, config `subgrid7`)
+- After Bonner & Pelletier, *A 7-Fold System for Creating Islamic Geometric Patterns* (Bridges 2012): the 7-fold rhombus tiling is only a guide ("super tiles") for a finer sub-grid.
+- A regular 14-gon (circumradius R) sits on every rhombus vertex with a **vertex** pointing along every rhombus edge direction, so a corner of angle k·π/7 holds exactly k of its edges.
+- **Shield** tiles — heptagon vertices 1,2,4,5,7, same edge length a as the 14-gon (`shieldOnEdge`) — stand on 14-gon edges: base 4–5 on the edge, walls 2–4 / 5–7 (short diagonals, d = 2a·cos(π/7)) along the 14-gon's radial lines, so neighbouring shields share walls. In the narrowest rhombus the acute corner holds one 14-gon edge whose shield's walls run along both rhombus edges to the obtuse corners' 14-gon vertices, giving **S = 2R + d** and `rosetteRadius(S) = S / (2 + 4·sin(π/14)·cos(π/7)) ≈ 0.357·S`.
+- Overlapping 14-gons (only across the narrow rhombus's short diagonal) merge into **union** tiles (the "8"); the shields nestle into their crooks.
+- Shields are placed per rhombus, corners in order of increasing angle, each kept only if it stays inside its rhombus and overlaps no 14-gon or earlier shield. What remains of each rhombus is, in 7-fold, one of two shapes (all edges a, all angles multiples of π/7): an S-shaped 10-gon, kept as an **interstice** tile, or a 12-gon (angles 3,6,9,6,3,8,3,6,9,6,3,8 in π/7, recognised by `splitInterstice` from its angle signature). The 12-gon is split into two **bow ties** — each end v3…v7 (and v9…v1) closed by reflecting its notch vertex v5 (v11) across the line through the midpoints of v3v4 & v6v7 (v9v10 & v0v1) — plus a middle equilateral 8-gon interstice.
+- Meta `{ subgrid: true, kind: 'rosette' | 'union' | 'shield' | 'bowtie' | 'interstice' }`. Tiles scale with min(W, H) only, so `getSubgrid` generates once per symmetry at a reference size and rescales (~1 s cold).
+
 ### 2. Hankin Motif (`src/hankin.js`)
 
 The core algorithm. For every polygon in the tiling:
@@ -40,7 +48,9 @@ The core algorithm. For every polygon in the tiling:
 
 #### Edge pairing (`buildPairMap`)
 
-Ray pairing is computed by `buildPairMap(vertices, skip)`. Convex tiles pair edge *i* with edge *i+1+skip* around a single cycle (skip only activates for cycles with strictly more than 6 edges, so hexagons and smaller polygons always pair adjacent edges). Tiles with **exactly two reflex vertices** — the girih bow tie — are split at the reflex vertices into two 3-edge chains, and each chain pairs as its own closed cycle: the chain-closing pair meets across the waist, so each lobe gets a self-contained motif instead of straps straddling the concave pinch. The detection is purely geometric (no tile metadata), so it works identically through the motif cache's canonical frame.
+Ray pairing is computed by `buildPairMap(vertices, skip)`. Convex tiles pair edge *i* with edge *i+1+skip* around a single cycle (skip only activates for cycles with strictly more than 6 edges, so hexagons and smaller polygons always pair adjacent edges). Tiles with **exactly two reflex vertices** — the girih bow tie — are split at the reflex vertices into two 3-edge chains, and each chain pairs as its own closed cycle: the chain-closing pair meets across the waist, so each lobe gets a self-contained motif instead of straps straddling the concave pinch. Only short chains (≤ 6 edges each) use this; any other non-convex tile — 2n-gon unions, the sub-grid's irregular interstices — **infers** its pairing (`inferPairMap`, after Kaplan & Salesin): every left/right ray pair that meets inside the tile with both legs inside it is a candidate, taken greedily shortest-combined-length first, never pairing the two edges either side of a reflex corner (their rays diverge into a spike), so waist rays run on across the tile. The detection is purely geometric (no tile metadata), so it works identically through the motif cache's canonical frame. Inward edge normals come from the polygon's winding, not a centroid test, so they are right for non-convex tiles too.
+
+For the 7-fold sub-grid, the paper's 14-s*k* pattern families correspond to θ = 90° − k·(180°/14): 14-s2 = 64.29°, s3 = 51.43°, s4 = 38.57°, s5 = 25.71°.
 
 #### Thick mode
 
@@ -186,6 +196,7 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 | `src/spiral.js` | Spiral Truchet arcs: polyline sampling and spiral-boundary occlusion |
 | `src/penrose.js` | Quasi-periodic tiling via de Bruijn multigrid |
 | `src/girih.js` | Periodic girih tilings (decagon / hexagon / bow tie) |
+| `src/subgrid.js` | 7-fold sub-grid: 14-gons, unions, shields, interstices over the rhombus tiling |
 | `src/AntwerpCanvas.jsx` | Canvas component, rAF loop, Antwerp tiling, SVG export |
 | `src/App.jsx` | Root component, all UI controls and state |
 | `src/StarryCanvas.jsx` | Decorative starfield background canvas |
