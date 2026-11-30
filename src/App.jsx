@@ -29,9 +29,9 @@ const TILINGS = [
   { label: '1-Uniform: 6³ — Hexagonal',                  config: '6/m30/r(h1)' },
   { label: '1-Uniform: (3.6)² — Trihexagonal',           config: '6-3-6/m30/r(v4)' },
   { label: '1-Uniform: 3.4.6.4 — Rhombitrihexagonal',    config: '6-4-3/m30/r(c2)' },
-  { label: '1-Uniform: 4.6.12 — Truncated Trihexagonal', config: '12-6,4/m30/r(c2)' },
-  { label: '1-Uniform: 3.12² — Truncated Hexagonal',     config: '12-3/m30/r(h3)' },
-  { label: '1-Uniform: 4.8² — Truncated Square',         config: '8-4/m90/r(h4)' },
+  { label: '1-Uniform: 4.6.12 — Truncated Trihexagonal', config: '12-6,4/m30/r(c2)', holly: true },
+  { label: '1-Uniform: 3.12² — Truncated Hexagonal',     config: '12-3/m30/r(h3)', holly: true },
+  { label: '1-Uniform: 4.8² — Truncated Square',         config: '8-4/m90/r(h4)', holly: true },
   { label: '1-Uniform: 3³.4² — Elongated Triangular',    config: '4-3/m90/r(h2)' },
   { label: '1-Uniform: 3⁴.6 — Snub Hexagonal',           config: '6-3-3/r60/r(h5)' },
   // ── 2-Uniform ────────────────────────────────────────────────────────────
@@ -56,8 +56,8 @@ const TILINGS = [
   { label: '3-Uniform: [(3⁶)²; 3³.4²]²',                 config: '4-3-3-3-3/m90/r(h2)/m(h22)' },
   { label: '3-Uniform: (3.4.6.4)²; 3.4².6',              config: '6-4-3,4-6,3/m30/r(c2)' },
   // ── 3-Uniform (3 vertex types) ───────────────────────────────────────────
-  { label: '3-Uniform: 3.4².6; 3.6.3.6; 4.6.12',         config: '12-6,4-3,3,4/m30/r(c5)' },
-  { label: '3-Uniform: 3⁶; 3².4.12; 4.6.12',             config: '12-3,4,6-3/m60/m(c5)' },
+  { label: '3-Uniform: 3.4².6; 3.6.3.6; 4.6.12',         config: '12-6,4-3,3,4/m30/r(c5)', holly: true },
+  { label: '3-Uniform: 3⁶; 3².4.12; 4.6.12',             config: '12-3,4,6-3/m60/m(c5)', holly: true },
   { label: '3-Uniform: 3⁶; 3².4.3.4; 3.4².6',            config: '3-4-3,4-6/m30/r(c5)' },
   { label: '3-Uniform: 3⁶; 3³.4²; 3².4.3.4',             config: '3-4-3-3/m30/r(h6)' },
   { label: '3-Uniform: 3⁶; 3³.4²; 3.4.6.4',              config: '6-4-3,4-3,3/m30/r(c5)' },
@@ -104,6 +104,7 @@ export default function App() {
   const [hollyVine, setHollyVine] = useState(0.46)
   const [hollyWreath, setHollyWreath] = useState(0.27)
   const [hollyBerries, setHollyBerries] = useState(3)
+  const [hollyLeafScale, setHollyLeafScale] = useState(1)
   const [activeTab, setActiveTab] = useState('motif')
   const [tilingScrolled, setTilingScrolled] = useState(false)
   const [selectedTileIdx, setSelectedTileIdx] = useState(-1)
@@ -269,6 +270,7 @@ export default function App() {
           hollyVine={hollyVine}
           hollyWreath={hollyWreath}
           hollyBerries={hollyBerries}
+          hollyLeafScale={hollyLeafScale}
           onParquetParamChange={updates => {
             if (updates.linearAngle !== undefined) setLinearAngle(updates.linearAngle)
             if (updates.centerX !== undefined) setParquetCenterX(updates.centerX)
@@ -378,6 +380,7 @@ export default function App() {
                         </div>
                       </div>
                     </div>
+                    {currentTiling.config === 'penrose' ? (<>
                     <div className="prop-row">
                       <span className="prop-label">Vine</span>
                       <div className="prop-control">
@@ -394,6 +397,16 @@ export default function App() {
                       </div>
                       <span className="prop-value">{hollyWreath.toFixed(2)}</span>
                     </div>
+                    </>) : (
+                    <div className="prop-row">
+                      <span className="prop-label">Leaves</span>
+                      <div className="prop-control">
+                        <input id="holly-leaf-slider" type="range" min={0.6} max={1.3} step={0.05}
+                          value={hollyLeafScale} onChange={e => setHollyLeafScale(Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{hollyLeafScale.toFixed(2)}×</span>
+                    </div>
+                    )}
                     <div className="prop-row">
                       <span className="prop-label">Berries</span>
                       <div className="prop-control">

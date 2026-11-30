@@ -40,7 +40,7 @@ const TAU = Math.PI * 2
 export const HOLLY_PALETTES = {
   cream: {
     label: 'Cream',
-    groundThick: '#e8dcc0', groundThin: '#d6c79e',
+    ground: { a: '#e8dcc0', b: '#d6c79e', c: '#c9b98a', d: '#b9a46e' },
     grout: '#a8957000', groutLine: 'rgba(92,72,44,0.35)',
     outline: '#2b2118',
     stem: '#6a4e2e',
@@ -50,7 +50,7 @@ export const HOLLY_PALETTES = {
   },
   sage: {
     label: 'Sage',
-    groundThick: '#a9b48c', groundThin: '#c9c39a',
+    ground: { a: '#c9c39a', b: '#a9b48c', c: '#93a079', d: '#d8c792' },
     groutLine: 'rgba(48,46,30,0.35)',
     outline: '#241e15',
     stem: '#5a4127',
@@ -60,7 +60,7 @@ export const HOLLY_PALETTES = {
   },
   midnight: {
     label: 'Midnight',
-    groundThick: '#2f4054', groundThin: '#3b4c5c',
+    ground: { a: '#2f4054', b: '#3b4c5c', c: '#47566a', d: '#283646' },
     groutLine: 'rgba(10,14,20,0.55)',
     outline: '#141312',
     stem: '#8a6a40',
@@ -187,11 +187,15 @@ function berryCluster(out, cx, cy, rot, br, n) {
   }
 }
 
-// Build the display list for a Penrose P3 tiling.
+// Penrose P3 display list.
 //   vine     — v, the vine crossing fraction (see header)
 //   wreath   — w, wreath ring radius as a fraction of edge length
 //   berries  — berry count per wreath cluster (0 = none)
-export function buildHolly(shapes, { vine = 0.46, wreath = 0.27, berries = 3 } = {}) {
+export function buildHolly(shapes, opts = {}) {
+  return shapes[0]?.[1]?.vindex ? buildPenroseHolly(shapes, opts) : buildPolygonHolly(shapes, opts)
+}
+
+function buildPenroseHolly(shapes, { vine = 0.46, wreath = 0.27, berries = 3 } = {}) {
   const out = {
     tiles: [],      // { d, fill }
     edges: [],      // grout lines (one path)
@@ -230,7 +234,7 @@ export function buildHolly(shapes, { vine = 0.46, wreath = 0.27, berries = 3 } =
     let d = `M${f(pts[0][0])} ${f(pts[0][1])}`
     for (let i = 1; i < 4; i++) d += `L${f(pts[i][0])} ${f(pts[i][1])}`
     d += 'Z'
-    out.tiles.push({ d, thick, jit })
+    out.tiles.push({ d, ground: thick ? 'a' : 'b', jit })
     edgeD += d
 
     // Vine radius: v in s≡0 tiles, 1 − v in s≡1 tiles.
@@ -333,10 +337,196 @@ export function buildHolly(shapes, { vine = 0.46, wreath = 0.27, berries = 3 } =
   return out
 }
 
+// ── Regular-polygon tilings ──────────────────────────────────────────────────
+//
+// For edge-to-edge tilings by regular polygons (all edges length L) the rule
+// is simpler: every vine crosses every edge at its midpoint, perpendicular to
+// it.  Then *any* choice of vines inside a tile joins its neighbours, so each
+// polygon is free to pick a design that suits its size.
+//
+// Within an n-gon, the midpoint of edge i is joined to those of edges i ± k
+// by a circular arc centred where the two edge lines meet: the centre lies on
+// both edge lines, so the arc meets each edge at a right angle.  k = 1 gives
+// arcs around the corners (radius L/2); large polygons use k = round(n/4), a
+// curved star that leaves a big open medallion in the middle.
+//
+// Leaf size then follows the space available: each leaf is sized to the
+// distance along its ray to the nearest vine, so octagons and dodecagons get
+// a large central rosette, hexagons a medium one, squares and triangles small
+// sprigs or a single berry.  Leaves along each corner's bisector meet at the
+// tiling's vertices as small rosettes, with berries at their centre.
+
+function lineIntersect(p1, d1, p2, d2) {
+  const den = d1[0] * d2[1] - d1[1] * d2[0]
+  if (Math.abs(den) < 1e-9) return null
+  const t = ((p2[0] - p1[0]) * d2[1] - (p2[1] - p1[1]) * d2[0]) / den
+  return [p1[0] + d1[0] * t, p1[1] + d1[1] * t]
+}
+
+// Distance along the ray (o, unit u) to the first point on any arc.
+function rayToArcs(o, u, arcs) {
+  let best = Infinity
+  for (const a of arcs) {
+    const fx = o[0] - a.c[0], fy = o[1] - a.c[1]
+    const b = fx * u[0] + fy * u[1]
+    const disc = b * b - (fx * fx + fy * fy - a.r * a.r)
+    if (disc < 0) continue
+    const sq = Math.sqrt(disc)
+    for (const t of [-b - sq, -b + sq]) {
+      if (t <= 1e-6 || t >= best) continue
+      const ang = Math.atan2(fy + u[1] * t, fx + u[0] * t)
+      let rel = (ang - a.a1) * Math.sign(a.d)
+      rel = ((rel % TAU) + TAU) % TAU
+      if (rel <= Math.abs(a.d) + 1e-9) best = t
+    }
+  }
+  return best
+}
+
+const ptKey = p => `${Math.round(p[0] * 10)},${Math.round(p[1] * 10)}`
+
+function groundFor(n) {
+  return n >= 8 ? 'a' : n === 6 ? 'c' : n === 4 ? 'b' : 'd'
+}
+
+function buildPolygonHolly(shapes, { leafScale = 1, berries = 3 } = {}) {
+  const out = { tiles: [], edges: '', vines: [], rings: [], leaves: [], veins: [], berries: [], highlights: [] }
+  const vertexLeaves = new Map()   // vertex key → { c, n, size }
+  let edgeD = ''
+  let Lsum = 0, Lcount = 0
+
+  for (const [raw, meta] of shapes) {
+    if (!raw || raw.length < 3 || meta?.girih || meta?.multigrid) continue
+    const n = raw.length
+    // Work clockwise-agnostic: everything below is computed from geometry.
+    const pts = raw
+    const cx = pts.reduce((a, p) => a + p[0], 0) / n
+    const cy = pts.reduce((a, p) => a + p[1], 0) / n
+    const ctr = [cx, cy]
+    const L = Math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1])
+    Lsum += L; Lcount++
+    const jit = hash01(cx, cy)
+
+    let d = `M${f(pts[0][0])} ${f(pts[0][1])}`
+    for (let i = 1; i < n; i++) d += `L${f(pts[i][0])} ${f(pts[i][1])}`
+    d += 'Z'
+    out.tiles.push({ d, ground: groundFor(n), jit })
+    edgeD += d
+
+    // Edge i runs pts[i] → pts[i+1].
+    const mids = [], dirs = []
+    for (let i = 0; i < n; i++) {
+      const a = pts[i], b = pts[(i + 1) % n]
+      mids.push([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2])
+      dirs.push([(b[0] - a[0]) / L, (b[1] - a[1]) / L])
+    }
+
+    // ── Vines ──
+    const k = n >= 12 ? Math.round(n / 4) : 1
+    const arcs = []
+    for (let i = 0; i < n; i++) {
+      const j = (i + k) % n
+      const P = lineIntersect(mids[i], dirs[i], mids[j], dirs[j])
+      if (!P) continue
+      const r = Math.hypot(mids[i][0] - P[0], mids[i][1] - P[1])
+      // Minor arc from M_i to M_j: it bows away from P, into the tile.
+      const arc = cornerArc(P, mids[i], mids[j], r)
+      arcs.push(arc)
+      out.vines.push(arcPath(arc))
+    }
+
+    // ── Central medallion ──
+    // Free radius: how far the centre is from the nearest vine.
+    let free = Infinity
+    for (const a of arcs) free = Math.min(free, Math.hypot(a.c[0] - cx, a.c[1] - cy) - a.r)
+    const big = free > 0.3 * L
+    const br = Math.min(0.14 * L, Math.max(0.045 * L, free * 0.16))
+    if (big) {
+      // n leaves radiating from the centre toward the gaps between vines,
+      // alternating large and small on polygons with eight or more sides.
+      const nLeaf = n
+      const phase = Math.atan2(mids[0][1] - cy, mids[0][0] - cx) + Math.PI / n
+      for (let i = 0; i < nLeaf; i++) {
+        const a = phase + i * TAU / nLeaf
+        const u = [Math.cos(a), Math.sin(a)]
+        const reach = rayToArcs(ctr, u, arcs)
+        const alt = n >= 8 && i % 2 === 1 ? 0.62 : 1
+        const start = br * (berries > 1 ? 1.6 : 0.9)
+        const len = Math.min((reach - start) * 1.08, 0.95 * L) * alt * leafScale
+        if (len < 0.12 * L) continue
+        const lp = leafPaths([cx + u[0] * start, cy + u[1] * start], u, len, len * (alt < 1 ? 0.5 : 0.46))
+        out.leaves.push({ d: lp.outline, shade: (jit + i * 0.37) % 1 })
+        out.veins.push(lp.vein)
+      }
+      // A second, inner ring of small leaves between the big ones on the
+      // largest tiles, so sizes step down toward the berries.
+      if (n >= 12) {
+        for (let i = 0; i < nLeaf; i += 2) {
+          const a = phase + (i + 0.5) * TAU / nLeaf
+          const u = [Math.cos(a), Math.sin(a)]
+          const start = br * 1.5
+          const len = Math.min(free * 0.55, 0.45 * L) * leafScale
+          const lp = leafPaths([cx + u[0] * start, cy + u[1] * start], u, len, len * 0.5)
+          out.leaves.push({ d: lp.outline, shade: (jit + i * 0.21 + 0.5) % 1 })
+          out.veins.push(lp.vein)
+        }
+      }
+    }
+    if (berries > 0) {
+      const nb = big ? berries : 1
+      berryCluster(out, cx, cy, jit * TAU, big ? br : Math.min(br, Math.max(0.04 * L, free * 0.6)), nb)
+    }
+
+    // ── Corner leaves ──
+    // Along each corner's bisector, sized to the space before the nearest
+    // vine.  They meet at the tiling's vertices as rosettes.
+    for (let i = 0; i < n; i++) {
+      const V = pts[i]
+      const ux = cx - V[0], uy = cy - V[1]
+      const ul = Math.hypot(ux, uy)
+      const u = [ux / ul, uy / ul]
+      const reach = rayToArcs(V, u, arcs)
+      const start = 0.06 * L
+      const len = Math.min((reach - start) * 0.82, 0.5 * L) * leafScale
+      if (!(len > 0.14 * L)) continue
+      const lp = leafPaths([V[0] + u[0] * start, V[1] + u[1] * start], u, len, len * 0.5)
+      out.leaves.push({ d: lp.outline, shade: hash01(V[0] + cx, V[1] + cy) })
+      out.veins.push(lp.vein)
+      const key = ptKey(V)
+      const e = vertexLeaves.get(key)
+      if (e) e.n++
+      else vertexLeaves.set(key, { c: V, n: 1 })
+    }
+  }
+
+  const L = Lcount ? Lsum / Lcount : 1
+  if (berries > 0) {
+    for (const { c, n } of vertexLeaves.values()) {
+      if (n >= 2) berryCluster(out, c[0], c[1], hash01(c[0], c[1]) * TAU, 0.06 * L, Math.min(berries, 3))
+    }
+    // Small berries where the vines fork at each edge midpoint.
+    const seen = new Set()
+    for (const [raw, meta] of shapes) {
+      if (!raw || raw.length < 3 || meta?.girih || meta?.multigrid) continue
+      for (let i = 0; i < raw.length; i++) {
+        const a = raw[i], b = raw[(i + 1) % raw.length]
+        const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+        const key = ptKey(m)
+        if (seen.has(key)) continue
+        seen.add(key)
+        berryCluster(out, m[0], m[1], 0, 0.045 * L, 1)
+      }
+    }
+  }
+  out.edges = edgeD
+  out.L = L
+  return out
+}
+
 // ── Rendering ────────────────────────────────────────────────────────────────
 
 function groundColour(pal, tile) {
-  const base = tile.thick ? pal.groundThick : pal.groundThin
+  const base = pal.ground[tile.ground] ?? pal.ground.a
   return shade(base, (tile.jit - 0.5) * 0.06)
 }
 

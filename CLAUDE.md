@@ -116,8 +116,12 @@ original analytic path untouched, so its output is unchanged.
 A **tile-set motif**: instead of overlaying straps, every tile carries its own
 illustrated design (flat matte glaze, dark raised outline around each colour
 field — Arts & Crafts art-tile style), and the designs join seamlessly across
-edges. Currently defined only for the 5-fold Penrose P3 tiling (TILINGS entry
-flag `holly: true`; Motif → Type → Holly).
+edges. Defined for the 5-fold Penrose P3 tiling and for tilings of regular
+polygons; the TILINGS entry flag `holly: true` enables it (Penrose plus the
+tilings containing octagons or dodecagons). Motif → Type → Holly.
+`buildHolly` dispatches on `meta.vindex`.
+
+#### Penrose P3
 
 It is driven by the de Bruijn **vertex index** that `generateMultigrid` records
 per vertex (`meta.vindex`, Σk over the families; `meta.symmetry` is also
@@ -136,6 +140,23 @@ so they meet the edge perpendicularly and the join is tangent-continuous.
   sits at its centre.
 - **Free corners** (extreme, class 1/2) — a leaf along the thick tile's long
   diagonal; where ≥2 radiating leaves meet at a vertex, a berry cluster.
+
+#### Regular-polygon tilings
+
+Every vine crosses every edge at its midpoint, perpendicular to it, so any
+per-tile choice of vines joins its neighbours. In an n-gon the midpoint of edge
+i joins those of edges i ± k by an arc centred where the two edge lines meet
+(that centre lies on both lines, so the arc is perpendicular to both). k = 1
+(corner arcs of radius L/2, closing into a ring around every vertex) for
+n ≤ 8; k = round(n/4) for dodecagons, a curved star. Leaf size follows the
+space: each leaf is sized by ray-casting to the nearest vine (`rayToArcs`), so
+octagons and dodecagons get large central sprays (alternating big/small
+leaves, bigger berries), while squares and triangles get small sprigs. Corner
+leaves meet as rosettes at vertices, with small berries where vines fork at
+edge midpoints. Ground colour is chosen by side count. Controls: Glaze,
+Leaves (`hollyLeafScale`), Berries.
+
+#### Rendering
 
 `buildHolly(shapes, opts)` returns a display list of SVG path strings, which
 `drawHolly` renders through cached `Path2D`s (the canvas caches the list per
@@ -166,7 +187,7 @@ All state lives in `App`. Key controls:
 | Width | `bandWidth` | Half-width of thick bands (0.01–0.5) |
 | Type | `motifType` | Hankin motif, Truchet arcs (triangular / square tilings only) or Holly (Penrose P3 only) |
 | Arcs | `truchetSpiral` | Truchet arcs as rings (`0`) or spirals (`±1` for chirality) |
-| Glaze / Vine / Wreath / Berries | `hollyPalette`, `hollyVine`, `hollyWreath`, `hollyBerries` | Holly tile-set palette and geometry |
+| Glaze / Vine / Wreath / Leaves / Berries | `hollyPalette`, `hollyVine`, `hollyWreath`, `hollyLeafScale`, `hollyBerries` | Holly tile-set palette and geometry (Vine/Wreath: Penrose; Leaves: polygon tilings) |
 
 `overlap` is always set equal to `thick` (`overlap={thick}` in JSX), so overlap rendering is inseparable from thick mode in the current UI.
 
@@ -217,7 +238,7 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 | `src/squareTruchet.js` | Square Truchet tiling, arc drawing and tile editing |
 | `src/spiral.js` | Spiral Truchet arcs: polyline sampling and spiral-boundary occlusion |
 | `src/penrose.js` | Quasi-periodic tiling via de Bruijn multigrid |
-| `src/holly.js` | Holly & berries tile-set motif for Penrose P3 |
+| `src/holly.js` | Holly & berries tile-set motif (Penrose P3 and regular-polygon tilings) |
 | `src/girih.js` | Periodic girih tilings (decagon / hexagon / bow tie) |
 | `src/AntwerpCanvas.jsx` | Canvas component, rAF loop, Antwerp tiling, SVG export |
 | `src/App.jsx` | Root component, all UI controls and state |

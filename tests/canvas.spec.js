@@ -203,6 +203,18 @@ test.describe('canvas rendering', () => {
     expect(await canvasSnapshot(page)).toMatchSnapshot('penrose5-holly-midnight.png')
   })
 
+  test('truncated square 4.8² — holly motif', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await openTab(page, 0) // Tiling tab
+    await page.locator('.tiling-thumb-item[title="1-Uniform: 4.8² — Truncated Square"]').click()
+    await waitForRender(page)
+    await openTab(page, 1) // Motif tab
+    await page.getByRole('button', { name: 'Holly' }).click()
+    await page.waitForTimeout(80)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('trunc-square-holly.png')
+  })
+
   // ── Girih ─────────────────────────────────────────────────────────────────
 
   test('girih decagons-hexagons-bowties — default state', async ({ page }) => {

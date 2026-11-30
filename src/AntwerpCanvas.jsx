@@ -74,7 +74,7 @@ function pointInPoly(px, py, pts) {
   return inside
 }
 
-const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSize = 48, mode = 'tiling', theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, showMotif = true, parquetDirection = 'none', thetaMin = Math.PI / 4, thetaMax = Math.PI / 4, radius = 1, parquetFunction = 'wave-ltr', animSpeed = 1, onTileClick = null, selectedTileIdx = -1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, onParquetParamChange = null, skip = 0, truchetSpiral = 0, motifType = 'hankin', hollyPalette = 'cream', hollyVine = 0.46, hollyWreath = 0.27, hollyBerries = 3 }, ref) {
+const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSize = 48, mode = 'tiling', theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, showMotif = true, parquetDirection = 'none', thetaMin = Math.PI / 4, thetaMax = Math.PI / 4, radius = 1, parquetFunction = 'wave-ltr', animSpeed = 1, onTileClick = null, selectedTileIdx = -1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, onParquetParamChange = null, skip = 0, truchetSpiral = 0, motifType = 'hankin', hollyPalette = 'cream', hollyVine = 0.46, hollyWreath = 0.27, hollyBerries = 3, hollyLeafScale = 1 }, ref) {
   const canvasRef = useRef(null)
   const allShapesRef = useRef([])
   const shapesRef = useRef([])
@@ -105,7 +105,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
   const skipRef = useRef(skip)
   const truchetSpiralRef = useRef(truchetSpiral)
   const motifTypeRef = useRef(motifType)
-  const hollyOptsRef = useRef({ palette: hollyPalette, vine: hollyVine, wreath: hollyWreath, berries: hollyBerries })
+  const hollyOptsRef = useRef({ palette: hollyPalette, vine: hollyVine, wreath: hollyWreath, berries: hollyBerries, leafScale: hollyLeafScale })
   const hollyCacheRef = useRef(null)
   const boundsRef = useRef({ minX: -200, maxX: 200, minY: -200, maxY: 200, maxR: 200 })
   const isTruchetRef        = useRef(false)
@@ -141,22 +141,26 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     if (bMaxR > 0) boundsRef.current = { minX: bMinX, maxX: bMaxX, minY: bMinY, maxY: bMaxY, maxR: bMaxR }
   }, [])
 
-  // Holly is a Penrose P3 tile set: it needs the 5-fold multigrid's vertex
-  // indices, and only replaces the motif while the motif is visible.
+  // Holly is a tile set for Penrose P3 (it needs the 5-fold multigrid's
+  // vertex indices) or for tilings by regular polygons; it only replaces the
+  // motif while the motif is visible.
   function isHollyActive() {
-    const m = shapesRef.current[0]?.[1]
-    return modeRef.current === 'motif' && motifTypeRef.current === 'holly' && showMotifRef.current &&
-      m?.multigrid && m.symmetry === 5 && !!m.vindex
+    const first = shapesRef.current[0]
+    if (!first || modeRef.current !== 'motif' || motifTypeRef.current !== 'holly' || !showMotifRef.current) return false
+    const m = first[1]
+    if (m?.multigrid) return m.symmetry === 5 && !!m.vindex
+    return !m?.girih && !m?.truchet && !m?.squareTruchet
   }
 
   // The holly display list depends only on the visible shapes and the holly
   // geometry options, so pan / zoom redraws reuse it.
   function getHollyList() {
-    const { vine, wreath, berries } = hollyOptsRef.current
+    const { vine, wreath, berries, leafScale } = hollyOptsRef.current
     const c = hollyCacheRef.current
-    if (c && c.shapes === shapesRef.current && c.vine === vine && c.wreath === wreath && c.berries === berries) return c.list
-    const list = buildHolly(shapesRef.current, { vine, wreath, berries })
-    hollyCacheRef.current = { shapes: shapesRef.current, vine, wreath, berries, list }
+    if (c && c.shapes === shapesRef.current && c.vine === vine && c.wreath === wreath &&
+        c.berries === berries && c.leafScale === leafScale) return c.list
+    const list = buildHolly(shapesRef.current, { vine, wreath, berries, leafScale })
+    hollyCacheRef.current = { shapes: shapesRef.current, vine, wreath, berries, leafScale, list }
     return list
   }
 
@@ -373,10 +377,10 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     skipRef.current = skip
     truchetSpiralRef.current = truchetSpiral
     motifTypeRef.current = motifType
-    hollyOptsRef.current = { palette: hollyPalette, vine: hollyVine, wreath: hollyWreath, berries: hollyBerries }
+    hollyOptsRef.current = { palette: hollyPalette, vine: hollyVine, wreath: hollyWreath, berries: hollyBerries, leafScale: hollyLeafScale }
     applyRadius()
     draw()
-  }, [mode, theta, delta, debug, thick, overlap, overlapGap, bandWidth, showMotif, parquetDirection, thetaMin, thetaMax, radius, parquetFunction, animSpeed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale, onParquetParamChange, skip, truchetSpiral, motifType, hollyPalette, hollyVine, hollyWreath, hollyBerries, applyRadius, draw])
+  }, [mode, theta, delta, debug, thick, overlap, overlapGap, bandWidth, showMotif, parquetDirection, thetaMin, thetaMax, radius, parquetFunction, animSpeed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale, onParquetParamChange, skip, truchetSpiral, motifType, hollyPalette, hollyVine, hollyWreath, hollyBerries, hollyLeafScale, applyRadius, draw])
 
   // Animation loop for time-based function mode
   useEffect(() => {
