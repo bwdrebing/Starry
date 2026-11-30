@@ -177,6 +177,32 @@ test.describe('canvas rendering', () => {
     expect(await canvasSnapshot(page)).toMatchSnapshot('penrose5-default.png')
   })
 
+  test('penrose 5-fold — holly motif', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await openTab(page, 0) // Tiling tab
+    await page.locator('.tiling-thumb-item[title="Quasi-periodic: 5-fold (Penrose P3)"]').click()
+    await waitForRender(page)
+    await openTab(page, 1) // Motif tab
+    await page.getByRole('button', { name: 'Holly' }).click()
+    await page.waitForTimeout(80)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('penrose5-holly.png')
+  })
+
+  test('penrose 5-fold — holly motif, midnight glaze, no berries', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await openTab(page, 0) // Tiling tab
+    await page.locator('.tiling-thumb-item[title="Quasi-periodic: 5-fold (Penrose P3)"]').click()
+    await waitForRender(page)
+    await openTab(page, 1) // Motif tab
+    await page.getByRole('button', { name: 'Holly' }).click()
+    await page.getByRole('button', { name: 'Midnight' }).click()
+    await page.locator('.seg-ctrl button', { hasText: /^0$/ }).click()
+    await setSlider(page, '#holly-wreath-slider', 0.2)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('penrose5-holly-midnight.png')
+  })
+
   // ── Girih ─────────────────────────────────────────────────────────────────
 
   test('girih decagons-hexagons-bowties — default state', async ({ page }) => {

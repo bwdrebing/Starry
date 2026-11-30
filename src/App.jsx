@@ -4,6 +4,7 @@ import AntwerpCanvas from './AntwerpCanvas'
 import TilingThumbnail from './TilingThumbnail'
 import { VERTEX_COLORS } from './truchet'
 import { SQUARE_VERTEX_COLORS } from './squareTruchet'
+import { HOLLY_PALETTES } from './holly'
 import './App.css'
 
 const TILING_GROUPS = [
@@ -65,7 +66,7 @@ const TILINGS = [
   { label: '3-Uniform: [3⁶; 3⁴.6; 3.6.3.6]³',            config: '3-3-6/r60/r(v4)' },
   { label: '3-Uniform: [3².6²; 3.6.3.6; 6³]¹',           config: '6-6-3,3,3/r60/r(h2)' },
   // ── Quasi-periodic ───────────────────────────────────────────────────────
-  { label: 'Quasi-periodic: 5-fold (Penrose P3)',          config: 'penrose' },
+  { label: 'Quasi-periodic: 5-fold (Penrose P3)',          config: 'penrose', holly: true },
   { label: 'Quasi-periodic: 7-fold',                       config: 'penrose7' },
   { label: 'Quasi-periodic: 8-fold (Ammann-Beenker)',      config: 'penrose8' },
   // ── Girih (Persian strapwork tiles) ──────────────────────────────────────
@@ -78,7 +79,7 @@ const TILINGS = [
 export default function App() {
   const canvasRef = useRef(null)
   const [tilingIndex, setTilingIndex] = useState(0)
-  const [motifType, setMotifType] = useState('hankin') // 'hankin' | 'truchet'
+  const [motifType, setMotifType] = useState('hankin') // 'hankin' | 'truchet' | 'holly'
   const [showMotif, setShowMotif] = useState(true)
   const [thetaDeg, setThetaDeg] = useState(45)
   const [parquetDirection, setParquetDirection] = useState('none')
@@ -99,6 +100,10 @@ export default function App() {
   const [bandWidth, setBandWidth] = useState(0.2)
   const [skip, setSkip] = useState(0)
   const [truchetSpiral, setTruchetSpiral] = useState(0)  // 0 = rings, ±1 = spiral chirality
+  const [hollyPalette, setHollyPalette] = useState('cream')
+  const [hollyVine, setHollyVine] = useState(0.46)
+  const [hollyWreath, setHollyWreath] = useState(0.27)
+  const [hollyBerries, setHollyBerries] = useState(3)
   const [activeTab, setActiveTab] = useState('motif')
   const [tilingScrolled, setTilingScrolled] = useState(false)
   const [selectedTileIdx, setSelectedTileIdx] = useState(-1)
@@ -107,6 +112,8 @@ export default function App() {
 
   const currentTiling   = TILINGS[tilingIndex]
   const hasTruchet      = !!currentTiling.truchetConfig
+  const hasHolly        = !!currentTiling.holly
+  const isHolly         = motifType === 'holly' && hasHolly
   const isAnyTruchet    = motifType === 'truchet' && hasTruchet
   const effectiveConfig = isAnyTruchet ? currentTiling.truchetConfig : currentTiling.config
   const isTruchet       = effectiveConfig === 'truchet'
@@ -211,7 +218,8 @@ export default function App() {
 
   useEffect(() => {
     setRadius(0.15)
-    if (!TILINGS[tilingIndex].truchetConfig) setMotifType('hankin')
+    const t = TILINGS[tilingIndex]
+    setMotifType(m => (m === 'truchet' && !t.truchetConfig) || (m === 'holly' && !t.holly) ? 'hankin' : m)
   }, [tilingIndex])
 
   // Scroll the selected tiling into view after the panel opens
@@ -256,6 +264,11 @@ export default function App() {
           ellipseMinorScale={ellipseMinorScale}
           skip={skip}
           truchetSpiral={truchetSpiral}
+          motifType={isHolly ? 'holly' : 'hankin'}
+          hollyPalette={hollyPalette}
+          hollyVine={hollyVine}
+          hollyWreath={hollyWreath}
+          hollyBerries={hollyBerries}
           onParquetParamChange={updates => {
             if (updates.linearAngle !== undefined) setLinearAngle(updates.linearAngle)
             if (updates.centerX !== undefined) setParquetCenterX(updates.centerX)
@@ -326,7 +339,7 @@ export default function App() {
             {/* ── MOTIF TAB ─────────────────────────────────────────────── */}
             {activeTab === 'motif' && (
               <>
-                {hasTruchet && (
+                {(hasTruchet || hasHolly) && (
                   <div className="prop-row">
                     <span className="prop-label">Type</span>
                     <div className="prop-control">
@@ -335,13 +348,64 @@ export default function App() {
                           onClick={() => { setMotifType('hankin'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
                           Hankin
                         </button>
-                        <button className={motifType === 'truchet' ? 'active' : ''}
-                          onClick={() => { setMotifType('truchet'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
-                          Truchet
-                        </button>
+                        {hasTruchet && (
+                          <button className={motifType === 'truchet' ? 'active' : ''}
+                            onClick={() => { setMotifType('truchet'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
+                            Truchet
+                          </button>
+                        )}
+                        {hasHolly && (
+                          <button className={motifType === 'holly' ? 'active' : ''}
+                            onClick={() => setMotifType('holly')}>
+                            Holly
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
+                )}
+
+                {isHolly && (
+                  <>
+                    <div className="prop-row">
+                      <span className="prop-label">Glaze</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          {Object.entries(HOLLY_PALETTES).map(([key, pal]) => (
+                            <button key={key} className={hollyPalette === key ? 'active' : ''}
+                              onClick={() => setHollyPalette(key)}>{pal.label}</button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Vine</span>
+                      <div className="prop-control">
+                        <input id="holly-vine-slider" type="range" min={0.42} max={0.5} step={0.01}
+                          value={hollyVine} onChange={e => setHollyVine(Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{hollyVine.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Wreath</span>
+                      <div className="prop-control">
+                        <input id="holly-wreath-slider" type="range" min={0.15} max={0.36} step={0.01}
+                          value={hollyWreath} onChange={e => setHollyWreath(Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{hollyWreath.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Berries</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          {[0, 1, 3, 5].map(v => (
+                            <button key={v} className={hollyBerries === v ? 'active' : ''}
+                              onClick={() => setHollyBerries(v)}>{v}</button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  </>
                 )}
 
                 {isAnyTruchet && (
@@ -476,7 +540,7 @@ export default function App() {
             {/* ── STYLE TAB ─────────────────────────────────────────────── */}
             {activeTab === 'style' && (
               <>
-                {!isAnyTruchet && (
+                {!isAnyTruchet && !isHolly && (
                   <>
                     {parquetDirection === 'none' ? (
                       <div className="prop-row">

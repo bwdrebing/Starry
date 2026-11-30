@@ -2,6 +2,7 @@ import { useEffect, useRef, useCallback, forwardRef, useImperativeHandle } from 
 import toShapes from '@hhogg/antwerp/lib/cjs/toShapes'
 import { drawHankin, getHankinSegments } from './hankin'
 import { generateMultigrid } from './penrose'
+import { buildHolly, drawHolly, hollySVG } from './holly'
 import { generateGirih } from './girih'
 import { generateTruchetTiling, drawTruchetShapes, getTruchetPaths, VERTEX_COLORS,
          subdivideTruchetShapes, canMergeTruchetShapes, mergeTruchetShapes } from './truchet'
@@ -52,6 +53,16 @@ function touchCenter(touches) {
 function fmt(n) { return n.toFixed(4) }
 function segPath([p1, p2]) { return `M ${fmt(p1[0])},${fmt(p1[1])} L ${fmt(p2[0])},${fmt(p2[1])}` }
 
+function downloadSVG(svg) {
+  const blob = new Blob([svg], { type: 'image/svg+xml' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = 'starry-pattern.svg'
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
 function pointInPoly(px, py, pts) {
   let inside = false
   for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
@@ -63,7 +74,7 @@ function pointInPoly(px, py, pts) {
   return inside
 }
 
-const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSize = 48, mode = 'tiling', theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, showMotif = true, parquetDirection = 'none', thetaMin = Math.PI / 4, thetaMax = Math.PI / 4, radius = 1, parquetFunction = 'wave-ltr', animSpeed = 1, onTileClick = null, selectedTileIdx = -1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, onParquetParamChange = null, skip = 0, truchetSpiral = 0 }, ref) {
+const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSize = 48, mode = 'tiling', theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, showMotif = true, parquetDirection = 'none', thetaMin = Math.PI / 4, thetaMax = Math.PI / 4, radius = 1, parquetFunction = 'wave-ltr', animSpeed = 1, onTileClick = null, selectedTileIdx = -1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, onParquetParamChange = null, skip = 0, truchetSpiral = 0, motifType = 'hankin', hollyPalette = 'cream', hollyVine = 0.46, hollyWreath = 0.27, hollyBerries = 3 }, ref) {
   const canvasRef = useRef(null)
   const allShapesRef = useRef([])
   const shapesRef = useRef([])
@@ -93,6 +104,9 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
   const onParquetParamChangeRef = useRef(onParquetParamChange)
   const skipRef = useRef(skip)
   const truchetSpiralRef = useRef(truchetSpiral)
+  const motifTypeRef = useRef(motifType)
+  const hollyOptsRef = useRef({ palette: hollyPalette, vine: hollyVine, wreath: hollyWreath, berries: hollyBerries })
+  const hollyCacheRef = useRef(null)
   const boundsRef = useRef({ minX: -200, maxX: 200, minY: -200, maxY: 200, maxR: 200 })
   const isTruchetRef        = useRef(false)
   const selectedTileIdxRef  = useRef(-1)
@@ -126,6 +140,25 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     }
     if (bMaxR > 0) boundsRef.current = { minX: bMinX, maxX: bMaxX, minY: bMinY, maxY: bMaxY, maxR: bMaxR }
   }, [])
+
+  // Holly is a Penrose P3 tile set: it needs the 5-fold multigrid's vertex
+  // indices, and only replaces the motif while the motif is visible.
+  function isHollyActive() {
+    const m = shapesRef.current[0]?.[1]
+    return modeRef.current === 'motif' && motifTypeRef.current === 'holly' && showMotifRef.current &&
+      m?.multigrid && m.symmetry === 5 && !!m.vindex
+  }
+
+  // The holly display list depends only on the visible shapes and the holly
+  // geometry options, so pan / zoom redraws reuse it.
+  function getHollyList() {
+    const { vine, wreath, berries } = hollyOptsRef.current
+    const c = hollyCacheRef.current
+    if (c && c.shapes === shapesRef.current && c.vine === vine && c.wreath === wreath && c.berries === berries) return c.list
+    const list = buildHolly(shapesRef.current, { vine, wreath, berries })
+    hollyCacheRef.current = { shapes: shapesRef.current, vine, wreath, berries, list }
+    return list
+  }
 
   const draw = useCallback(() => {
     const canvas = canvasRef.current
@@ -203,6 +236,8 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
         ctx.lineWidth = 1 / scale
         ctx.stroke()
       }
+    } else if (isHollyActive()) {
+      drawHolly(ctx, getHollyList(), hollyOptsRef.current.palette)
     } else {
       // Motif mode: faint outlines + Hankin straps
       ctx.lineWidth = 1 / scale
@@ -337,9 +372,11 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     onParquetParamChangeRef.current = onParquetParamChange
     skipRef.current = skip
     truchetSpiralRef.current = truchetSpiral
+    motifTypeRef.current = motifType
+    hollyOptsRef.current = { palette: hollyPalette, vine: hollyVine, wreath: hollyWreath, berries: hollyBerries }
     applyRadius()
     draw()
-  }, [mode, theta, delta, debug, thick, overlap, overlapGap, bandWidth, showMotif, parquetDirection, thetaMin, thetaMax, radius, parquetFunction, animSpeed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale, onParquetParamChange, skip, truchetSpiral, applyRadius, draw])
+  }, [mode, theta, delta, debug, thick, overlap, overlapGap, bandWidth, showMotif, parquetDirection, thetaMin, thetaMax, radius, parquetFunction, animSpeed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale, onParquetParamChange, skip, truchetSpiral, motifType, hollyPalette, hollyVine, hollyWreath, hollyBerries, applyRadius, draw])
 
   // Animation loop for time-based function mode
   useEffect(() => {
@@ -652,6 +689,14 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
         const arcPaths = getTruchetPaths(shapes, truchetSpiralRef.current)
         const pathEls  = arcPaths.map(d => `    <path d="${d}"/>`).join('\n')
         motifContent = `\n${pathEls}`
+      } else if (isHollyActive()) {
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">
+<g transform="translate(${px(W / 2 + x)},${px(H / 2 + y)}) scale(${px(scale)})">
+${hollySVG(getHollyList(), hollyOptsRef.current.palette)}
+</g>
+</svg>`
+        downloadSVG(svg)
+        return
       } else if (showMotifRef.current) {
         const { underSegs, overSegs } = getHankinSegments(
           shapes,
@@ -682,13 +727,7 @@ ${overPaths}
 </g>
 </svg>`
 
-      const blob = new Blob([svg], { type: 'image/svg+xml' })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = 'starry-pattern.svg'
-      a.click()
-      URL.revokeObjectURL(url)
+      downloadSVG(svg)
     },
     updateTileMeta(idx, updates) {
       const shapes = allShapesRef.current

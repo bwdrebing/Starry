@@ -111,7 +111,38 @@ not a disc but a ramping radius, so occluders carry their wedge (`a1`, `a2`)
 alongside their outermost ring index (`occluderRadius`). Ring mode keeps the
 original analytic path untouched, so its output is unchanged.
 
-### 5. Rendering (`src/AntwerpCanvas.jsx`)
+### 5. Holly & berries tile set (`src/holly.js`)
+
+A **tile-set motif**: instead of overlaying straps, every tile carries its own
+illustrated design (flat matte glaze, dark raised outline around each colour
+field — Arts & Crafts art-tile style), and the designs join seamlessly across
+edges. Currently defined only for the 5-fold Penrose P3 tiling (TILINGS entry
+flag `holly: true`; Motif → Type → Holly).
+
+It is driven by the de Bruijn **vertex index** that `generateMultigrid` records
+per vertex (`meta.vindex`, Σk over the families; `meta.symmetry` is also
+recorded). Around every rhombus the indices run s, s+1, s+2, s+1 with s mod 5
+∈ {0, 1}, so each edge joins classes c and c+1. Any curve that crosses each
+edge of class (c, c+1) at a fixed fraction f(c) from its class-c end meets its
+neighbour's curve at the same point; curves are arcs centred on tile corners,
+so they meet the edge perpendicularly and the join is tangent-continuous.
+
+- **Vines** — arcs around the two middle-index corners (radius `vine`·L in
+  s≡0 tiles, `(1−vine)`·L in s≡1 tiles; non-touching for vine ∈ (0.412, 0.5]).
+  Thick tiles hang a sprig (leaf pair + berries) on each vine and a leaf inside it.
+- **Wreaths** — arcs of radius `wreath`·L around class-0 and class-3 corners.
+  Those corners are extreme in every tile that meets them, so the arcs close
+  into full rings; leaves run clockwise around each ring and a berry cluster
+  sits at its centre.
+- **Free corners** (extreme, class 1/2) — a leaf along the thick tile's long
+  diagonal; where ≥2 radiating leaves meet at a vertex, a berry cluster.
+
+`buildHolly(shapes, opts)` returns a display list of SVG path strings, which
+`drawHolly` renders through cached `Path2D`s (the canvas caches the list per
+shapes + geometry options, so pan/zoom is cheap) and `hollySVG` serialises for
+Export SVG. Palettes live in `HOLLY_PALETTES`.
+
+### 6. Rendering (`src/AntwerpCanvas.jsx`)
 
 - `AntwerpCanvas` is a `forwardRef` component that owns the `<canvas>` element.
 - A `requestAnimationFrame` loop calls `drawHankin()` every frame when animated.
@@ -119,7 +150,7 @@ original analytic path untouched, so its output is unchanged.
 - Polygon colours are looked up by side-count (triangles, squares, hexagons, etc.) from `PALETTE`; quasi-periodic rhombuses are coloured by the angular-step difference between the two multigrid families that produced them.
 - **Export SVG** calls `getHankinSegments()` to collect all segment data and serialises it directly to an SVG `<path>` string.
 
-### 6. UI (`src/App.jsx`)
+### 7. UI (`src/App.jsx`)
 
 All state lives in `App`. Key controls:
 
@@ -133,8 +164,9 @@ All state lives in `App`. Key controls:
 | Delta | `delta` | Along-edge offset of ray origins (0–0.9) |
 | Thick | `thick` | Enables double-band mode; forces `overlap=true` |
 | Width | `bandWidth` | Half-width of thick bands (0.01–0.5) |
-| Type | `motifType` | Hankin motif or Truchet arcs (triangular / square tilings only) |
+| Type | `motifType` | Hankin motif, Truchet arcs (triangular / square tilings only) or Holly (Penrose P3 only) |
 | Arcs | `truchetSpiral` | Truchet arcs as rings (`0`) or spirals (`±1` for chirality) |
+| Glaze / Vine / Wreath / Berries | `hollyPalette`, `hollyVine`, `hollyWreath`, `hollyBerries` | Holly tile-set palette and geometry |
 
 `overlap` is always set equal to `thick` (`overlap={thick}` in JSX), so overlap rendering is inseparable from thick mode in the current UI.
 
@@ -185,6 +217,7 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 | `src/squareTruchet.js` | Square Truchet tiling, arc drawing and tile editing |
 | `src/spiral.js` | Spiral Truchet arcs: polyline sampling and spiral-boundary occlusion |
 | `src/penrose.js` | Quasi-periodic tiling via de Bruijn multigrid |
+| `src/holly.js` | Holly & berries tile-set motif for Penrose P3 |
 | `src/girih.js` | Periodic girih tilings (decagon / hexagon / bow tie) |
 | `src/AntwerpCanvas.jsx` | Canvas component, rAF loop, Antwerp tiling, SVG export |
 | `src/App.jsx` | Root component, all UI controls and state |

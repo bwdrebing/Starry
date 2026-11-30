@@ -101,13 +101,19 @@ export function generateMultigrid(width, height, symmetry = 5, steps) {
     }))
 
     // Project each median point into dual space
+    // Each vertex's de Bruijn index Σk is recorded alongside it: around every
+    // rhombus the indices run s, s+1, s+2, s+1, which identifies the corners
+    // that carry Penrose's matching-rule decorations (see holly.js).
+    const vindex = []
     const dualPts = medianPts.map(mp => {
-      let xd = 0, yd = 0
+      let xd = 0, yd = 0, ksum = 0
       for (let i = 0; i < symmetry; i++) {
         const k = Math.floor(mp.x * sc[i].cos + mp.y * sc[i].sin - offsets[i])
         xd += k * sc[i].cos
         yd += k * sc[i].sin
+        ksum += k
       }
+      vindex.push(ksum)
       return [xd * scale, yd * scale]
     })
 
@@ -123,7 +129,7 @@ export function generateMultigrid(width, height, symmetry = 5, steps) {
         )
       : 1
 
-    shapes.push([dualPts, { multigrid: true, diff }])
+    shapes.push([dualPts, { multigrid: true, diff, symmetry, vindex }])
   }
 
   return shapes
