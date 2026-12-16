@@ -70,9 +70,36 @@ function rayExitPolygon(origin, dir, vertices) {
   return minT < Infinity ? [origin[0] + dir[0] * minT, origin[1] + dir[1] * minT] : null
 }
 
+// Mean edge length of a tiling: the length unit for band widths and weave
+// gaps. Using one length for the whole tiling keeps a ribbon the same width
+// all along its length even where edge lengths differ (dual tilings); on
+// tilings with a single edge length it equals that length, so output there is
+// unchanged. Memoised per shapes array.
+const refLenCache = new WeakMap()
+export function referenceEdgeLength(shapes) {
+  let r = refLenCache.get(shapes)
+  if (r !== undefined) return r
+  let sum = 0, count = 0
+  for (const shape of shapes) {
+    const v = shape[0]
+    if (!v || v.length < 3) continue
+    for (let i = 0; i < v.length; i++) {
+      const a = v[i], b = v[(i + 1) % v.length]
+      sum += Math.hypot(b[0] - a[0], b[1] - a[1])
+      count++
+    }
+  }
+  r = count ? sum / count : 1
+  refLenCache.set(shapes, r)
+  return r
+}
+
 // Returns per-edge ray objects for each band variant.
 // thick=false → one variant; thick=true → [bplus (outer), bminus (inner)].
-function makeEdgeRays(vertices, thetaAt, delta, thick = false, bandWidth = 0.2) {
+// Ray origins sit at delta·edgeLen/2 from the edge midpoint; thick bands are
+// offset from there by a width measured in `refLen` (the tiling's reference
+// edge length), not the edge's own length, so band width is constant.
+function makeEdgeRays(vertices, thetaAt, delta, thick = false, bandWidth = 0.2, refLen = null) {
   const n = vertices.length
   const c = centroid(vertices)
 
@@ -87,7 +114,7 @@ function makeEdgeRays(vertices, thetaAt, delta, thick = false, bandWidth = 0.2) 
       if (dot2D(normal, sub2D(c, mid)) < 0) normal = [-normal[0], -normal[1]]
 
       const edgeTheta = thetaAt(mid[0], mid[1])
-      const offset = deltaForEdge(edgeTheta) * edgeLen * 0.5
+      const offset = deltaForEdge(edgeTheta, edgeLen)
       const oLeft  = sub2D(mid, scale2D(edgeDir, offset))
       const oRight = add2D(mid, scale2D(edgeDir, offset))
 
@@ -99,10 +126,11 @@ function makeEdgeRays(vertices, thetaAt, delta, thick = false, bandWidth = 0.2) 
     return edges
   }
 
-  if (!thick) return [buildVariant(() => delta)]
+  if (!thick) return [buildVariant((et, L) => delta * L * 0.5)]
+  const band = (et, L) => Math.min(L, bandWidth * (refLen ?? L) / (2 * Math.cos(et)))
   return [
-    buildVariant(et => delta - Math.min(2, bandWidth / Math.cos(et))),
-    buildVariant(et => delta + Math.min(2, bandWidth / Math.cos(et))),
+    buildVariant((et, L) => delta * L * 0.5 - band(et, L)),
+    buildVariant((et, L) => delta * L * 0.5 + band(et, L)),
   ]
 }
 
@@ -286,12 +314,12 @@ export function buildThetaAt(shapes, parquetDirection, parquetFunction, theta, t
 // Computes the motif segments for one tile. `vertices` must be in clockwise
 // winding. Plain segments are pushed into outOver; segments that had weave
 // gaps cut into them are pushed into outUnder (drawn first).
-function computeTileSegments(vertices, thetaAt, delta, thick, overlap, overlapGap, bandWidth, skip, outUnder, outOver) {
+function computeTileSegments(vertices, thetaAt, delta, thick, overlap, overlapGap, bandWidth, skip, outUnder, outOver, refLen = null) {
   const n = vertices.length
 
   const pairWith = buildPairMap(vertices, skip)
 
-  const allEdgeRays = makeEdgeRays(vertices, thetaAt, delta, thick, bandWidth)
+  const allEdgeRays = makeEdgeRays(vertices, thetaAt, delta, thick, bandWidth, refLen)
 
   // Star point for each pair i (shared by all band variants of that pair)
   const starPts = allEdgeRays.map(edges =>
@@ -404,7 +432,7 @@ function computeTileSegments(vertices, thetaAt, delta, thick, overlap, overlapGa
       if (ts.length === 0) return
       const seg = under.segs[si2]
       const sl = Math.sqrt((seg.end[0] - seg.origin[0]) ** 2 + (seg.end[1] - seg.origin[1]) ** 2)
-      const extraG = sl > 1e-8 ? (overlapGap * under.edgeLen) / sl : 0
+      const extraG = sl > 1e-8 ? (overlapGap * (refLen ?? under.edgeLen)) / sl : 0
       // One contiguous gap: entry to exit through the over band's ribbon
       gaps[underIdx][si2].push([Math.min(...ts) - extraG, Math.max(...ts) + extraG])
     })
@@ -468,8 +496,9 @@ export function getHankinSegments(shapes, theta = Math.PI / 4, delta = 0, thick 
   // With spatially varying θ a tile's motif depends on its position, so
   // congruent tiles cannot share results and the cache is bypassed.
   const cacheable = parquetDirection === 'none'
+  const refLen = referenceEdgeLength(shapes)
   if (cacheable) {
-    const params = `${theta}|${delta}|${thick}|${overlap}|${overlapGap}|${bandWidth}|${skip}`
+    const params = `${theta}|${delta}|${thick}|${overlap}|${overlapGap}|${bandWidth}|${skip}|${refLen}`
     if (motifCache.params !== params) {
       motifCache.params = params
       motifCache.map.clear()
@@ -482,7 +511,7 @@ export function getHankinSegments(shapes, theta = Math.PI / 4, delta = 0, thick 
     const vertices = ensureClockwise(raw)
 
     if (!cacheable) {
-      computeTileSegments(vertices, thetaAt, delta, thick, overlap, overlapGap, bandWidth, skip, allUnder, allOver)
+      computeTileSegments(vertices, thetaAt, delta, thick, overlap, overlapGap, bandWidth, skip, allUnder, allOver, refLen)
       continue
     }
 
@@ -490,7 +519,7 @@ export function getHankinSegments(shapes, theta = Math.PI / 4, delta = 0, thick 
     let entry = motifCache.map.get(key)
     if (!entry) {
       entry = { under: [], over: [] }
-      computeTileSegments(canon, thetaAt, delta, thick, overlap, overlapGap, bandWidth, skip, entry.under, entry.over)
+      computeTileSegments(canon, thetaAt, delta, thick, overlap, overlapGap, bandWidth, skip, entry.under, entry.over, refLen)
       if (motifCache.map.size < MOTIF_CACHE_MAX) motifCache.map.set(key, entry)
     }
     stampSegments(allUnder, entry.under, c, s, ox, oy)
@@ -652,7 +681,7 @@ export function drawHankin(ctx, shapes, theta = Math.PI / 4, delta = 0, debug = 
       const n = vertices.length
 
       const pairWith = buildPairMap(vertices, skip)
-      const allEdgeRays = makeEdgeRays(vertices, thetaAt, delta, thick, bandWidth)
+      const allEdgeRays = makeEdgeRays(vertices, thetaAt, delta, thick, bandWidth, referenceEdgeLength(shapes))
       for (let di = 0; di < allEdgeRays.length; di++) {
         const edges = allEdgeRays[di]
         for (let i = 0; i < n; i++) {

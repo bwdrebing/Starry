@@ -55,6 +55,8 @@ When `thick=true`, `makeEdgeRays()` produces **two band variants** per polygon:
 
 The band offsets are evaluated at each edge's **midpoint** (shared between adjacent tiles), so both tiles compute the same offset and the band lines are continuous across tile boundaries.
 
+Band widths are measured in one **reference length** per tiling, `referenceEdgeLength(shapes)` (the mean edge length, memoised per shapes array), not in each edge's own length. On tilings with one edge length this is that length, so output is unchanged; on duals with mixed edge lengths it keeps a band the same width along its whole length. The band offset is capped at the edge length. Celtic ribbon width, gap and break inset, and Edge-arc ribbon width, weave gap and stub dots, use the same reference length (Edge arcs: `refLen/(k+1)` per point spacing, narrowed only where an edge is too short).
+
 #### Painters algorithm / overlap (`getHankinSegments`)
 
 With thick bands, each tile edge radiates a **+ band** (its left ray) and a **− band** (its right ray); each band is a ribbon bounded by its `bplus`/`bminus` boundary lines. Bands weave by alternating over/under at successive ribbon crossings, decided **per crossing** along each band's travel:

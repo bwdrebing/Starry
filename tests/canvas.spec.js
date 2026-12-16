@@ -420,6 +420,18 @@ test.describe('dual tilings', () => {
     expect(await canvasSnapshot(page)).toMatchSnapshot('dual-kisrhombille-celtic.png')
   })
 
+  // Two edge lengths: bands keep one width (measured in the tiling's mean
+  // edge length) instead of narrowing on the short edges.
+  test('floret pentagonal — thick bands keep one width', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Dual 1-Uniform: V3⁴.6 — Floret Pentagonal')
+    await openTab(page, 2) // Style tab
+    await page.getByRole('button', { name: 'Thick', exact: true }).click()
+    await page.waitForTimeout(120)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('dual-floret-thick.png')
+  })
+
   test('dual of a 2-uniform tiling — default state', async ({ page }) => {
     await page.goto('/')
     await waitForRender(page)

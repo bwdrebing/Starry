@@ -30,7 +30,7 @@
 // concave pinch. Every edge still has exactly one piece starting and one
 // ending on it, which is all the weave rule needs.
 
-import { ensureClockwise, buildPairMap, buildThetaAt } from './hankin.js'
+import { ensureClockwise, buildPairMap, buildThetaAt, referenceEdgeLength } from './hankin.js'
 
 // ── Edge identity ────────────────────────────────────────────────────────────
 // An edge is identified by its midpoint quantised to a 0.5 px grid. The odd
@@ -103,7 +103,9 @@ function distToPolyline(p, pts) {
 // ── Piece construction ───────────────────────────────────────────────────────
 // Builds every piece of every tile. Returns the pieces plus an index from
 // crossing (edge key) to the pieces that start there — the over strand.
-function buildPieces(shapes, { thetaAt, tension, width, breaks, breakInset }) {
+// Ribbon widths and gaps are measured in `R`, the tiling's reference edge
+// length, so a strand keeps one width across edges of different lengths.
+function buildPieces(shapes, { thetaAt, tension, width, breaks, R }) {
   const counts = edgeCounts(shapes)
   const isBreak = k => (counts.get(k) ?? 0) < 2 || breaks.has(k)
   const pieces = []
@@ -143,15 +145,16 @@ function buildPieces(shapes, { thetaAt, tension, width, breaks, breakInset }) {
       // The break point must stay on this edge's side of the bisector at
       // both of its corners, or at an acute corner (36° Penrose tips) the two
       // break points swap sides and their pieces cross.
-      let inset = breakInset
+      // Inset distance (px): far enough in for the ribbon to clear the edge.
+      let inset = Math.max(0.2 * L, 0.85 * width * R)
       for (const ang of [corner[i], corner[(i + 1) % n]]) {
-        if (ang < Math.PI) inset = Math.min(inset, 0.4 * Math.tan(ang / 2))
+        if (ang < Math.PI) inset = Math.min(inset, 0.4 * L * Math.tan(ang / 2))
       }
       return {
         L, E, N, mid, key, brk: isBreak(key),
         left:  [c * N[0] + s * E[0], c * N[1] + s * E[1]],   // toward v[i+1]
         right: [c * N[0] - s * E[0], c * N[1] - s * E[1]],   // toward v[i]
-        inset: [mid[0] + N[0] * L * inset, mid[1] + N[1] * L * inset],
+        inset: [mid[0] + N[0] * inset, mid[1] + N[1] * inset],
       }
     })
 
@@ -193,7 +196,7 @@ function buildPieces(shapes, { thetaAt, tension, width, breaks, breakInset }) {
       if (cl < 1e-9) continue
       const nx = -cy / cl, ny = cx / cl
       const M = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]
-      const hw = width * Math.max(tp.ei.L, tp.ej.L) / 2
+      const hw = width * R / 2
       const room = [1, -1].map(sgn => {
         let hit = Infinity
         for (const other of tilePieces) {
@@ -229,9 +232,8 @@ function buildPieces(shapes, { thetaAt, tension, width, breaks, breakInset }) {
       const { ei, ej } = tp
       const piece = {
         ctrl: controlPoints(tp, 1),
-        wA: width * ei.L, wB: width * ej.L,
+        wA: width * R, wB: width * R,
         endKey: ej.brk ? null : ej.key,
-        endL: ej.L,
       }
       pieces.push(piece)
       if (!ei.brk) {
@@ -275,9 +277,8 @@ export function getCelticPolylines(shapes, opts = {}) {
   } = opts
   const thetaAt = buildThetaAt(shapes, parquetDirection, parquetFunction, theta, thetaMin, thetaMax, time, speed,
     linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale)
-  // The U-turn must sit far enough inside the tile that the ribbon clears the edge.
-  const breakInset = Math.max(0.2, width * 0.85)
-  const { pieces, startsAt } = buildPieces(shapes, { thetaAt, tension, width, breaks, breakInset })
+  const R = referenceEdgeLength(shapes)
+  const { pieces, startsAt } = buildPieces(shapes, { thetaAt, tension, width, breaks, R })
 
   // Sample every centreline once; the over strand's samples drive gap tests.
   for (const p of pieces) {
@@ -304,10 +305,10 @@ export function getCelticPolylines(shapes, opts = {}) {
       // half-width plus the gap, so gap 0 makes the under outline end exactly
       // on the over outline. Line mode: thr is the gap alone, so gap 0 makes
       // the under line run right up to the over line.
-      const thr = (ribbon ? width * p.endL / 2 : 0) + gap * p.endL
+      const thr = (ribbon ? width * R / 2 : 0) + gap * R
       if (thr <= 0) { out.push(pts); continue }
       // Only the stretch of each over piece near the crossing can be in reach.
-      const reach = 2 * thr + width * p.endL
+      const reach = 2 * thr + width * R
       const heads = overs.map(o => {
         const c0 = o.center[0]
         let k = 1
