@@ -12,11 +12,14 @@ const TILING_GROUPS = [
   { label: '3-Uniform',      prefix: '3-Uniform' },
   { label: 'Quasi-periodic', prefix: 'Quasi-periodic' },
   { label: 'Girih',          prefix: 'Girih' },
+  { label: 'Dual 1-Uniform (Laves)', prefix: 'Dual 1-Uniform' },
+  { label: 'Dual 2-Uniform', prefix: 'Dual 2-Uniform' },
+  { label: 'Dual 3-Uniform', prefix: 'Dual 3-Uniform' },
 ]
 
 function tilingShortLabel(label) {
   return label
-    .replace(/^\d+-Uniform:\s*/, '')
+    .replace(/^(Dual )?\d+-Uniform:\s*/, '')
     .replace(/^Quasi-periodic:\s*/, '')
     .replace(/^Girih:\s*/, '')
 }
@@ -74,6 +77,39 @@ const TILINGS = [
   { label: 'Girih: Rosette — radial, aperiodic',           config: 'girih-rosette' },
   { label: 'Girih: Wreath — radial, aperiodic',            config: 'girih-wreath' },
 ]
+
+// ── Duals ────────────────────────────────────────────────────────────────────
+// Each uniform tiling's dual joins the centres of adjacent tiles (src/dual.js).
+// The duals of 3⁶, 4⁴ and 6³ are 6³, 4⁴ and 3⁶, already in the list above, so
+// they are left out. The Archimedean duals are the Laves tilings; their faces
+// are named by the vertex figure they surround (V3.6.3.6 etc.). Appended after
+// the base list so existing tiling indices are unchanged.
+const SELF_LISTED_DUALS = new Set(['3/m30/r(h2)', '4/m45/r(h1)', '6/m30/r(h1)'])
+// Antwerp stops these two after the seed patch (ErrorTransformNoChange), so
+// their duals would be a handful of faces; leave them out until the base
+// configs are fixed.
+const BROKEN_BASES = new Set(['6-3-3/m30/r(v3)', '3-3-6/r60/r(v4)'])
+// Built directly from 6³ (see src/dual.js): the trihexagonal config above
+// hits the same antwerp error.
+const DUAL_CONFIG_OVERRIDES = { '6-3-6/m30/r(v4)': 'dual:rhombille' }
+const LAVES_NAMES = {
+  '6-3-6/m30/r(v4)':  'V(3.6)² — Rhombille',
+  '6-4-3/m30/r(c2)':  'V3.4.6.4 — Deltoidal Trihexagonal',
+  '12-6,4/m30/r(c2)': 'V4.6.12 — Kisrhombille',
+  '12-3/m30/r(h3)':   'V3.12² — Triakis Triangular',
+  '8-4/m90/r(h4)':    'V4.8² — Tetrakis Square',
+  '4-3/m90/r(h2)':    'V3³.4² — Prismatic Pentagonal',
+  '6-3-3/r60/r(h5)':  'V3⁴.6 — Floret Pentagonal',
+}
+TILINGS.push(...TILINGS
+  .filter(t => /^\d-Uniform:/.test(t.label) && !SELF_LISTED_DUALS.has(t.config) && !BROKEN_BASES.has(t.config))
+  .map(t => {
+    const [kind, name] = t.label.split(/:\s*/)
+    return {
+      label: `Dual ${kind}: ${LAVES_NAMES[t.config] ?? name}`,
+      config: DUAL_CONFIG_OVERRIDES[t.config] ?? `dual:${t.config}`,
+    }
+  }))
 
 export default function App() {
   const canvasRef = useRef(null)

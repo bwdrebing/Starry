@@ -2,11 +2,13 @@ import { useEffect, useRef } from 'react'
 import toShapes from '@hhogg/antwerp/lib/cjs/toShapes'
 import { generateMultigrid } from './penrose'
 import { generateGirih } from './girih'
+import { generateDualTiling, DUAL_PREFIX } from './dual'
 import { generateTruchetTiling, drawTruchetShapes } from './truchet'
 
 const PALETTE = {
   3:  ['rgba(255,107, 87,0.25)', 'rgba(255,107, 87,0.85)'],
   4:  ['rgba( 72,149,239,0.25)', 'rgba( 72,149,239,0.85)'],
+  5:  ['rgba( 67,210,163,0.25)', 'rgba( 67,210,163,0.85)'],
   6:  ['rgba(167, 86,255,0.25)', 'rgba(167, 86,255,0.85)'],
   8:  ['rgba( 67,210,163,0.25)', 'rgba( 67,210,163,0.85)'],
   12: ['rgba(255,200, 55,0.25)', 'rgba(255,200, 55,0.85)'],
@@ -61,6 +63,15 @@ export default function TilingThumbnail({ configuration, size = 88 }) {
       shapes = generateMultigrid(size * 4, size * 4, sym)
     } else if (configuration.startsWith('girih-')) {
       shapes = generateGirih(size, size, configuration.slice(6))
+    } else if (configuration.startsWith(DUAL_PREFIX)) {
+      // Boundary vertices yield no dual face, so generate the base tiling a
+      // little larger than the thumbnail to keep its corners filled.
+      try {
+        shapes = generateDualTiling(toShapes, configuration, size * 1.6, size * 1.6, 32)
+      } catch {
+        ctx.restore()
+        return
+      }
     } else {
       try {
         const data = toShapes({ configuration, width: size, height: size, shapeSize: 32 })
