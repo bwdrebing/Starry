@@ -252,6 +252,20 @@ function isConvex(v) {
   return true
 }
 
+// True if some vertex is a flat (180°) corner: a finer neighbour's vertex
+// inserted into a coarse tile's edge by subdivision tilings. Points on the
+// two collinear sub-edges get U-turn arcs whose long chords can bow out of
+// the tile, so such tiles get the same curve-inside check as non-convex ones.
+function hasFlatCorner(v) {
+  for (let i = 0, n = v.length; i < n; i++) {
+    const a = v[(i - 1 + n) % n], b = v[i], c = v[(i + 1) % n]
+    const ux = b[0] - a[0], uy = b[1] - a[1], wx = c[0] - b[0], wy = c[1] - b[1]
+    const cr = ux * wy - uy * wx
+    if (Math.abs(cr) <= 1e-7 * Math.hypot(ux, uy) * Math.hypot(wx, wy) && ux * wx + uy * wy > 0) return true
+  }
+  return false
+}
+
 function pointInPoly([px, py], v) {
   let inside = false
   for (let i = 0, j = v.length - 1; i < v.length; j = i++) {
@@ -290,7 +304,7 @@ export function computeTileGeometry(vertices, opts, variant = 0) {
   // a curve joining the two flanks of a reflex vertex would cut across the
   // notch, so those matchings are rejected. After a fixed budget the matching
   // with the fewest escaping curves is kept.
-  const convex = isConvex(vertices)
+  const convex = isConvex(vertices) && !hasFlatCorner(vertices)
   let pairs = null, bestBad = Infinity
   for (let attempt = 0; attempt < (convex ? 1 : 80); attempt++) {
     const cand = []

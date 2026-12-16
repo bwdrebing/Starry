@@ -3,6 +3,7 @@ import toShapes from '@hhogg/antwerp/lib/cjs/toShapes'
 import { generateMultigrid } from './penrose'
 import { generateGirih } from './girih'
 import { generateDualTiling, DUAL_PREFIX } from './dual'
+import { generateSubdivision, SUB_COLORS } from './subdivide'
 import { generateTruchetTiling, drawTruchetShapes } from './truchet'
 
 const PALETTE = {
@@ -55,6 +56,7 @@ export default function TilingThumbnail({ configuration, size = 88 }) {
     }
 
     let shapes = []
+    let lineScale = 1
     if (configuration.startsWith('penrose')) {
       const sym = parseInt(configuration.slice(6)) || 5
       // The multigrid sizes its tiles for the full canvas, far too fine to
@@ -72,6 +74,12 @@ export default function TilingThumbnail({ configuration, size = 88 }) {
         ctx.restore()
         return
       }
+    } else if (configuration.startsWith('sub-')) {
+      // Generate at 3× and draw scaled down, so the minimum tile size guard
+      // does not cut the hierarchy short and the scale changes stay visible.
+      shapes = generateSubdivision(size * 3, size * 3, configuration, 2)
+      ctx.scale(1 / 3, 1 / 3)
+      lineScale = 3
     } else {
       try {
         const data = toShapes({ configuration, width: size, height: size, shapeSize: 32 })
@@ -89,6 +97,7 @@ export default function TilingThumbnail({ configuration, size = 88 }) {
       let [fill, stroke] = PALETTE[vertices.length] ?? DEFAULT_COLOR
       if (meta?.multigrid) [fill, stroke] = MULTIGRID_COLORS[meta.diff - 1] ?? DEFAULT_COLOR
       if (meta?.girih) [fill, stroke] = GIRIH_COLORS[meta.kind] ?? DEFAULT_COLOR
+      if (meta?.sub) [fill, stroke] = SUB_COLORS[meta.kind] ?? DEFAULT_COLOR
       ctx.beginPath()
       ctx.moveTo(vertices[0][0], vertices[0][1])
       for (let i = 1; i < vertices.length; i++) ctx.lineTo(vertices[i][0], vertices[i][1])
@@ -96,7 +105,7 @@ export default function TilingThumbnail({ configuration, size = 88 }) {
       ctx.fillStyle = fill
       ctx.fill()
       ctx.strokeStyle = stroke
-      ctx.lineWidth = 0.5
+      ctx.lineWidth = 0.5 * lineScale
       ctx.stroke()
     }
 

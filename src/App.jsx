@@ -15,6 +15,7 @@ const TILING_GROUPS = [
   { label: 'Dual 1-Uniform (Laves)', prefix: 'Dual 1-Uniform' },
   { label: 'Dual 2-Uniform', prefix: 'Dual 2-Uniform' },
   { label: 'Dual 3-Uniform', prefix: 'Dual 3-Uniform' },
+  { label: 'Subdivision',    prefix: 'Subdivision' },
 ]
 
 function tilingShortLabel(label) {
@@ -22,6 +23,7 @@ function tilingShortLabel(label) {
     .replace(/^(Dual )?\d+-Uniform:\s*/, '')
     .replace(/^Quasi-periodic:\s*/, '')
     .replace(/^Girih:\s*/, '')
+    .replace(/^Subdivision:\s*/, '')
 }
 
 const TILINGS = [
@@ -76,6 +78,15 @@ const TILINGS = [
   { label: 'Girih: Decagons, Hexagons & Bowties',          config: 'girih-dhb' },
   { label: 'Girih: Rosette — radial, aperiodic',           config: 'girih-rosette' },
   { label: 'Girih: Wreath — radial, aperiodic',            config: 'girih-wreath' },
+  // ── Self-similar subdivision (substitution tilings, mixed scales) ────────
+  { label: 'Subdivision: Penrose — finer at centre',       config: 'sub-penrose-centre' },
+  { label: 'Subdivision: Penrose — finer at rim',          config: 'sub-penrose-rim' },
+  { label: 'Subdivision: Penrose — random depth',          config: 'sub-penrose-random' },
+  { label: 'Subdivision: Penrose — uniform',               config: 'sub-penrose-uniform' },
+  { label: 'Subdivision: Squares — finer at centre',       config: 'sub-square-centre' },
+  { label: 'Subdivision: Squares — random depth',          config: 'sub-square-random' },
+  { label: 'Subdivision: Triangles — finer at centre',     config: 'sub-triangle-centre' },
+  { label: 'Subdivision: Triangles — random depth',        config: 'sub-triangle-random' },
 ]
 
 // ── Duals ────────────────────────────────────────────────────────────────────
@@ -147,6 +158,7 @@ export default function App() {
   const [edgeSeed, setEdgeSeed] = useState(1)             // fixed default → deterministic first render
   const [edgeStyle, setEdgeStyle] = useState('line')      // 'line' | 'ribbon'
   const [edgeWidth, setEdgeWidth] = useState(0.5)         // ribbon width, fraction of point spacing
+  const [subDepth, setSubDepth] = useState(2)           // subdivision: extra levels
   const [edgeWeave, setEdgeWeave] = useState(false)       // allow crossings, woven over/under
   const [activeTab, setActiveTab] = useState('motif')
   const [tilingScrolled, setTilingScrolled] = useState(false)
@@ -261,7 +273,9 @@ export default function App() {
   }, [isTruchet, selectedTileIdx, selectedTileMeta])
 
   useEffect(() => {
-    setRadius(0.15)
+    // Subdivision tilings are about the change of scale across the canvas,
+    // so they open showing the whole patch.
+    setRadius(TILINGS[tilingIndex].config.startsWith('sub-') ? 1 : 0.15)
     if (!TILINGS[tilingIndex].truchetConfig) setMotifType(t => t === 'truchet' ? 'hankin' : t)
   }, [tilingIndex])
 
@@ -317,6 +331,7 @@ export default function App() {
           edgeStyle={edgeStyle}
           edgeWidth={edgeWidth}
           edgeWeave={edgeWeave}
+          subDepth={subDepth}
           onParquetParamChange={updates => {
             if (updates.linearAngle !== undefined) setLinearAngle(updates.linearAngle)
             if (updates.centerX !== undefined) setParquetCenterX(updates.centerX)
@@ -353,6 +368,17 @@ export default function App() {
                   </div>
                   <span className="prop-value">{Math.round(radius * 100)}%</span>
                 </div>
+
+                {currentTiling.config.startsWith('sub-') && (
+                  <div className="prop-row">
+                    <span className="prop-label">Depth</span>
+                    <div className="prop-control">
+                      <input id="sub-depth-slider" type="range" min={0} max={4} step={1}
+                        value={subDepth} onChange={e => setSubDepth(Number(e.target.value))} />
+                    </div>
+                    <span className="prop-value">{subDepth}</span>
+                  </div>
+                )}
 
                 <div className="prop-section" />
 
