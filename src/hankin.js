@@ -213,6 +213,241 @@ function pushWithGaps(list, origin, end, gapIntervals) {
   if (prev < 1 - 1e-6) list.push([lerp(prev), lerp(1)])
 }
 
+// ── Band patterns ────────────────────────────────────────────────────────────
+// In thick mode each band (one half of a strand, tile edge → star point) is a
+// ribbon between its bplus and bminus boundary lines. A band pattern draws
+// extra strands inside that ribbon, parameterised by u ∈ [0, 1] along the
+// band (0 at the tile edge, 1 at the star point) and by the offset across it,
+// and mapped bilinearly onto the quad between the two boundary segments, so
+// the strands follow the miter at the star point exactly.
+//
+// Strand offsets are periodic in a phase φ (one repeat per unit). Each band
+// fits a whole number of repeats n, and the phase runs with the strand's
+// direction of travel: a + band travels away from its edge (φ = n·u), a − band
+// travels back toward its edge (φ = −n·u). Since a + band always continues as
+// a − band (across the star point, or across the shared tile edge into the
+// neighbour), φ ≡ 0 at every band end and the strands join up continuously,
+// with a consistent direction — which keeps the twist's handedness and the
+// braid's over/under rule coherent along the whole strand.
+
+const TAU = Math.PI * 2
+const triSin = x => { const f = x - Math.floor(x); return f < 0.25 ? 4 * f : f < 0.75 ? 2 - 4 * f : 4 * f - 4 }
+const triCos = x => triSin(x + 0.25)
+const waveSin = x => Math.sin(TAU * x)
+const waveCos = x => Math.cos(TAU * x)
+
+// A profile is a list of strand centreline offsets f(φ) across the band plus
+// these constants, all in units of the band's ribbon width W:
+//   period  length of one repeat along the band
+//   hw      strand half-width when strands are drawn as outlined ribbons
+//   clr     clearance cut around an over-strand where an under-strand passes
+function makeProfile(style, shape) {
+  const angular = shape === 'angular'
+  if (style === 'inline') return { strands: [() => 0], period: Infinity, hw: 0, clr: 0 }
+  if (style === 'twist') {
+    const c = angular ? triCos : waveCos, A = 0.2
+    return { strands: [x => A * c(x), x => -A * c(x)], period: angular ? 1.3 : 1.4, hw: 0.14, clr: 0.05 }
+  }
+  if (style === 'braid') {
+    const s = angular ? triSin : waveSin, A = 0.3
+    return { strands: [0, 1, 2].map(k => x => A * s(x + k / 3)), period: angular ? 2.4 : 2.6, hw: 0.075, clr: 0.06 }
+  }
+  return null
+}
+
+// Internal crossings of a profile over one period φ ∈ [0, 1): every point
+// where two strands meet, with the strand that passes over. A strand heading
+// toward the middle of the ribbon goes over (the plait rule); when both are
+// equally central, the one rising across the band goes over (a fixed rope
+// handedness).
+function profileCrossings(strands) {
+  const out = []
+  const N = 480, h = 1e-6
+  const slope = (f, x) => (f(x + h) - f(x - h)) / (2 * h)
+  for (let i = 0; i < strands.length; i++) {
+    for (let j = i + 1; j < strands.length; j++) {
+      const d = x => strands[i](x) - strands[j](x)
+      for (let k = 0; k < N; k++) {
+        let a = k / N, b = (k + 1) / N
+        const da = d(a), db = d(b)
+        if (da === 0 || da * db > 0) continue
+        for (let it = 0; it < 40; it++) {
+          const m = (a + b) / 2
+          if (d(a) * d(m) <= 0) b = m; else a = m
+        }
+        const phi = (a + b) / 2
+        const ci = strands[i](phi) * slope(strands[i], phi), cj = strands[j](phi) * slope(strands[j], phi)
+        const iOver = Math.abs(ci - cj) > 1e-6 ? ci < cj : slope(strands[i], phi) > slope(strands[j], phi)
+        out.push({ phi, over: iOver ? i : j, under: iOver ? j : i })
+      }
+    }
+  }
+  return out
+}
+
+const profileCache = new Map()
+function getProfile(style, shape) {
+  const k = `${style}|${shape}`
+  if (!profileCache.has(k)) {
+    const p = makeProfile(style, shape)
+    if (p) p.crossings = profileCrossings(p.strands)
+    profileCache.set(k, p)
+  }
+  return profileCache.get(k)
+}
+
+// Offsets a polyline sideways by d, with mitred joins so angular corners stay
+// sharp. Points are [x, y] in the band's straightened frame.
+function offsetPolyline(pts, d) {
+  const m = pts.length
+  const nrm = []
+  for (let i = 0; i + 1 < m; i++) {
+    const dx = pts[i + 1][0] - pts[i][0], dy = pts[i + 1][1] - pts[i][1]
+    const l = Math.hypot(dx, dy) || 1
+    nrm.push([-dy / l, dx / l])
+  }
+  return pts.map((p, i) => {
+    const a = nrm[Math.max(0, i - 1)], b = nrm[Math.min(nrm.length - 1, i)]
+    let nx = a[0] + b[0], ny = a[1] + b[1]
+    const l = Math.hypot(nx, ny)
+    if (l < 1e-9) { nx = b[0]; ny = b[1] } else { nx /= l; ny /= l }
+    const k = Math.max(0.25, nx * b[0] + ny * b[1])  // miter scale, clamped
+    return [p[0] + nx * d / k, p[1] + ny * d / k]
+  })
+}
+
+// True when point (px, py) lies within r of polyline segments i0‥i1.
+function nearPolyline(px, py, pts, i0, i1, r) {
+  const r2 = r * r
+  const end = Math.min(pts.length - 1, i1)
+  for (let i = Math.max(0, i0); i < end; i++) {
+    const a = pts[i], b = pts[i + 1]
+    const ax = a[0], ay = a[1], dx = b[0] - ax, dy = b[1] - ay
+    const l2 = dx * dx + dy * dy
+    let t = l2 > 0 ? ((px - ax) * dx + (py - ay) * dy) / l2 : 0
+    t = t < 0 ? 0 : t > 1 ? 1 : t
+    const ex = ax + dx * t - px, ey = ay + dy * t - py
+    if (ex * ex + ey * ey < r2) return true
+  }
+  return false
+}
+
+// Emits the pattern strands of one band as polylines into `out`.
+//
+// The strands are laid out in the band's straightened frame — X along the band
+// (0‥Lc), Y across it (−W/2‥W/2) — where offsets and clearances are measured,
+// then mapped onto the actual band quad. `overQuads` are the ribbons of the
+// bands this one passes under (from the weave); strands are hidden inside
+// them, so they stop exactly at the over band's outline. Where two strands of
+// the band cross, the under-strand is hidden within (hw + clr) of the
+// over-strand's centreline.
+// `ribbon` draws each strand as two outlines instead of a single line.
+function emitBandPattern(band, profile, overQuads, out, ribbon) {
+  const [s0, s1] = band.segs
+  const len = s => Math.hypot(s.end[0] - s.origin[0], s.end[1] - s.origin[1])
+  const Lc = (len(s0) + len(s1)) / 2
+  const W = band.width
+  if (Lc < 1e-6 || W < 1e-6) return
+
+  const n = Number.isFinite(profile.period) ? Math.max(1, Math.round(Lc / (profile.period * W))) : 1
+  const sign = band.plus ? 1 : -1
+  const hw = ribbon ? profile.hw * W : 0
+  const reach = hw + Math.max(profile.clr * W, 1e-9)
+
+  // straightened frame (X, Y) → canvas point, through band coordinates
+  // u = X / Lc and w = Y / W + ½ (0 on the bplus line, 1 on bminus)
+  const at = ([X, Y]) => {
+    const u = X / Lc, w = Y / W + 0.5
+    const x0 = s0.origin[0] + (s0.end[0] - s0.origin[0]) * u, y0 = s0.origin[1] + (s0.end[1] - s0.origin[1]) * u
+    const x1 = s1.origin[0] + (s1.end[0] - s1.origin[0]) * u, y1 = s1.origin[1] + (s1.end[1] - s1.origin[1]) * u
+    return [x0 + (x1 - x0) * w, y0 + (y1 - y0) * w]
+  }
+  const quads = overQuads.map(q => ({
+    q,
+    x0: Math.min(q[0][0], q[1][0], q[2][0], q[3][0]), x1: Math.max(q[0][0], q[1][0], q[2][0], q[3][0]),
+    y0: Math.min(q[0][1], q[1][1], q[2][1], q[3][1]), y1: Math.max(q[0][1], q[1][1], q[2][1], q[3][1]),
+  }))
+  const underBand = P => {
+    if (!quads.length) return false
+    const pt = at(P)
+    for (const { q, x0, x1, y0, y1 } of quads) {
+      if (pt[0] < x0 || pt[0] > x1 || pt[1] < y0 || pt[1] > y1) continue
+      if (pointInPolygon(pt, q)) return true
+    }
+    return false
+  }
+
+  // Centrelines, sampled so angular corners and crossings fall on samples
+  const STEPS = 24 * n
+  const centre = profile.strands.map(f => {
+    const pts = []
+    for (let i = 0; i <= STEPS; i++) {
+      const u = i / STEPS
+      pts.push([u * Lc, f(sign * n * u) * W])
+    }
+    return pts
+  })
+
+  // Internal crossings in band position: X of the crossing and the strands
+  const xings = []
+  for (const c of profile.crossings) {
+    for (let m = 0; m < n; m++) {
+      const u = band.plus ? (m + c.phi) / n : 1 - (m + c.phi) / n
+      xings.push({ X: u * Lc, over: c.over, under: c.under })
+    }
+  }
+  const dX = Lc / STEPS
+
+  profile.strands.forEach((_, k) => {
+    // Each crossing this strand passes under owns the stretch of the strand
+    // up to halfway to its neighbouring crossings on the same strand, so an
+    // over-strand only cuts the under-strand locally — not where the two
+    // strands run close together again at the next crossing.
+    const along = xings.filter(x => x.under === k || x.over === k).map(x => x.X).sort((a, b) => a - b)
+    const mine = xings.filter(x => x.under === k).map(x => {
+      let zone = 2 * W
+      for (const X of along) if (Math.abs(X - x.X) > 1e-9) zone = Math.min(zone, Math.abs(X - x.X) / 2)
+      return { ...x, zone }
+    })
+    // Centrelines are graphs over X, so only segments within `reach` of P in
+    // X can be within `reach` of P.
+    const underStrand = P => {
+      for (const x of mine) {
+        if (Math.abs(P[0] - x.X) < x.zone &&
+            nearPolyline(P[0], P[1], centre[x.over], Math.floor((P[0] - reach) / dX), Math.ceil((P[0] + reach) / dX), reach)) return true
+      }
+      return false
+    }
+    const visible = P => !underBand(P) && !underStrand(P)
+
+    const outlines = ribbon ? [offsetPolyline(centre[k], hw), offsetPolyline(centre[k], -hw)] : [centre[k]]
+    for (const pts of outlines) {
+      let line = null
+      let prev = pts[0], prevVis = visible(prev)
+      if (prevVis) line = [at(prev)]
+      for (let i = 1; i < pts.length; i++) {
+        const P = pts[i]
+        const vis = visible(P)
+        if (vis !== prevVis) {
+          // bisect for the visibility flip between prev and P
+          let a = 0, b = 1
+          const lerp = t => [prev[0] + (P[0] - prev[0]) * t, prev[1] + (P[1] - prev[1]) * t]
+          for (let it = 0; it < 10; it++) {
+            const mid = (a + b) / 2
+            if (visible(lerp(mid)) === prevVis) a = mid; else b = mid
+          }
+          const E = lerp(prevVis ? a : b)
+          if (prevVis) { line.push(at(E)); if (line.length > 1) out.push(line); line = null }
+          else line = [at(E)]
+        }
+        if (vis) line.push(at(P))
+        prev = P; prevVis = vis
+      }
+      if (line && line.length > 1) out.push(line)
+    }
+  })
+}
+
 function buildThetaAt(shapes, parquetDirection, parquetFunction, theta, thetaMin, thetaMax, time, speed,
                       linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1) {
   if (parquetDirection === 'none') return () => theta
@@ -286,7 +521,7 @@ function buildThetaAt(shapes, parquetDirection, parquetFunction, theta, thetaMin
 // Computes the motif segments for one tile. `vertices` must be in clockwise
 // winding. Plain segments are pushed into outOver; segments that had weave
 // gaps cut into them are pushed into outUnder (drawn first).
-function computeTileSegments(vertices, thetaAt, delta, thick, overlap, overlapGap, bandWidth, skip, outUnder, outOver) {
+function computeTileSegments(vertices, thetaAt, delta, thick, overlap, overlapGap, bandWidth, skip, outUnder, outOver, bandStyle = 'plain', bandShape = 'curved', outPattern = null, bandRibbon = true) {
   const n = vertices.length
 
   const pairWith = buildPairMap(vertices, skip)
@@ -324,25 +559,28 @@ function computeTileSegments(vertices, thetaAt, delta, thick, overlap, overlapGa
     return Math.sqrt((vb[0] - va[0]) ** 2 + (vb[1] - va[1]) ** 2)
   })
 
+  // Split each strand into its two bands. The + band is the left ray of edge
+  // i; the − band is the right ray of edge jPair. In thick mode each band owns
+  // the segments of both boundary lines of that ray: segs[0] on bplus,
+  // segs[1] on bminus. `width` is the ribbon width, used to scale patterns.
+  const bands = []
+  for (let i = 0; i < n; i++) {
+    const { segs, jPair } = strands[i]
+    bands.push({ segs: segs.filter(s => s.isA),  plus: true,  strand: i, edgeLen: edgeLens[i],     width: bandWidth * edgeLens[i] })
+    bands.push({ segs: segs.filter(s => !s.isA), plus: false, strand: i, edgeLen: edgeLens[jPair], width: bandWidth * edgeLens[jPair] })
+  }
+  const profile = thick && outPattern ? getProfile(bandStyle, bandShape) : null
+
   // No weave: push all segments flat
   if (!overlap || !thick) {
     for (const strand of strands) {
       for (const seg of strand.segs) outOver.push([seg.origin, seg.end])
     }
+    if (profile) for (const band of bands) emitBandPattern(band, profile, [], outPattern, bandRibbon)
     return
   }
 
   // ── Weave rendering ────────────────────────────────────────────────────────
-
-  // Step 1: split each strand into its two bands. The + band is the left ray
-  // of edge i; the − band is the right ray of edge jPair. Each band owns the
-  // segments of both bplus/bminus boundary lines of that ray.
-  const bands = []
-  for (let i = 0; i < n; i++) {
-    const { segs, jPair } = strands[i]
-    bands.push({ segs: segs.filter(s => s.isA),  plus: true,  strand: i, edgeLen: edgeLens[i] })
-    bands.push({ segs: segs.filter(s => !s.isA), plus: false, strand: i, edgeLen: edgeLens[jPair] })
-  }
 
   // Step 2: find every ribbon crossing between bands of different strands.
   // (The two bands of one strand join at the star point — that is a bend in
@@ -392,6 +630,7 @@ function computeTileSegments(vertices, thetaAt, delta, thick, overlap, overlapGa
   // When both bands claim the same state (non-alternating geometry), the
   // + band wins over the − band; between same-sign bands the first wins.
   const gaps = bands.map(b => b.segs.map(() => []))
+  const overQuads = bands.map(() => [])
   for (const c of crossings) {
     let aOver
     if (c.aOver !== c.bOver) aOver = c.aOver
@@ -400,14 +639,23 @@ function computeTileSegments(vertices, thetaAt, delta, thick, overlap, overlapGa
     const underIdx = aOver ? c.b : c.a
     const tsUnder  = aOver ? c.tsOnB : c.tsOnA
     const under = bands[underIdx]
+    const span = []
     tsUnder.forEach((ts, si2) => {
       if (ts.length === 0) return
       const seg = under.segs[si2]
       const sl = Math.sqrt((seg.end[0] - seg.origin[0]) ** 2 + (seg.end[1] - seg.origin[1]) ** 2)
       const extraG = sl > 1e-8 ? (overlapGap * under.edgeLen) / sl : 0
       // One contiguous gap: entry to exit through the over band's ribbon
-      gaps[underIdx][si2].push([Math.min(...ts) - extraG, Math.max(...ts) + extraG])
+      const iv = [Math.min(...ts) - extraG, Math.max(...ts) + extraG]
+      gaps[underIdx][si2].push(iv)
+      span[si2] = iv
     })
+    // Pattern strands inside the under band are hidden wherever they pass
+    // beneath the over band's ribbon: the quad between its boundary segments.
+    if (span.length) {
+      const [o0, o1] = bands[aOver ? c.a : c.b].segs
+      overQuads[underIdx].push([o0.origin, o0.end, o1.end, o1.origin])
+    }
   }
 
   // Step 5: push segments. Gapped segments go to outUnder (drawn first),
@@ -418,6 +666,11 @@ function computeTileSegments(vertices, thetaAt, delta, thick, overlap, overlapGa
       if (intervals.length === 0) outOver.push([seg.origin, seg.end])
       else pushWithGaps(outUnder, seg.origin, seg.end, mergeIntervals(intervals))
     })
+  }
+
+  // Step 6: band-pattern strands, hidden where their band passes under another
+  if (profile) {
+    for (let bi = 0; bi < bands.length; bi++) emitBandPattern(bands[bi], profile, overQuads[bi], outPattern, bandRibbon)
   }
 }
 
@@ -450,18 +703,17 @@ function canonicalize(vertices) {
   return { canon, key, ox, oy, c, s }
 }
 
-// Maps cached segments out of the canonical frame: rotate back, then translate.
+// Maps cached segments (or polylines) out of the canonical frame: rotate
+// back, then translate.
 function stampSegments(out, segs, c, s, ox, oy) {
-  for (const [[x1, y1], [x2, y2]] of segs) {
-    out.push([
-      [x1 * c - y1 * s + ox, x1 * s + y1 * c + oy],
-      [x2 * c - y2 * s + ox, x2 * s + y2 * c + oy],
-    ])
+  for (const pts of segs) {
+    out.push(pts.map(([x, y]) => [x * c - y * s + ox, x * s + y * c + oy]))
   }
 }
 
-export function getHankinSegments(shapes, theta = Math.PI / 4, delta = 0, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, parquetDirection = 'none', thetaMin = theta, thetaMax = theta, parquetFunction = 'wave-ltr', time = 0, speed = 1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, skip = 0) {
-  const allUnder = [], allOver = []
+export function getHankinSegments(shapes, theta = Math.PI / 4, delta = 0, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, parquetDirection = 'none', thetaMin = theta, thetaMax = theta, parquetFunction = 'wave-ltr', time = 0, speed = 1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, skip = 0, bandStyle = 'plain', bandShape = 'curved', bandRibbon = true) {
+  const allUnder = [], allOver = [], allPattern = []
+  const style = thick && bandStyle !== 'plain' ? bandStyle : 'plain'
 
   const thetaAt = buildThetaAt(shapes, parquetDirection, parquetFunction, theta, thetaMin, thetaMax, time, speed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale)
 
@@ -469,7 +721,7 @@ export function getHankinSegments(shapes, theta = Math.PI / 4, delta = 0, thick 
   // congruent tiles cannot share results and the cache is bypassed.
   const cacheable = parquetDirection === 'none'
   if (cacheable) {
-    const params = `${theta}|${delta}|${thick}|${overlap}|${overlapGap}|${bandWidth}|${skip}`
+    const params = `${theta}|${delta}|${thick}|${overlap}|${overlapGap}|${bandWidth}|${skip}|${style}|${bandShape}|${bandRibbon}`
     if (motifCache.params !== params) {
       motifCache.params = params
       motifCache.map.clear()
@@ -482,22 +734,24 @@ export function getHankinSegments(shapes, theta = Math.PI / 4, delta = 0, thick 
     const vertices = ensureClockwise(raw)
 
     if (!cacheable) {
-      computeTileSegments(vertices, thetaAt, delta, thick, overlap, overlapGap, bandWidth, skip, allUnder, allOver)
+      computeTileSegments(vertices, thetaAt, delta, thick, overlap, overlapGap, bandWidth, skip, allUnder, allOver, style, bandShape, allPattern, bandRibbon)
       continue
     }
 
     const { canon, key, ox, oy, c, s } = canonicalize(vertices)
     let entry = motifCache.map.get(key)
     if (!entry) {
-      entry = { under: [], over: [] }
-      computeTileSegments(canon, thetaAt, delta, thick, overlap, overlapGap, bandWidth, skip, entry.under, entry.over)
+      entry = { under: [], over: [], pattern: [] }
+      computeTileSegments(canon, thetaAt, delta, thick, overlap, overlapGap, bandWidth, skip, entry.under, entry.over, style, bandShape, entry.pattern, bandRibbon)
       if (motifCache.map.size < MOTIF_CACHE_MAX) motifCache.map.set(key, entry)
     }
     stampSegments(allUnder, entry.under, c, s, ox, oy)
     stampSegments(allOver, entry.over, c, s, ox, oy)
+    stampSegments(allPattern, entry.pattern, c, s, ox, oy)
   }
 
-  return { underSegs: allUnder, overSegs: allOver }
+  // patternLines: polylines of the band-pattern strands (thick mode only)
+  return { underSegs: allUnder, overSegs: allOver, patternLines: allPattern }
 }
 
 // Semi-transparent palette for region fills; assigned in encounter order so same-shape
@@ -622,7 +876,7 @@ function drawHankinRegions(ctx, shapes, thetaAt, delta, bandWidth, skip) {
   ctx.restore()
 }
 
-export function drawHankin(ctx, shapes, theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, parquetDirection = 'none', thetaMin = theta, thetaMax = theta, parquetFunction = 'wave-ltr', time = 0, speed = 1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, skip = 0) {
+export function drawHankin(ctx, shapes, theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, parquetDirection = 'none', thetaMin = theta, thetaMax = theta, parquetFunction = 'wave-ltr', time = 0, speed = 1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, skip = 0, bandStyle = 'plain', bandShape = 'curved', bandRibbon = true) {
   // Compute thetaAt once when in debug mode; reused by both region fills and ray visualisation.
   const thetaAt = debug
     ? buildThetaAt(shapes, parquetDirection, parquetFunction, theta, thetaMin, thetaMax, time, speed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale)
@@ -631,13 +885,27 @@ export function drawHankin(ctx, shapes, theta = Math.PI / 4, delta = 0, debug = 
   // Region fills drawn first so they sit behind the motif lines
   if (debug) drawHankinRegions(ctx, shapes, thetaAt, delta, bandWidth, skip)
 
-  const { underSegs, overSegs } = getHankinSegments(shapes, theta, delta, thick, overlap, overlapGap, bandWidth, parquetDirection, thetaMin, thetaMax, parquetFunction, time, speed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale, skip)
+  const { underSegs, overSegs, patternLines } = getHankinSegments(shapes, theta, delta, thick, overlap, overlapGap, bandWidth, parquetDirection, thetaMin, thetaMax, parquetFunction, time, speed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale, skip, bandStyle, bandShape, bandRibbon)
 
   for (const [p1, p2] of underSegs) {
     ctx.beginPath(); ctx.moveTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]); ctx.stroke()
   }
   for (const [p1, p2] of overSegs) {
     ctx.beginPath(); ctx.moveTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]); ctx.stroke()
+  }
+
+  // Band-pattern strands never overlap one another (crossings are gapped),
+  // so they are stroked as a single path.
+  if (patternLines.length) {
+    ctx.save()
+    ctx.lineJoin = 'miter'
+    ctx.beginPath()
+    for (const line of patternLines) {
+      ctx.moveTo(line[0][0], line[0][1])
+      for (let i = 1; i < line.length; i++) ctx.lineTo(line[i][0], line[i][1])
+    }
+    ctx.stroke()
+    ctx.restore()
   }
 
   if (debug) {

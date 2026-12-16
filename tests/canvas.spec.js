@@ -272,3 +272,77 @@ test.describe('truchet spirals', () => {
     expect(spiral.count).toBeLessThan(rings.count * 1.5)
   })
 })
+
+// ── Band patterns (thick-mode strap styles) ─────────────────────────────────
+
+// Switch to thick bands and pick a strap style; for twist / braid also pick
+// the strand shape and whether strands are outlined or single lines.
+async function strap(page, style, shape, strand) {
+  await openTab(page, 2) // Style tab
+  await page.locator('.prop-row').filter({ hasText: 'Band' }).getByText('Thick').click()
+  await page.locator('.prop-row').filter({ hasText: 'Strap' }).getByText(style, { exact: true }).click()
+  if (shape) await page.locator('.prop-row').filter({ hasText: 'Strands' }).getByText(shape, { exact: true }).click()
+  if (strand) await page.locator('.prop-row').filter({ hasText: /^Strand(?!s)/ }).getByText(strand, { exact: true }).click()
+  await page.waitForTimeout(120)
+}
+
+test.describe('band patterns', () => {
+  test('default tiling — inline strap', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await strap(page, 'Inline')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('default-tiling-strap-inline.png')
+  })
+
+  test('default tiling — curved twist, outlined', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await strap(page, 'Twist', 'Curved', 'Outlined')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('default-tiling-strap-twist-curved.png')
+  })
+
+  test('default tiling — angular twist, line', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await strap(page, 'Twist', 'Angular', 'Line')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('default-tiling-strap-twist-angular-line.png')
+  })
+
+  test('default tiling — curved braid, outlined', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await strap(page, 'Braid', 'Curved', 'Outlined')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('default-tiling-strap-braid-curved.png')
+  })
+
+  test('square — angular braid, outlined', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await openTab(page, 0) // Tiling tab
+    await page.locator('.tiling-thumb-item[title="1-Uniform: 4⁴ — Square"]').click()
+    await waitForRender(page)
+    await strap(page, 'Braid', 'Angular', 'Outlined')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('square-strap-braid-angular.png')
+  })
+
+  // Parquet bypasses the congruent-tile motif cache, so patterns are computed
+  // per tile with position-dependent θ.
+  test('default tiling — braid with parquet linear', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await strap(page, 'Braid', 'Curved', 'Outlined')
+    await page.locator('button[title="Linear gradient"]').click()
+    await page.waitForTimeout(120)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('default-tiling-strap-braid-parquet-ltr.png')
+  })
+
+  // Switching back to Plain must restore the original thick-band output.
+  test('default tiling — plain strap matches thick bands', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await strap(page, 'Braid', 'Curved', 'Outlined')
+    await page.locator('.prop-row').filter({ hasText: 'Strap' }).getByText('Plain', { exact: true }).click()
+    await page.waitForTimeout(120)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('default-tiling-thick.png')
+  })
+})

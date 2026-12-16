@@ -97,6 +97,9 @@ export default function App() {
   const [debug, setDebug] = useState(false)
   const [thick, setThick] = useState(false)
   const [bandWidth, setBandWidth] = useState(0.2)
+  const [bandStyle, setBandStyle] = useState('plain')   // 'plain' | 'inline' | 'twist' | 'braid'
+  const [bandShape, setBandShape] = useState('curved')  // 'curved' | 'angular' (twist / braid strands)
+  const [bandRibbon, setBandRibbon] = useState(true)    // twist / braid strands outlined (true) or single lines
   const [skip, setSkip] = useState(0)
   const [truchetSpiral, setTruchetSpiral] = useState(0)  // 0 = rings, ±1 = spiral chirality
   const [activeTab, setActiveTab] = useState('motif')
@@ -256,6 +259,9 @@ export default function App() {
           ellipseMinorScale={ellipseMinorScale}
           skip={skip}
           truchetSpiral={truchetSpiral}
+          bandStyle={bandStyle}
+          bandShape={bandShape}
+          bandRibbon={bandRibbon}
           onParquetParamChange={updates => {
             if (updates.linearAngle !== undefined) setLinearAngle(updates.linearAngle)
             if (updates.centerX !== undefined) setParquetCenterX(updates.centerX)
@@ -678,6 +684,53 @@ export default function App() {
                             value={bandWidth} onChange={e => setBandWidth(Number(e.target.value))} />
                         </div>
                         <span className="prop-value">{bandWidth.toFixed(2)}</span>
+                      </div>
+                    )}
+
+                    {thick && (
+                      <div className="prop-row prop-row-sub">
+                        <span className="prop-label">Strap</span>
+                        <div className="prop-control">
+                          <div className="seg-ctrl">
+                            {[
+                              ['plain', 'Plain', 'Outline only'],
+                              ['inline', 'Inline', 'A centre line runs along each band'],
+                              ['twist', 'Twist', 'Two strands twisted like a rope'],
+                              ['braid', 'Braid', 'Three strands plaited together'],
+                            ].map(([v, label, title]) => (
+                              <button key={v} className={bandStyle === v ? 'active' : ''} title={title}
+                                onClick={() => setBandStyle(v)}>{label}</button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {thick && (bandStyle === 'twist' || bandStyle === 'braid') && (
+                      <div className="prop-row prop-row-sub">
+                        <span className="prop-label">Strands</span>
+                        <div className="prop-control">
+                          <div className="seg-ctrl">
+                            <button className={bandShape === 'curved' ? 'active' : ''}
+                              title="Smooth, wave-shaped strands" onClick={() => setBandShape('curved')}>Curved</button>
+                            <button className={bandShape === 'angular' ? 'active' : ''}
+                              title="Zig-zag strands with hard corners" onClick={() => setBandShape('angular')}>Angular</button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {thick && (bandStyle === 'twist' || bandStyle === 'braid') && (
+                      <div className="prop-row prop-row-sub">
+                        <span className="prop-label">Strand</span>
+                        <div className="prop-control">
+                          <div className="seg-ctrl">
+                            <button className={bandRibbon ? 'active' : ''}
+                              title="Each strand is an outlined ribbon" onClick={() => setBandRibbon(true)}>Outlined</button>
+                            <button className={!bandRibbon ? 'active' : ''}
+                              title="Each strand is a single line" onClick={() => setBandRibbon(false)}>Line</button>
+                          </div>
+                        </div>
                       </div>
                     )}
 
