@@ -685,6 +685,26 @@ test.describe('motif quick wins', () => {
     expect(await canvasSnapshot(page)).toMatchSnapshot('quick-celtic-square-breaks-no-guides.png')
   })
 
+  test('4.8.8 — edge arcs two-colour regions, 2 points woven', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await edgeArcs(page, { tiling: '1-Uniform: 4.8² — Truncated Square', points: '2', paths: 'Woven' })
+    await openTab(page, 1)
+    await page.locator('#edge-regions-toggle').click()
+    await page.waitForTimeout(80)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('quick-488-edge-regions-woven.png')
+  })
+
+  test('square — edge arcs two-colour regions, 1 point', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await edgeArcs(page, { tiling: '1-Uniform: 4⁴ — Square', points: '1' })
+    await openTab(page, 1)
+    await page.locator('#edge-regions-toggle').click()
+    await page.waitForTimeout(80)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('quick-square-edge-regions-k1.png')
+  })
+
   test('SVG export includes star fills and lacería centrelines', async ({ page }) => {
     await page.goto('/')
     await waitForRender(page)
@@ -700,5 +720,54 @@ test.describe('motif quick wins', () => {
     const svg = fs.readFileSync(await download.path(), 'utf8')
     expect(svg).toContain('<g id="fills"')
     expect(svg).toContain('<g id="centre"')
+  })
+})
+
+// ── Self-similar subdivision tilings ────────────────────────────────────────
+//
+// Substitution tilings with mixed depth (src/subdivide.js). Coarse tiles meet
+// finer ones at T-junctions; conformTiling inserts the hanging vertices as
+// flat corners so every motif sees an edge-to-edge tiling.
+test.describe('subdivision', () => {
+  test('penrose finer at centre — hankin default', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Subdivision: Penrose — finer at centre')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('sub-penrose-centre-hankin.png')
+  })
+
+  test('penrose finer at centre — thick woven hankin', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Subdivision: Penrose — finer at centre')
+    await openTab(page, 2) // Style tab
+    await page.locator('.prop-row').filter({ hasText: 'Band' }).getByText('Thick').click()
+    await page.waitForTimeout(200)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('sub-penrose-centre-thick.png')
+  })
+
+  test('penrose random depth — celtic ribbon', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Subdivision: Penrose — random depth')
+    await celticMotif(page)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('sub-penrose-random-celtic.png')
+  })
+
+  test('squares finer at centre — depth 3, edge arcs', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Subdivision: Squares — finer at centre')
+    await setSlider(page, '#sub-depth-slider', 3)
+    await waitForRender(page)
+    await edgeArcs(page, { points: '2', band: 'Ribbon' })
+    expect(await canvasSnapshot(page)).toMatchSnapshot('sub-square-centre-edge-arcs.png')
+  })
+
+  test('triangles finer at centre — hankin', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Subdivision: Triangles — finer at centre')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('sub-triangle-centre-hankin.png')
   })
 })

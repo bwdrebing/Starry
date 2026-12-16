@@ -5,7 +5,8 @@ import { drawCeltic, getCelticPaths, getCelticRegions, nearestEdge, randomCeltic
 import { generateMultigrid } from './penrose'
 import { generateGirih } from './girih'
 import { generateDualTiling, DUAL_PREFIX } from './dual'
-import { drawEdgeTruchet, getEdgeTruchetSVG, bumpEdgeTruchetVariant } from './edgeTruchet'
+import { generateSubdivision, SUB_COLORS } from './subdivide'
+import { drawEdgeTruchet, getEdgeTruchetSVG, getEdgeTruchetRegions, bumpEdgeTruchetVariant } from './edgeTruchet'
 import { generateTruchetTiling, drawTruchetShapes, getTruchetPaths, VERTEX_COLORS,
          subdivideTruchetShapes, canMergeTruchetShapes, mergeTruchetShapes } from './truchet'
 import { generateSquareTruchetTiling, drawSquareTruchetShapes, getSquareTruchetPaths,
@@ -95,7 +96,7 @@ function pointInPoly(px, py, pts) {
   return inside
 }
 
-const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSize = 48, mode = 'tiling', theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, showMotif = true, parquetDirection = 'none', thetaMin = Math.PI / 4, thetaMax = Math.PI / 4, radius = 1, parquetFunction = 'wave-ltr', animSpeed = 1, onTileClick = null, selectedTileIdx = -1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, onParquetParamChange = null, skip = 0, truchetSpiral = 0, motifType = 'hankin', celticRibbon = true, celticWidth = 0.18, celticTension = 0.66, celticGap = 0.04, edgePoints = 1, edgeSeed = 1, edgeStyle = 'line', edgeWidth = 0.5, edgeWeave = false, starFill = false, laceria = false, hideTiling = false, showAmbo = false, thetaBySides = null, celticRegions = false, onSideCounts = null }, ref) {
+const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSize = 48, mode = 'tiling', theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, showMotif = true, parquetDirection = 'none', thetaMin = Math.PI / 4, thetaMax = Math.PI / 4, radius = 1, parquetFunction = 'wave-ltr', animSpeed = 1, onTileClick = null, selectedTileIdx = -1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, onParquetParamChange = null, skip = 0, truchetSpiral = 0, motifType = 'hankin', celticRibbon = true, celticWidth = 0.18, celticTension = 0.66, celticGap = 0.04, edgePoints = 1, edgeSeed = 1, edgeStyle = 'line', edgeWidth = 0.5, edgeWeave = false, subDepth = 2, starFill = false, laceria = false, hideTiling = false, showAmbo = false, thetaBySides = null, regionFill = false, onSideCounts = null }, ref) {
   const canvasRef = useRef(null)
   const allShapesRef = useRef([])
   const shapesRef = useRef([])
@@ -135,7 +136,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
   const edgeOptsRef = useRef({ k: edgePoints, seed: edgeSeed, style: edgeStyle, width: edgeWidth, weave: edgeWeave })
   // Motif-research quick wins: star-only fill, lacería centreline, guide
   // layers, per-side-count θ and two-colour Celtic regions.
-  const extrasRef = useRef({ starFill, laceria, hideTiling, showAmbo, thetaBySides, celticRegions })
+  const extrasRef = useRef({ starFill, laceria, hideTiling, showAmbo, thetaBySides, regionFill })
   const onSideCountsRef = useRef(onSideCounts)
   const boundsRef = useRef({ minX: -200, maxX: 200, minY: -200, maxY: 200, maxR: 200 })
   const isTruchetRef        = useRef(false)
@@ -262,6 +263,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
         let [fill, stroke] = PALETTE[vertices.length] ?? DEFAULT_COLOR
         if (meta?.multigrid) [fill, stroke] = MULTIGRID_COLORS[meta.diff - 1] ?? DEFAULT_COLOR
         if (meta?.girih) [fill, stroke] = GIRIH_COLORS[meta.kind] ?? DEFAULT_COLOR
+        if (meta?.sub) [fill, stroke] = SUB_COLORS[meta.kind] ?? DEFAULT_COLOR
         ctx.beginPath()
         ctx.moveTo(vertices[0][0], vertices[0][1])
         for (let i = 1; i < vertices.length; i++) ctx.lineTo(vertices[i][0], vertices[i][1])
@@ -311,20 +313,22 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
         ctx.restore()
       }
 
-      if (showMotifRef.current && motifTypeRef.current === 'celtic' && ex.celticRegions) {
+      if (showMotifRef.current && motifTypeRef.current === 'celtic' && ex.regionFill) {
         // Vertex faces: fill the whole tile, then paint the tile-centre faces over it.
         ctx.save()
+        // Translucent colours: paint the tiles minus the centre faces (even-odd),
+        // then the centre faces, so the two never overlap.
+        const centres = getCelticRegions(shapesRef.current, celticOpts(performance.now() / 1000, animSpeedRef.current))
         ctx.fillStyle = CELTIC_REGION_COLORS[1]
         ctx.beginPath()
         for (const shape of shapesRef.current) {
           if (shape[0]?.length >= 3) polyPath(ctx, shape[0])
         }
-        ctx.fill()
+        for (const { loops } of centres) for (const pts of loops) polyPath(ctx, pts)
+        ctx.fill('evenodd')
         ctx.fillStyle = CELTIC_REGION_COLORS[0]
         ctx.beginPath()
-        for (const { loops } of getCelticRegions(shapesRef.current, celticOpts(performance.now() / 1000, animSpeedRef.current))) {
-          for (const pts of loops) polyPath(ctx, pts)
-        }
+        for (const { loops } of centres) for (const pts of loops) polyPath(ctx, pts)
         ctx.fill()
         ctx.restore()
       }
@@ -364,6 +368,23 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
         drawCeltic(ctx, shapesRef.current, celticOpts(performance.now() / 1000, animSpeedRef.current))
       } else if (showMotifRef.current && motifTypeRef.current === 'edge') {
         // Edge-arc Truchet strands
+        if (ex.regionFill) {
+          ctx.save()
+          for (const { verts, base, loops } of getEdgeTruchetRegions(shapesRef.current, edgeOptsRef.current)) {
+            // The colours are translucent, so paint disjoint areas: the tile
+            // minus the loops (even-odd with the tile outline), then the loops.
+            ctx.fillStyle = CELTIC_REGION_COLORS[base]
+            ctx.beginPath(); polyPath(ctx, verts)
+            for (const pts of loops) polyPath(ctx, pts)
+            ctx.fill('evenodd')
+            if (!loops.length) continue
+            ctx.fillStyle = CELTIC_REGION_COLORS[1 - base]
+            ctx.beginPath()
+            for (const pts of loops) polyPath(ctx, pts)
+            ctx.fill('evenodd')
+          }
+          ctx.restore()
+        }
         ctx.strokeStyle = 'rgba(255,255,255,0.85)'
         ctx.lineWidth = 1.5 / scale
         ctx.lineCap = 'round'
@@ -493,11 +514,11 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     celticTensionRef.current = celticTension
     celticGapRef.current = celticGap
     edgeOptsRef.current = { k: edgePoints, seed: edgeSeed, style: edgeStyle, width: edgeWidth, weave: edgeWeave }
-    extrasRef.current = { starFill, laceria, hideTiling, showAmbo, thetaBySides, celticRegions }
+    extrasRef.current = { starFill, laceria, hideTiling, showAmbo, thetaBySides, regionFill }
     onSideCountsRef.current = onSideCounts
     applyRadius()
     draw()
-  }, [starFill, laceria, hideTiling, showAmbo, thetaBySides, celticRegions, onSideCounts, mode, theta, delta, debug, thick, overlap, overlapGap, bandWidth, showMotif, parquetDirection, thetaMin, thetaMax, radius, parquetFunction, animSpeed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale, onParquetParamChange, skip, truchetSpiral, motifType, celticRibbon, celticWidth, celticTension, celticGap, edgePoints, edgeSeed, edgeStyle, edgeWidth, edgeWeave, applyRadius, draw])
+  }, [starFill, laceria, hideTiling, showAmbo, thetaBySides, regionFill, onSideCounts, mode, theta, delta, debug, thick, overlap, overlapGap, bandWidth, showMotif, parquetDirection, thetaMin, thetaMax, radius, parquetFunction, animSpeed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale, onParquetParamChange, skip, truchetSpiral, motifType, celticRibbon, celticWidth, celticTension, celticGap, edgePoints, edgeSeed, edgeStyle, edgeWidth, edgeWeave, applyRadius, draw])
 
   // Animation loop for time-based function mode
   useEffect(() => {
@@ -547,6 +568,8 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
         console.error('Failed to generate dual tiling:', err)
         allShapesRef.current = []
       }
+    } else if (configuration.startsWith('sub-')) {
+      allShapesRef.current = generateSubdivision(W, H, configuration, subDepth)
     } else {
       try {
         const data = toShapes({ configuration, width: W, height: H, shapeSize })
@@ -565,7 +588,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
 
     transformRef.current = { x: 0, y: 0, scale: 1 }
     draw()
-  }, [configuration, shapeSize, applyRadius, draw])
+  }, [configuration, shapeSize, subDepth, applyRadius, draw])
 
   // All canvas interaction: pan/pinch/zoom, parquet handle drag (mouse + touch), cursor feedback.
   useEffect(() => {
@@ -880,15 +903,20 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
       } else if (showMotifRef.current && motifTypeRef.current === 'celtic') {
         const paths = getCelticPaths(shapes, celticOpts(0, 1))
         motifContent = '\n' + paths.map(d => `    <path d="${d}"/>`).join('\n')
-        if (extrasRef.current.celticRegions) {
+        if (extrasRef.current.regionFill) {
           const tiles = shapes.filter(sh => sh[0]?.length >= 3).map(sh => sh[0])
           const centres = getCelticRegions(shapes, celticOpts(0, 1)).flatMap(r => r.loops)
           fillContent = `
-    <path d="${loopsToSVG(tiles)}" fill="${CELTIC_REGION_COLORS[1]}"/>
+    <path d="${loopsToSVG([...tiles, ...centres])}" fill="${CELTIC_REGION_COLORS[1]}" fill-rule="evenodd"/>
     <path d="${loopsToSVG(centres)}" fill="${CELTIC_REGION_COLORS[0]}"/>`
         }
       } else if (showMotifRef.current && motifTypeRef.current === 'edge') {
         const { paths, dots } = getEdgeTruchetSVG(shapes, edgeOptsRef.current)
+        if (extrasRef.current.regionFill) {
+          fillContent = getEdgeTruchetRegions(shapes, edgeOptsRef.current).map(({ verts, base, loops }) =>
+            `\n    <path d="${loopsToSVG([verts, ...loops])}" fill="${CELTIC_REGION_COLORS[base]}" fill-rule="evenodd"/>` +
+            (loops.length ? `\n    <path d="${loopsToSVG(loops)}" fill="${CELTIC_REGION_COLORS[1 - base]}" fill-rule="evenodd"/>` : '')).join('')
+        }
         const pathEls = paths.map(d => `    <path d="${d}"/>`).join('\n')
         const dotEls  = dots.map(([cx, cy, r]) =>
           `    <circle cx="${px(cx)}" cy="${px(cy)}" r="${px(r)}" fill="#000" stroke="none"/>`).join('\n')
