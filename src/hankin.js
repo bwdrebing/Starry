@@ -138,7 +138,9 @@ function ensureClockwise(vertices) {
 //    left ray / right ray pair that meets inside the tile, with both legs
 //    inside the tile, is a candidate; candidates are taken greedily, shortest
 //    combined length first, never pairing the two edges either side of a
-//    reflex corner. Rays left over pair with the next free ray as a fallback.
+//    reflex corner. Long convex runs (union lobes) are first pre-paired with
+//    the usual i → i+1+skip rule so Density applies to them. Rays left over
+//    pair with the next free ray as a fallback.
 function buildPairMap(vertices, skip, thetaAt, delta) {
   const n = vertices.length
   let area = 0
@@ -160,7 +162,7 @@ function buildPairMap(vertices, skip, thetaAt, delta) {
   const shortChains = reflex.length === 2 &&
     (reflex[1] - reflex[0]) <= 6 && (n - (reflex[1] - reflex[0])) <= 6
   if (reflex.length > 0 && !shortChains && thetaAt) {
-    return inferPairMap(vertices, thetaAt, delta, reflex)
+    return inferPairMap(vertices, thetaAt, delta, reflex, skip)
   }
   if (reflex.length === 2) {
     // edge k runs v[k] → v[k+1]; the chain starting at reflex vertex r owns
@@ -199,15 +201,49 @@ function segmentInside(a, b, vertices) {
   return pointInPolygon([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], vertices)
 }
 
-function inferPairMap(vertices, thetaAt, delta, reflex) {
+function inferPairMap(vertices, thetaAt, delta, reflex, skip = 0) {
   const n = vertices.length
   const [edges] = makeEdgeRays(vertices, thetaAt, delta, false)
   const isReflex = new Array(n).fill(false)
   for (const r of reflex) isReflex[r] = true
+  const pairWith = new Array(n).fill(-1)
+  const rightUsed = new Array(n).fill(false)
+
+  // Long convex runs (e.g. each lobe of a 2n-gon union: consecutive edges of
+  // one regular polygon) pair like a convex tile, i → i+1+skip, so the
+  // Density setting carries over. Runs are cut at reflex corners and at
+  // partial edges (ones shorter than the run's full edge length, where two
+  // polygons were clipped against each other); only runs of > 6 full edges
+  // count. Their unpaired end rays fall through to inference below.
+  const edgeLen = i => {
+    const a = vertices[i], b = vertices[(i + 1) % n]
+    return Math.hypot(b[0] - a[0], b[1] - a[1])
+  }
+  for (let ri = 0; ri < reflex.length; ri++) {
+    const start = reflex[ri], end = reflex[(ri + 1) % reflex.length]
+    const chain = []
+    for (let k = start; ; k = (k + 1) % n) { chain.push(k); if ((k + 1) % n === end) break }
+    const full = Math.max(...chain.map(edgeLen))
+    const runs = [[]]
+    for (const e of chain) {
+      if (Math.abs(edgeLen(e) - full) <= 1e-3 * full) runs[runs.length - 1].push(e)
+      else runs.push([])
+    }
+    for (const run of runs) {
+      if (run.length <= 6) continue
+      for (let p = 0; p + 1 + skip < run.length; p++) {
+        const i = run[p], j = run[p + 1 + skip]
+        pairWith[i] = j
+        rightUsed[j] = true
+      }
+    }
+  }
+
   const cands = []
   for (let i = 0; i < n; i++) {
+    if (pairWith[i] >= 0) continue
     for (let j = 0; j < n; j++) {
-      if (i === j) continue
+      if (i === j || rightUsed[j]) continue
       // Edges either side of a reflex corner: their rays diverge and would
       // only meet in a deep spike — let them run on across the tile instead.
       if ((j === (i + 1) % n && isReflex[j]) || (i === (j + 1) % n && isReflex[i])) continue
@@ -220,8 +256,6 @@ function inferPairMap(vertices, thetaAt, delta, reflex) {
     }
   }
   cands.sort((x, y) => x.cost - y.cost)
-  const pairWith = new Array(n).fill(-1)
-  const rightUsed = new Array(n).fill(false)
   for (const { i, j } of cands) {
     if (pairWith[i] >= 0 || rightUsed[j]) continue
     pairWith[i] = j
