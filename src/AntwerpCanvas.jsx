@@ -1,6 +1,7 @@
 import { useEffect, useRef, useCallback, forwardRef, useImperativeHandle } from 'react'
 import toShapes from '@hhogg/antwerp/lib/cjs/toShapes'
 import { drawHankin, getHankinSegments } from './hankin'
+import { wantsRosette, leeClassicTheta } from './rosette'
 import { drawCeltic, getCelticPaths, nearestEdge, randomCelticBreaks, edgeKey } from './celtic'
 import { generateMultigrid } from './penrose'
 import { generateGirih } from './girih'
@@ -68,7 +69,7 @@ function pointInPoly(px, py, pts) {
   return inside
 }
 
-const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSize = 48, mode = 'tiling', theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, showMotif = true, parquetDirection = 'none', thetaMin = Math.PI / 4, thetaMax = Math.PI / 4, radius = 1, parquetFunction = 'wave-ltr', animSpeed = 1, onTileClick = null, selectedTileIdx = -1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, onParquetParamChange = null, skip = 0, truchetSpiral = 0, motifType = 'hankin', celticRibbon = true, celticWidth = 0.18, celticTension = 0.66, celticGap = 0.04, edgePoints = 1, edgeSeed = 1, edgeStyle = 'line', edgeWidth = 0.5, edgeWeave = false, subDepth = 2 }, ref) {
+const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSize = 48, mode = 'tiling', theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, showMotif = true, parquetDirection = 'none', thetaMin = Math.PI / 4, thetaMax = Math.PI / 4, radius = 1, parquetFunction = 'wave-ltr', animSpeed = 1, onTileClick = null, selectedTileIdx = -1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, onParquetParamChange = null, skip = 0, truchetSpiral = 0, motifType = 'hankin', celticRibbon = true, celticWidth = 0.18, celticTension = 0.66, celticGap = 0.04, edgePoints = 1, edgeSeed = 1, edgeStyle = 'line', edgeWidth = 0.5, edgeWeave = false, subDepth = 2, rosetteQ = 1 }, ref) {
   const canvasRef = useRef(null)
   const allShapesRef = useRef([])
   const shapesRef = useRef([])
@@ -99,6 +100,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
   const skipRef = useRef(skip)
   const truchetSpiralRef = useRef(truchetSpiral)
   const motifTypeRef = useRef(motifType)
+  const rosetteQRef = useRef(rosetteQ)
   const celticRibbonRef = useRef(celticRibbon)
   const celticWidthRef = useRef(celticWidth)
   const celticTensionRef = useRef(celticTension)
@@ -281,7 +283,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
         // Hankin straps
         ctx.strokeStyle = 'rgba(255,255,255,0.85)'
         ctx.lineWidth = 1.5 / scale
-        drawHankin(ctx, shapesRef.current, thetaRef.current, deltaRef.current, debugRef.current, thickRef.current, overlapRef.current, overlapGapRef.current, bandWidthRef.current, parquetDirectionRef.current, thetaMinRef.current, thetaMaxRef.current, parquetFunctionRef.current, performance.now() / 1000, animSpeedRef.current, linearAngleRef.current, centerXRef.current, centerYRef.current, ellipseAngleRef.current, ellipseMajorScaleRef.current, ellipseMinorScaleRef.current, skipRef.current)
+        drawHankin(ctx, shapesRef.current, thetaRef.current, deltaRef.current, debugRef.current, thickRef.current, overlapRef.current, overlapGapRef.current, bandWidthRef.current, parquetDirectionRef.current, thetaMinRef.current, thetaMaxRef.current, parquetFunctionRef.current, performance.now() / 1000, animSpeedRef.current, linearAngleRef.current, centerXRef.current, centerYRef.current, ellipseAngleRef.current, ellipseMajorScaleRef.current, ellipseMinorScaleRef.current, skipRef.current, motifTypeRef.current === 'rosette' ? rosetteQRef.current : null)
       }
     }
 
@@ -396,6 +398,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     skipRef.current = skip
     truchetSpiralRef.current = truchetSpiral
     motifTypeRef.current = motifType
+    rosetteQRef.current = rosetteQ
     celticRibbonRef.current = celticRibbon
     celticWidthRef.current = celticWidth
     celticTensionRef.current = celticTension
@@ -403,7 +406,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     edgeOptsRef.current = { k: edgePoints, seed: edgeSeed, style: edgeStyle, width: edgeWidth, weave: edgeWeave }
     applyRadius()
     draw()
-  }, [mode, theta, delta, debug, thick, overlap, overlapGap, bandWidth, showMotif, parquetDirection, thetaMin, thetaMax, radius, parquetFunction, animSpeed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale, onParquetParamChange, skip, truchetSpiral, motifType, celticRibbon, celticWidth, celticTension, celticGap, edgePoints, edgeSeed, edgeStyle, edgeWidth, edgeWeave, applyRadius, draw])
+  }, [mode, theta, delta, debug, thick, overlap, overlapGap, bandWidth, showMotif, parquetDirection, thetaMin, thetaMax, radius, parquetFunction, animSpeed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale, onParquetParamChange, skip, truchetSpiral, motifType, celticRibbon, celticWidth, celticTension, celticGap, edgePoints, edgeSeed, edgeStyle, edgeWidth, edgeWeave, rosetteQ, applyRadius, draw])
 
   // Animation loop for time-based function mode
   useEffect(() => {
@@ -760,6 +763,16 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
   }, [draw])
 
   useImperativeHandle(ref, () => ({
+    // Lee's classic rosette angle (degrees, one decimal) for the largest
+    // regular tile with 7+ sides in the current tiling, or null if none.
+    leeAngleDeg() {
+      let best = 0
+      for (const shape of shapesRef.current ?? []) {
+        const v = shape[0]
+        if (v && v.length > best && wantsRosette(v)) best = v.length
+      }
+      return best ? Math.round(leeClassicTheta(best) * 1800 / Math.PI) / 10 : null
+    },
     exportSVG() {
       const canvas = canvasRef.current
       if (!canvas) return
@@ -799,7 +812,8 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
           parquetFunctionRef.current, 0, 1,
           linearAngleRef.current, centerXRef.current, centerYRef.current,
           ellipseAngleRef.current, ellipseMajorScaleRef.current, ellipseMinorScaleRef.current,
-          skipRef.current
+          skipRef.current,
+          motifTypeRef.current === 'rosette' ? rosetteQRef.current : null
         )
         const underPaths = underSegs.map(s => `    <path d="${segPath(s)}"/>`).join('\n')
         const overPaths  = overSegs.map(s  => `    <path d="${segPath(s)}"/>`).join('\n')

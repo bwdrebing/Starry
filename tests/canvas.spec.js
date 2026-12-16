@@ -608,3 +608,84 @@ test.describe('subdivision', () => {
     expect(await canvasSnapshot(page)).toMatchSnapshot('sub-triangle-centre-hankin.png')
   })
 })
+
+// ── Lee rosettes ────────────────────────────────────────────────────────────
+//
+// Motif → Type → Rosette (src/rosette.js): regular tiles with 7+ sides get a
+// Lee rosette, every other tile keeps its Hankin star. Picking Rosette sets θ
+// to Lee's classic angle for the largest such tile.
+async function rosetteMotif(page) {
+  await openTab(page, 1) // Motif tab
+  await page.locator('#motif-rosette').click()
+  await page.waitForTimeout(150)
+}
+
+// Sets a range input through the native value setter so React sees the change.
+async function setRosetteQ(page, value) {
+  await page.locator('#rosette-q-slider').evaluate((el, v) => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
+    set.call(el, String(v))
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+  }, value)
+  await page.waitForTimeout(120)
+}
+
+test.describe('lee rosettes', () => {
+  test('truncated square — rosette at the classic angle', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await rosetteMotif(page)
+    await expect(page.locator('.prop-row').filter({ hasText: 'Classic' }).locator('.prop-value')).toHaveText('67.5°')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('rosette-488.png')
+  })
+
+  test('truncated square — thick woven rosette', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await rosetteMotif(page)
+    await openTab(page, 2) // Style tab
+    await page.locator('.prop-row').filter({ hasText: 'Band' }).getByText('Thick').click()
+    await page.waitForTimeout(200)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('rosette-488-thick.png')
+  })
+
+  test('truncated trihexagonal — rosette, petals 0.5', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.6.12 — Truncated Trihexagonal')
+    await rosetteMotif(page)
+    await setRosetteQ(page, 0.5)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('rosette-4612-petals-half.png')
+  })
+
+  test('girih decagons-bowties — rosette', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Girih: Decagons & Bowties')
+    await rosetteMotif(page)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('rosette-girih-db.png')
+  })
+
+  test('rosette changes the SVG export', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    const exportSvg = async () => {
+      await openTab(page, 2) // Style tab
+      const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        page.getByText('Export SVG').click(),
+      ])
+      const fs = await import('fs')
+      return fs.readFileSync(await download.path(), 'utf8')
+    }
+    const hankin = await exportSvg()
+    await rosetteMotif(page)
+    const rosette = await exportSvg()
+    const count = svg => (svg.match(/<path d="M /g) ?? []).length
+    // Each octagon gains a shoulder bend per strap: more segments than Hankin
+    expect(count(rosette)).toBeGreaterThan(count(hankin))
+  })
+})

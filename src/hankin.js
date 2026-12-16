@@ -1,3 +1,5 @@
+import { computeRosetteSegments, wantsRosette } from './rosette'
+
 // Hankin "Polygons in Contact" algorithm.
 // Each edge emits two rays at ±θ from its inward normal; the left ray of edge i
 // pairs with the right ray of edge (i+1+skip)%n, converging at a star point.
@@ -13,18 +15,18 @@
 //   The band that is under at a crossing gets a gap cut over the span where it
 //   passes behind the other band's ribbon (plus an overlapGap margin).
 
-function rotate2D([x, y], a) {
+export function rotate2D([x, y], a) {
   const c = Math.cos(a), s = Math.sin(a)
   return [x * c - y * s, x * s + y * c]
 }
-function sub2D([ax, ay], [bx, by]) { return [ax - bx, ay - by] }
-function add2D([ax, ay], [bx, by]) { return [ax + bx, ay + by] }
-function scale2D([x, y], s) { return [x * s, y * s] }
-function norm2D([x, y]) { const l = Math.sqrt(x * x + y * y); return l ? [x / l, y / l] : [0, 0] }
-function dot2D([ax, ay], [bx, by]) { return ax * bx + ay * by }
-function cross2D([ax, ay], [bx, by]) { return ax * by - ay * bx }
+export function sub2D([ax, ay], [bx, by]) { return [ax - bx, ay - by] }
+export function add2D([ax, ay], [bx, by]) { return [ax + bx, ay + by] }
+export function scale2D([x, y], s) { return [x * s, y * s] }
+export function norm2D([x, y]) { const l = Math.sqrt(x * x + y * y); return l ? [x / l, y / l] : [0, 0] }
+export function dot2D([ax, ay], [bx, by]) { return ax * bx + ay * by }
+export function cross2D([ax, ay], [bx, by]) { return ax * by - ay * bx }
 
-function centroid(vertices) {
+export function centroid(vertices) {
   const n = vertices.length
   return [
     vertices.reduce((s, v) => s + v[0], 0) / n,
@@ -33,7 +35,7 @@ function centroid(vertices) {
 }
 
 // Returns [t, s, point] for the intersection of ray (o1+t*d1) and (o2+s*d2), or null.
-function rayIntersect(o1, d1, o2, d2) {
+export function rayIntersect(o1, d1, o2, d2) {
   const denom = cross2D(d1, d2)
   if (Math.abs(denom) < 1e-10) return null
   const diff = sub2D(o2, o1)
@@ -43,7 +45,7 @@ function rayIntersect(o1, d1, o2, d2) {
   return [t, s, add2D(o1, scale2D(d1, t))]
 }
 
-function pointInPolygon([px, py], vertices) {
+export function pointInPolygon([px, py], vertices) {
   const n = vertices.length
   let inside = false
   for (let i = 0, j = n - 1; i < n; j = i++) {
@@ -99,7 +101,7 @@ export function referenceEdgeLength(shapes) {
 // Ray origins sit at delta·edgeLen/2 from the edge midpoint; thick bands are
 // offset from there by a width measured in `refLen` (the tiling's reference
 // edge length), not the edge's own length, so band width is constant.
-function makeEdgeRays(vertices, thetaAt, delta, thick = false, bandWidth = 0.2, refLen = null) {
+export function makeEdgeRays(vertices, thetaAt, delta, thick = false, bandWidth = 0.2, refLen = null) {
   const n = vertices.length
   const c = centroid(vertices)
 
@@ -200,7 +202,7 @@ export function buildPairMap(vertices, skip) {
 // Normal case: one t (crossing within c→d's extent).
 // Collinear case: two t values bracketing the overlap.
 // t is NOT clamped — caller clamps to [0,1].
-function bandCrossParam(a, b, c, d) {
+export function bandCrossParam(a, b, c, d) {
   const dab = [b[0] - a[0], b[1] - a[1]]
   const dcd = [d[0] - c[0], d[1] - c[1]]
   const denom = cross2D(dab, dcd)
@@ -223,7 +225,7 @@ function bandCrossParam(a, b, c, d) {
 }
 
 // Merges overlapping [a, b] intervals. Input need not be sorted.
-function mergeIntervals(intervals) {
+export function mergeIntervals(intervals) {
   if (intervals.length === 0) return []
   intervals.sort((a, b) => a[0] - b[0])
   const out = [[intervals[0][0], intervals[0][1]]]
@@ -236,7 +238,7 @@ function mergeIntervals(intervals) {
 }
 
 // Pushes all visible sub-segments of origin→end after removing the (pre-merged) gap intervals.
-function pushWithGaps(list, origin, end, gapIntervals) {
+export function pushWithGaps(list, origin, end, gapIntervals) {
   const dx = end[0] - origin[0], dy = end[1] - origin[1]
   if (dx * dx + dy * dy < 1e-12) return
   const lerp = t => [origin[0] + t * dx, origin[1] + t * dy]
@@ -496,7 +498,7 @@ function stampSegments(out, segs, c, s, ox, oy) {
   }
 }
 
-export function getHankinSegments(shapes, theta = Math.PI / 4, delta = 0, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, parquetDirection = 'none', thetaMin = theta, thetaMax = theta, parquetFunction = 'wave-ltr', time = 0, speed = 1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, skip = 0) {
+export function getHankinSegments(shapes, theta = Math.PI / 4, delta = 0, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, parquetDirection = 'none', thetaMin = theta, thetaMax = theta, parquetFunction = 'wave-ltr', time = 0, speed = 1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, skip = 0, rosetteQ = null) {
   const allUnder = [], allOver = []
 
   const thetaAt = buildThetaAt(shapes, parquetDirection, parquetFunction, theta, thetaMin, thetaMax, time, speed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale)
@@ -506,11 +508,19 @@ export function getHankinSegments(shapes, theta = Math.PI / 4, delta = 0, thick 
   const cacheable = parquetDirection === 'none'
   const refLen = referenceEdgeLength(shapes)
   if (cacheable) {
-    const params = `${theta}|${delta}|${thick}|${overlap}|${overlapGap}|${bandWidth}|${skip}|${refLen}`
+    const params = `${theta}|${delta}|${thick}|${overlap}|${overlapGap}|${bandWidth}|${skip}|${refLen}|${rosetteQ}`
     if (motifCache.params !== params) {
       motifCache.params = params
       motifCache.map.clear()
     }
+  }
+
+  // Rosette motif: regular tiles with 7+ sides get a Lee rosette, falling
+  // back to the Hankin star when its geometry degenerates.
+  const tile = (verts, under, over) => {
+    if (rosetteQ !== null && wantsRosette(verts) &&
+        computeRosetteSegments(verts, thetaAt, delta, thick, overlap, overlapGap, bandWidth, skip, rosetteQ, under, over, refLen)) return
+    computeTileSegments(verts, thetaAt, delta, thick, overlap, overlapGap, bandWidth, skip, under, over, refLen)
   }
 
   for (const shape of shapes) {
@@ -519,7 +529,7 @@ export function getHankinSegments(shapes, theta = Math.PI / 4, delta = 0, thick 
     const vertices = ensureClockwise(raw)
 
     if (!cacheable) {
-      computeTileSegments(vertices, thetaAt, delta, thick, overlap, overlapGap, bandWidth, skip, allUnder, allOver, refLen)
+      tile(vertices, allUnder, allOver)
       continue
     }
 
@@ -527,7 +537,7 @@ export function getHankinSegments(shapes, theta = Math.PI / 4, delta = 0, thick 
     let entry = motifCache.map.get(key)
     if (!entry) {
       entry = { under: [], over: [] }
-      computeTileSegments(canon, thetaAt, delta, thick, overlap, overlapGap, bandWidth, skip, entry.under, entry.over, refLen)
+      tile(canon, entry.under, entry.over)
       if (motifCache.map.size < MOTIF_CACHE_MAX) motifCache.map.set(key, entry)
     }
     stampSegments(allUnder, entry.under, c, s, ox, oy)
@@ -659,7 +669,7 @@ function drawHankinRegions(ctx, shapes, thetaAt, delta, bandWidth, skip) {
   ctx.restore()
 }
 
-export function drawHankin(ctx, shapes, theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, parquetDirection = 'none', thetaMin = theta, thetaMax = theta, parquetFunction = 'wave-ltr', time = 0, speed = 1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, skip = 0) {
+export function drawHankin(ctx, shapes, theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, parquetDirection = 'none', thetaMin = theta, thetaMax = theta, parquetFunction = 'wave-ltr', time = 0, speed = 1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, skip = 0, rosetteQ = null) {
   // Compute thetaAt once when in debug mode; reused by both region fills and ray visualisation.
   const thetaAt = debug
     ? buildThetaAt(shapes, parquetDirection, parquetFunction, theta, thetaMin, thetaMax, time, speed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale)
@@ -668,7 +678,7 @@ export function drawHankin(ctx, shapes, theta = Math.PI / 4, delta = 0, debug = 
   // Region fills drawn first so they sit behind the motif lines
   if (debug) drawHankinRegions(ctx, shapes, thetaAt, delta, bandWidth, skip)
 
-  const { underSegs, overSegs } = getHankinSegments(shapes, theta, delta, thick, overlap, overlapGap, bandWidth, parquetDirection, thetaMin, thetaMax, parquetFunction, time, speed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale, skip)
+  const { underSegs, overSegs } = getHankinSegments(shapes, theta, delta, thick, overlap, overlapGap, bandWidth, parquetDirection, thetaMin, thetaMax, parquetFunction, time, speed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale, skip, rosetteQ)
 
   for (const [p1, p2] of underSegs) {
     ctx.beginPath(); ctx.moveTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]); ctx.stroke()
