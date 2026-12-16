@@ -272,3 +272,112 @@ test.describe('truchet spirals', () => {
     expect(spiral.count).toBeLessThan(rings.count * 1.5)
   })
 })
+
+// ── Celtic knot motif ───────────────────────────────────────────────────────
+//
+// The medial-graph knot (src/celtic.js): crossings at every interior edge
+// midpoint, alternating over/under, breaklines turning strands back.
+async function selectTiling(page, title) {
+  await openTab(page, 0) // Tiling tab
+  await page.locator(`.tiling-thumb-item[title="${title}"]`).click()
+  await waitForRender(page)
+}
+
+async function celticMotif(page) {
+  await openTab(page, 1) // Motif tab
+  await page.locator('.seg-ctrl button', { hasText: /^Celtic$/ }).click()
+  await page.waitForTimeout(120)
+}
+
+test.describe('celtic knot', () => {
+  test('square — celtic ribbon plait', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4⁴ — Square')
+    await celticMotif(page)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('celtic-square-ribbon.png')
+  })
+
+  test('square — celtic single line', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4⁴ — Square')
+    await celticMotif(page)
+    await page.locator('.prop-row').filter({ hasText: 'Strand' }).getByText('Line', { exact: true }).click()
+    await page.waitForTimeout(80)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('celtic-square-line.png')
+  })
+
+  // Clicking a tile edge toggles a breakline; clicking it again restores it.
+  test('square — click an edge to toggle a break', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4⁴ — Square')
+    await celticMotif(page)
+    const before = await canvasSnapshot(page)
+    const box = await page.locator(CANVAS).boundingBox()
+    const at = { x: box.width / 2, y: box.height / 2 + 24 }
+    await page.locator(CANVAS).click({ position: at })
+    await page.waitForTimeout(80)
+    const broken = await canvasSnapshot(page)
+    expect(broken.equals(before)).toBe(false)
+    expect(broken).toMatchSnapshot('celtic-square-click-break.png')
+    await page.locator(CANVAS).click({ position: at })
+    await page.waitForTimeout(80)
+    expect((await canvasSnapshot(page)).equals(before)).toBe(true)
+  })
+
+  // The break seed starts at a fixed value per page load, so the first
+  // "Random" press is deterministic.
+  test('square — symmetric random breaks', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4⁴ — Square')
+    await celticMotif(page)
+    await page.locator('#celtic-random-breaks').click()
+    await page.waitForTimeout(80)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('celtic-square-random-sym.png')
+  })
+
+  test('truncated square — celtic ribbon', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await celticMotif(page)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('celtic-488-ribbon.png')
+  })
+
+  test('penrose 5-fold — celtic ribbon', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Quasi-periodic: 5-fold (Penrose P3)')
+    await celticMotif(page)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('celtic-penrose5-ribbon.png')
+  })
+
+  // Girih includes the non-convex bow tie, whose lobes are knotted separately.
+  test('girih decagons-hexagons-bowties — celtic ribbon', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Girih: Decagons, Hexagons & Bowties')
+    await page.locator('#radius-slider').fill('0.5')
+    await page.waitForTimeout(80)
+    await celticMotif(page)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('celtic-girih-dhb-ribbon.png')
+  })
+
+  test('celtic — SVG export contains the knot', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await celticMotif(page)
+    await openTab(page, 2) // Style tab
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByText('Export SVG').click(),
+    ])
+    const fs = await import('fs')
+    const svg = fs.readFileSync(await download.path(), 'utf8')
+    expect(svg.startsWith('<svg')).toBe(true)
+    expect((svg.match(/<path d="M /g) ?? []).length).toBeGreaterThan(20)
+  })
+})

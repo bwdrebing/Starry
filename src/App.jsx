@@ -78,7 +78,7 @@ const TILINGS = [
 export default function App() {
   const canvasRef = useRef(null)
   const [tilingIndex, setTilingIndex] = useState(0)
-  const [motifType, setMotifType] = useState('hankin') // 'hankin' | 'truchet'
+  const [motifType, setMotifType] = useState('hankin') // 'hankin' | 'celtic' | 'truchet'
   const [showMotif, setShowMotif] = useState(true)
   const [thetaDeg, setThetaDeg] = useState(45)
   const [parquetDirection, setParquetDirection] = useState('none')
@@ -99,6 +99,12 @@ export default function App() {
   const [bandWidth, setBandWidth] = useState(0.2)
   const [skip, setSkip] = useState(0)
   const [truchetSpiral, setTruchetSpiral] = useState(0)  // 0 = rings, ±1 = spiral chirality
+  const [celticRibbon, setCelticRibbon] = useState(true)
+  const [celticWidth, setCelticWidth] = useState(0.18)
+  const [celticTension, setCelticTension] = useState(0.66)
+  const [breakProb, setBreakProb] = useState(0.2)
+  const [breakSymmetric, setBreakSymmetric] = useState(true)
+  const breakSeedRef = useRef(1)
   const [activeTab, setActiveTab] = useState('motif')
   const [tilingScrolled, setTilingScrolled] = useState(false)
   const [selectedTileIdx, setSelectedTileIdx] = useState(-1)
@@ -111,6 +117,7 @@ export default function App() {
   const effectiveConfig = isAnyTruchet ? currentTiling.truchetConfig : currentTiling.config
   const isTruchet       = effectiveConfig === 'truchet'
   const isSquareTruchet = effectiveConfig === 'squareTruchet'
+  const isCeltic        = motifType === 'celtic'
 
   function toggleTab(tab) {
     if (tab !== 'tiling') setTilingScrolled(false)
@@ -211,7 +218,7 @@ export default function App() {
 
   useEffect(() => {
     setRadius(0.15)
-    if (!TILINGS[tilingIndex].truchetConfig) setMotifType('hankin')
+    if (!TILINGS[tilingIndex].truchetConfig) setMotifType(t => t === 'truchet' ? 'hankin' : t)
   }, [tilingIndex])
 
   // Scroll the selected tiling into view after the panel opens
@@ -256,6 +263,10 @@ export default function App() {
           ellipseMinorScale={ellipseMinorScale}
           skip={skip}
           truchetSpiral={truchetSpiral}
+          motifType={isAnyTruchet ? 'truchet' : motifType}
+          celticRibbon={celticRibbon}
+          celticWidth={celticWidth}
+          celticTension={celticTension}
           onParquetParamChange={updates => {
             if (updates.linearAngle !== undefined) setLinearAngle(updates.linearAngle)
             if (updates.centerX !== undefined) setParquetCenterX(updates.centerX)
@@ -326,23 +337,27 @@ export default function App() {
             {/* ── MOTIF TAB ─────────────────────────────────────────────── */}
             {activeTab === 'motif' && (
               <>
-                {hasTruchet && (
-                  <div className="prop-row">
-                    <span className="prop-label">Type</span>
-                    <div className="prop-control">
-                      <div className="seg-ctrl">
-                        <button className={motifType === 'hankin' ? 'active' : ''}
-                          onClick={() => { setMotifType('hankin'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
-                          Hankin
-                        </button>
+                <div className="prop-row">
+                  <span className="prop-label">Type</span>
+                  <div className="prop-control">
+                    <div className="seg-ctrl">
+                      <button className={motifType === 'hankin' ? 'active' : ''}
+                        onClick={() => { setMotifType('hankin'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
+                        Hankin
+                      </button>
+                      <button className={motifType === 'celtic' ? 'active' : ''}
+                        onClick={() => { setMotifType('celtic'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
+                        Celtic
+                      </button>
+                      {hasTruchet && (
                         <button className={motifType === 'truchet' ? 'active' : ''}
                           onClick={() => { setMotifType('truchet'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
                           Truchet
                         </button>
-                      </div>
+                      )}
                     </div>
                   </div>
-                )}
+                </div>
 
                 {isAnyTruchet && (
                   <div className="prop-row">
@@ -457,6 +472,7 @@ export default function App() {
                   <div className="empty-hint">Tap a tile on the canvas to edit it</div>
                 )
               ) : (
+                <>
                 <div className="prop-row">
                   <span className="prop-label">Visible</span>
                   <div className="prop-control">
@@ -469,6 +485,70 @@ export default function App() {
                     </button>
                   </div>
                 </div>
+
+                {isCeltic && (
+                  <>
+                    <div className="prop-row">
+                      <span className="prop-label">Strand</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          <button className={celticRibbon ? 'active' : ''} onClick={() => setCelticRibbon(true)}>Ribbon</button>
+                          <button className={!celticRibbon ? 'active' : ''} onClick={() => setCelticRibbon(false)}>Line</button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="prop-row">
+                      <span className="prop-label">{celticRibbon ? 'Width' : 'Gap'}</span>
+                      <div className="prop-control">
+                        <input id="celtic-width-slider" type="range" min={0.05} max={0.4} step={0.01}
+                          value={celticWidth} onChange={e => setCelticWidth(Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{celticWidth.toFixed(2)}</span>
+                    </div>
+
+                    <div className="prop-row">
+                      <span className="prop-label">Tension</span>
+                      <div className="prop-control">
+                        <input id="celtic-tension-slider" type="range" min={0.2} max={1.2} step={0.02}
+                          value={celticTension} onChange={e => setCelticTension(Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{celticTension.toFixed(2)}</span>
+                    </div>
+
+                    <div className="prop-section" />
+
+                    <div className="prop-row">
+                      <span className="prop-label">Breaks</span>
+                      <div className="prop-control">
+                        <input id="celtic-break-slider" type="range" min={0.05} max={0.6} step={0.01}
+                          value={breakProb} onChange={e => setBreakProb(Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{Math.round(breakProb * 100)}%</span>
+                    </div>
+
+                    <div className="prop-row prop-row-sub">
+                      <span className="prop-label" />
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          <button id="celtic-random-breaks" onClick={() => {
+                            breakSeedRef.current += 1
+                            canvasRef.current?.randomizeCelticBreaks(breakProb, breakSymmetric, breakSeedRef.current)
+                          }}>Random</button>
+                          <button id="celtic-clear-breaks" onClick={() => canvasRef.current?.clearCelticBreaks()}>Clear</button>
+                        </div>
+                      </div>
+                      <label className="suppress-label">
+                        <input id="celtic-break-symmetric" type="checkbox" checked={breakSymmetric}
+                          onChange={e => setBreakSymmetric(e.target.checked)} />
+                        sym
+                      </label>
+                    </div>
+
+                    <div className="empty-hint">Tap a tile edge to toggle a break</div>
+                  </>
+                )}
+                </>
               )}
               </>
             )}
@@ -639,6 +719,7 @@ export default function App() {
 
                     <div className="prop-section" />
 
+                    {!isCeltic && (<>
                     <div className="prop-row">
                       <span className="prop-label">Inset</span>
                       <div className="prop-control">
@@ -682,6 +763,7 @@ export default function App() {
                     )}
 
                     <div className="prop-section" />
+                    </>)}
                   </>
                 )}
 

@@ -111,7 +111,68 @@ not a disc but a ramping radius, so occluders carry their wedge (`a1`, `a2`)
 alongside their outermost ring index (`occluderRadius`). Ring mode keeps the
 original analytic path untouched, so its output is unchanged.
 
-### 5. Rendering (`src/AntwerpCanvas.jsx`)
+### 5. Celtic knot motif (`src/celtic.js`)
+
+Motif → Type → Celtic, available on **every** tiling. It is the medial-graph
+construction (Mercat; Cromwell; Kaplan & Cohen, "Computer Generated Celtic
+Design"):
+
+- **Crossings** sit at the midpoint of every interior tile edge.
+- **Pieces** — inside each tile, consecutive edge midpoints are joined around
+  each corner by a cubic Bézier leaving midpoint *i* along the Hankin left-ray
+  direction (θ from the inward normal, leaning toward the corner) and arriving
+  at midpoint *i+1* along the reversed right-ray direction. The left ray of an
+  edge continued through the midpoint *is* the neighbour tile's left ray of
+  that edge, so pieces join smoothly into strands that cross at 2θ (90° at the
+  default θ = 45°). Control arms are `tension` × the distance to where the two
+  tangent lines meet (2/3 reproduces the quadratic); parallel or diverging
+  tangents fall back to a third of the chord, so squares at 45° give straight
+  pieces — the classic diagonal plait. θ follows the Style-tab Angle and
+  parquet Variation like Hankin (sampled at each edge midpoint).
+- **Pairing** reuses `buildPairMap(vertices, 0)`: convex tiles pair edge *i*
+  with *i+1*; the girih bow tie is split into two lobes closed across the
+  waist. Density (skip) is ignored — skipped pairings would cross inside tiles.
+- **Weave** — all tiles are wound the same way (`ensureClockwise`) and every
+  piece starts at one crossing and ends at another; the piece that *starts* at
+  a crossing is over, the one that *ends* there is under. Following a strand
+  this alternates over/under with no global search (the medial graph is
+  4-regular). In ribbon mode each piece is drawn as its two offset boundary
+  lines; an under piece's lines are trimmed (walk back from the end, then
+  bisect) where they enter the over strand's ribbon plus a `gap` margin. Line
+  mode trims the centreline the same way (Width becomes the gap size).
+- **Bulge cap** — at obtuse corners the tangents lean into the tile's middle
+  and the piece bows inward; in narrow tiles (Penrose thin rhombs) the two
+  obtuse-corner pieces would cross mid-tile, a crossing the weave cannot see.
+  Each piece may bow at most halfway to the tile's nearest other chord (less
+  half the ribbon), so arms are shortened just enough. With this, strand
+  centrelines cross only at edge midpoints on every tiling tested.
+- **Breaklines** — a broken edge has no crossing: the two pieces on each side
+  end at a point inset from the midpoint along the inward normal with tangent
+  parallel to the edge, so they join smoothly. The inset is
+  `max(0.2, 0.85·width)·L`, capped so the point stays on its side of both
+  corner bisectors (otherwise at 36° corners the two break points swap sides
+  and their pieces cross). Edges with only one tile in the visible patch are
+  always breaks, so every strand is a closed loop.
+- **Edge identity** — `edgeKey(a, b)` is the edge midpoint quantised to a
+  0.5 px grid with an odd offset; both tiles sharing an edge agree on it. User
+  breaks are a `Set` of keys held in `AntwerpCanvas` (`celticBreaksRef`),
+  cleared when the tiling changes; they survive Scale changes because keys are
+  world coordinates.
+- **Editing** — with Celtic active, clicking/tapping a tile edge
+  (`nearestEdge`) toggles a break; user-set breaks are marked by a faint gold
+  line. **Random** replaces the set with each interior edge broken with the
+  Breaks probability; with **sym**, `detectSymmetry` finds the largest
+  rotation order (12…2) and a mirror axis about the origin under which the edge
+  midpoints are invariant, and each edge's coin flip is keyed on its orbit
+  (radius + folded angle), so the breaks share the patch's symmetry. The seed
+  starts at 1 and increments per press, so the first press after a page load is
+  deterministic (the snapshot test relies on this).
+- Pieces are rebuilt every draw (no motif cache): breaks vary per edge, and a
+  full-canvas Penrose patch takes ~150 ms; the default 15 % scale is a few ms.
+- **SVG export** writes one `<path>` polyline per boundary line / centreline
+  (`getCelticPaths`).
+
+### 6. Rendering (`src/AntwerpCanvas.jsx`)
 
 - `AntwerpCanvas` is a `forwardRef` component that owns the `<canvas>` element.
 - A `requestAnimationFrame` loop calls `drawHankin()` every frame when animated.
@@ -119,7 +180,7 @@ original analytic path untouched, so its output is unchanged.
 - Polygon colours are looked up by side-count (triangles, squares, hexagons, etc.) from `PALETTE`; quasi-periodic rhombuses are coloured by the angular-step difference between the two multigrid families that produced them.
 - **Export SVG** calls `getHankinSegments()` to collect all segment data and serialises it directly to an SVG `<path>` string.
 
-### 6. UI (`src/App.jsx`)
+### 7. UI (`src/App.jsx`)
 
 All state lives in `App`. Key controls:
 
@@ -133,8 +194,13 @@ All state lives in `App`. Key controls:
 | Delta | `delta` | Along-edge offset of ray origins (0–0.9) |
 | Thick | `thick` | Enables double-band mode; forces `overlap=true` |
 | Width | `bandWidth` | Half-width of thick bands (0.01–0.5) |
-| Type | `motifType` | Hankin motif or Truchet arcs (triangular / square tilings only) |
+| Type | `motifType` | Hankin, Celtic knot, or Truchet arcs (Truchet on triangular / square tilings only) |
 | Arcs | `truchetSpiral` | Truchet arcs as rings (`0`) or spirals (`±1` for chirality) |
+| Type → Celtic | `motifType = 'celtic'` | Celtic knot motif on any tiling |
+| Strand | `celticRibbon` | Celtic outlined ribbon or single line |
+| Width / Gap | `celticWidth` | Celtic ribbon width (fraction of edge length); gap size in line mode |
+| Tension | `celticTension` | Celtic Bézier arm length (0.66 ≈ quadratic) |
+| Breaks / Random / Clear / sym | `breakProb`, `breakSymmetric` | Random breaklines, optionally symmetric; click an edge to toggle one |
 
 `overlap` is always set equal to `thick` (`overlap={thick}` in JSX), so overlap rendering is inseparable from thick mode in the current UI.
 
@@ -184,6 +250,7 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 | `src/truchet.js` | Triangular Truchet tiling, arc drawing and tile editing |
 | `src/squareTruchet.js` | Square Truchet tiling, arc drawing and tile editing |
 | `src/spiral.js` | Spiral Truchet arcs: polyline sampling and spiral-boundary occlusion |
+| `src/celtic.js` | Celtic knot motif: medial-graph pieces, weave trimming, breaklines, random/symmetric breaks |
 | `src/penrose.js` | Quasi-periodic tiling via de Bruijn multigrid |
 | `src/girih.js` | Periodic girih tilings (decagon / hexagon / bow tie) |
 | `src/AntwerpCanvas.jsx` | Canvas component, rAF loop, Antwerp tiling, SVG export |

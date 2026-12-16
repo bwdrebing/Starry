@@ -106,7 +106,7 @@ function makeEdgeRays(vertices, thetaAt, delta, thick = false, bandWidth = 0.2) 
   ]
 }
 
-function ensureClockwise(vertices) {
+export function ensureClockwise(vertices) {
   let area = 0
   const n = vertices.length
   for (let i = 0; i < n; i++) {
@@ -125,7 +125,7 @@ function ensureClockwise(vertices) {
 // the motif stays inside each lobe instead of straddling the pinch.
 // `skip` only activates for cycles with strictly more than 6 edges; smaller
 // polygons keep their adjacent-edge motif.
-function buildPairMap(vertices, skip) {
+export function buildPairMap(vertices, skip) {
   const n = vertices.length
   let area = 0
   for (let i = 0; i < n; i++) {
@@ -213,7 +213,7 @@ function pushWithGaps(list, origin, end, gapIntervals) {
   if (prev < 1 - 1e-6) list.push([lerp(prev), lerp(1)])
 }
 
-function buildThetaAt(shapes, parquetDirection, parquetFunction, theta, thetaMin, thetaMax, time, speed,
+export function buildThetaAt(shapes, parquetDirection, parquetFunction, theta, thetaMin, thetaMax, time, speed,
                       linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1) {
   if (parquetDirection === 'none') return () => theta
 
