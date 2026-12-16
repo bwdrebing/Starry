@@ -78,7 +78,7 @@ const TILINGS = [
 export default function App() {
   const canvasRef = useRef(null)
   const [tilingIndex, setTilingIndex] = useState(0)
-  const [motifType, setMotifType] = useState('hankin') // 'hankin' | 'celtic' | 'truchet'
+  const [motifType, setMotifType] = useState('hankin') // 'hankin' | 'celtic' | 'truchet' | 'edge'
   const [showMotif, setShowMotif] = useState(true)
   const [thetaDeg, setThetaDeg] = useState(45)
   const [parquetDirection, setParquetDirection] = useState('none')
@@ -106,6 +106,12 @@ export default function App() {
   const [breakProb, setBreakProb] = useState(0.2)
   const [breakSymmetric, setBreakSymmetric] = useState(true)
   const breakSeedRef = useRef(1)
+  // Edge-arc Truchet ("Truchet (edge arcs)") — works on every tiling.
+  const [edgePoints, setEdgePoints] = useState(1)         // connection points per edge
+  const [edgeSeed, setEdgeSeed] = useState(1)             // fixed default → deterministic first render
+  const [edgeStyle, setEdgeStyle] = useState('line')      // 'line' | 'ribbon'
+  const [edgeWidth, setEdgeWidth] = useState(0.5)         // ribbon width, fraction of point spacing
+  const [edgeWeave, setEdgeWeave] = useState(false)       // allow crossings, woven over/under
   const [activeTab, setActiveTab] = useState('motif')
   const [tilingScrolled, setTilingScrolled] = useState(false)
   const [selectedTileIdx, setSelectedTileIdx] = useState(-1)
@@ -119,6 +125,7 @@ export default function App() {
   const isTruchet       = effectiveConfig === 'truchet'
   const isSquareTruchet = effectiveConfig === 'squareTruchet'
   const isCeltic        = motifType === 'celtic'
+  const isEdgeTruchet   = motifType === 'edge'
 
   function toggleTab(tab) {
     if (tab !== 'tiling') setTilingScrolled(false)
@@ -269,6 +276,11 @@ export default function App() {
           celticWidth={celticWidth}
           celticTension={celticTension}
           celticGap={celticGap}
+          edgePoints={edgePoints}
+          edgeSeed={edgeSeed}
+          edgeStyle={edgeStyle}
+          edgeWidth={edgeWidth}
+          edgeWeave={edgeWeave}
           onParquetParamChange={updates => {
             if (updates.linearAngle !== undefined) setLinearAngle(updates.linearAngle)
             if (updates.centerX !== undefined) setParquetCenterX(updates.centerX)
@@ -357,9 +369,49 @@ export default function App() {
                           Truchet
                         </button>
                       )}
+                      <button className={motifType === 'edge' ? 'active' : ''} title="Truchet (edge arcs)"
+                        onClick={() => { setMotifType('edge'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
+                        Edge arcs
+                      </button>
                     </div>
                   </div>
                 </div>
+
+                {isEdgeTruchet && (
+                  <>
+                    <div className="prop-row">
+                      <span className="prop-label">Points</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl" title="Connection points per edge">
+                          {[1, 2, 3, 4].map(v => (
+                            <button key={v} className={edgePoints === v ? 'active' : ''}
+                              onClick={() => setEdgePoints(v)}>{v}</button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Paths</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          <button className={!edgeWeave ? 'active' : ''} onClick={() => setEdgeWeave(false)}
+                            title="Non-crossing matching inside each tile">Separate</button>
+                          <button className={edgeWeave ? 'active' : ''} onClick={() => setEdgeWeave(true)}
+                            title="Any matching; crossings woven over/under">Woven</button>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Random</span>
+                      <div className="prop-control">
+                        <button className="action-btn"
+                          onClick={() => setEdgeSeed(s => (s * 1103515245 + 12345) % 2147483647 || 1)}>
+                          Reshuffle
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
 
                 {isAnyTruchet && (
                   <div className="prop-row">
@@ -561,6 +613,9 @@ export default function App() {
                     <div className="empty-hint">Tap a tile edge to toggle a break</div>
                   </>
                 )}
+                {isEdgeTruchet && (
+                  <div className="empty-hint">Tap a tile to re-randomise its arcs (shift-click: undo)</div>
+                )}
                 </>
               )}
               </>
@@ -569,7 +624,32 @@ export default function App() {
             {/* ── STYLE TAB ─────────────────────────────────────────────── */}
             {activeTab === 'style' && (
               <>
-                {!isAnyTruchet && (
+                {isEdgeTruchet && (
+                  <>
+                    <div className="prop-row">
+                      <span className="prop-label">Band</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          <button className={edgeStyle === 'line' ? 'active' : ''} onClick={() => setEdgeStyle('line')}>Line</button>
+                          <button className={edgeStyle === 'ribbon' ? 'active' : ''} onClick={() => setEdgeStyle('ribbon')}>Ribbon</button>
+                        </div>
+                      </div>
+                    </div>
+                    {edgeStyle === 'ribbon' && (
+                      <div className="prop-row prop-row-sub">
+                        <span className="prop-label">Width</span>
+                        <div className="prop-control">
+                          <input id="edge-width-slider" type="range" min={0.1} max={0.9} step={0.05}
+                            value={edgeWidth} onChange={e => setEdgeWidth(Number(e.target.value))} />
+                        </div>
+                        <span className="prop-value">{edgeWidth.toFixed(2)}</span>
+                      </div>
+                    )}
+                    <div className="prop-section" />
+                  </>
+                )}
+
+                {!isAnyTruchet && !isEdgeTruchet && (
                   <>
                     {parquetDirection === 'none' ? (
                       <div className="prop-row">

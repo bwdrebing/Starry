@@ -4,6 +4,7 @@ import { drawHankin, getHankinSegments } from './hankin'
 import { drawCeltic, getCelticPaths, nearestEdge, randomCelticBreaks, edgeKey } from './celtic'
 import { generateMultigrid } from './penrose'
 import { generateGirih } from './girih'
+import { drawEdgeTruchet, getEdgeTruchetSVG, bumpEdgeTruchetVariant } from './edgeTruchet'
 import { generateTruchetTiling, drawTruchetShapes, getTruchetPaths, VERTEX_COLORS,
          subdivideTruchetShapes, canMergeTruchetShapes, mergeTruchetShapes } from './truchet'
 import { generateSquareTruchetTiling, drawSquareTruchetShapes, getSquareTruchetPaths,
@@ -64,7 +65,7 @@ function pointInPoly(px, py, pts) {
   return inside
 }
 
-const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSize = 48, mode = 'tiling', theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, showMotif = true, parquetDirection = 'none', thetaMin = Math.PI / 4, thetaMax = Math.PI / 4, radius = 1, parquetFunction = 'wave-ltr', animSpeed = 1, onTileClick = null, selectedTileIdx = -1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, onParquetParamChange = null, skip = 0, truchetSpiral = 0, motifType = 'hankin', celticRibbon = true, celticWidth = 0.18, celticTension = 0.66, celticGap = 0.04 }, ref) {
+const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSize = 48, mode = 'tiling', theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, showMotif = true, parquetDirection = 'none', thetaMin = Math.PI / 4, thetaMax = Math.PI / 4, radius = 1, parquetFunction = 'wave-ltr', animSpeed = 1, onTileClick = null, selectedTileIdx = -1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, onParquetParamChange = null, skip = 0, truchetSpiral = 0, motifType = 'hankin', celticRibbon = true, celticWidth = 0.18, celticTension = 0.66, celticGap = 0.04, edgePoints = 1, edgeSeed = 1, edgeStyle = 'line', edgeWidth = 0.5, edgeWeave = false }, ref) {
   const canvasRef = useRef(null)
   const allShapesRef = useRef([])
   const shapesRef = useRef([])
@@ -101,6 +102,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
   const celticGapRef = useRef(celticGap)
   // Edge keys (see celtic.js edgeKey) the user has marked as breaklines.
   const celticBreaksRef = useRef(new Set())
+  const edgeOptsRef = useRef({ k: edgePoints, seed: edgeSeed, style: edgeStyle, width: edgeWidth, weave: edgeWeave })
   const boundsRef = useRef({ minX: -200, maxX: 200, minY: -200, maxY: 200, maxR: 200 })
   const isTruchetRef        = useRef(false)
   const selectedTileIdxRef  = useRef(-1)
@@ -264,6 +266,13 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
         ctx.strokeStyle = 'rgba(255,255,255,0.85)'
         ctx.lineWidth = 1.5 / scale
         drawCeltic(ctx, shapesRef.current, celticOpts(performance.now() / 1000, animSpeedRef.current))
+      } else if (showMotifRef.current && motifTypeRef.current === 'edge') {
+        // Edge-arc Truchet strands
+        ctx.strokeStyle = 'rgba(255,255,255,0.85)'
+        ctx.lineWidth = 1.5 / scale
+        ctx.lineCap = 'round'
+        ctx.lineJoin = 'round'
+        drawEdgeTruchet(ctx, shapesRef.current, edgeOptsRef.current)
       } else if (showMotifRef.current) {
         // Hankin straps
         ctx.strokeStyle = 'rgba(255,255,255,0.85)'
@@ -273,7 +282,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     }
 
     // Interactive control handles for linear and centered parquet modes.
-    const pd = parquetDirectionRef.current
+    const pd = motifTypeRef.current === 'edge' ? 'none' : parquetDirectionRef.current
     if (pd === 'ltr' || pd === 'centered') {
       const { maxR } = boundsRef.current
       const baseR = maxR * 0.45
@@ -387,9 +396,10 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     celticWidthRef.current = celticWidth
     celticTensionRef.current = celticTension
     celticGapRef.current = celticGap
+    edgeOptsRef.current = { k: edgePoints, seed: edgeSeed, style: edgeStyle, width: edgeWidth, weave: edgeWeave }
     applyRadius()
     draw()
-  }, [mode, theta, delta, debug, thick, overlap, overlapGap, bandWidth, showMotif, parquetDirection, thetaMin, thetaMax, radius, parquetFunction, animSpeed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale, onParquetParamChange, skip, truchetSpiral, motifType, celticRibbon, celticWidth, celticTension, celticGap, applyRadius, draw])
+  }, [mode, theta, delta, debug, thick, overlap, overlapGap, bandWidth, showMotif, parquetDirection, thetaMin, thetaMax, radius, parquetFunction, animSpeed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale, onParquetParamChange, skip, truchetSpiral, motifType, celticRibbon, celticWidth, celticTension, celticGap, edgePoints, edgeSeed, edgeStyle, edgeWidth, edgeWeave, applyRadius, draw])
 
   // Animation loop for time-based function mode
   useEffect(() => {
@@ -461,7 +471,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     }
 
     function getHandleHit(wx, wy) {
-      const pd = parquetDirectionRef.current
+      const pd = motifTypeRef.current === 'edge' ? 'none' : parquetDirectionRef.current
       if (pd !== 'ltr' && pd !== 'centered') return null
       const { maxR } = boundsRef.current
       const { scale } = transformRef.current
@@ -578,6 +588,22 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
       }
     }
 
+    // Edge-arc Truchet: tapping a tile re-randomises its matching (shift-click
+    // steps back to the previous variant). Returns true if a tile was hit.
+    function edgeTileClick(cssX, cssY, back) {
+      if (isTruchetRef.current || motifTypeRef.current !== 'edge' || !showMotifRef.current) return false
+      const [wx, wy] = cssToWorld(cssX, cssY)
+      for (const shape of shapesRef.current) {
+        const pts = shape[0]
+        if (pts?.length >= 3 && pointInPoly(wx, wy, pts)) {
+          bumpEdgeTruchetVariant(shape, back ? -1 : 1)
+          draw()
+          return true
+        }
+      }
+      return false
+    }
+
     function onTouchEnd() {
       const g = gestureRef.current
       if (g?.type === 'pan' && !g.moved && isCelticEditable()) {
@@ -585,6 +611,10 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
         toggleBreakAt(...cssToWorld(g.startClientX - rect.left, g.startClientY - rect.top))
         gestureRef.current = null
         return
+      }
+      if (g?.type === 'pan' && !g.moved && !isTruchetRef.current) {
+        const rect = canvas.getBoundingClientRect()
+        edgeTileClick(g.startClientX - rect.left, g.startClientY - rect.top, false)
       }
       if (g?.type === 'pan' && !g.moved && isTruchetRef.current) {
         const rect = canvas.getBoundingClientRect()
@@ -676,7 +706,11 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
         toggleBreakAt(...cssToWorld(e.clientX - rect.left, e.clientY - rect.top))
         return
       }
-      if (!isTruchetRef.current) return
+      if (!isTruchetRef.current) {
+        const r = canvas.getBoundingClientRect()
+        edgeTileClick(e.clientX - r.left, e.clientY - r.top, e.shiftKey)
+        return
+      }
       const rect = canvas.getBoundingClientRect()
       const cx = e.clientX - rect.left
       const cy = e.clientY - rect.top
@@ -736,6 +770,12 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
       } else if (showMotifRef.current && motifTypeRef.current === 'celtic') {
         const paths = getCelticPaths(shapes, celticOpts(0, 1))
         motifContent = '\n' + paths.map(d => `    <path d="${d}"/>`).join('\n')
+      } else if (showMotifRef.current && motifTypeRef.current === 'edge') {
+        const { paths, dots } = getEdgeTruchetSVG(shapes, edgeOptsRef.current)
+        const pathEls = paths.map(d => `    <path d="${d}"/>`).join('\n')
+        const dotEls  = dots.map(([cx, cy, r]) =>
+          `    <circle cx="${px(cx)}" cy="${px(cy)}" r="${px(r)}" fill="#000" stroke="none"/>`).join('\n')
+        motifContent = `\n${pathEls}${dotEls ? '\n' + dotEls : ''}`
       } else if (showMotifRef.current) {
         const { underSegs, overSegs } = getHankinSegments(
           shapes,
