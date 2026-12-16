@@ -396,6 +396,28 @@ export function computeTileGeometry(vertices, opts, variant = 0) {
     })
   }
 
+  // ── Region loops (two-colour fill) ──
+  // Each curve plus the stretch of tile boundary between its endpoints (in
+  // boundary order) closes a loop. Filled even-odd, the loops toggle colour
+  // across every curve, so the faces between strands alternate. The interval
+  // right after vertex 0 is in no loop (every point sits after it).
+  {
+    const ring = []          // boundary positions: vertices and points in order
+    const posOf = new Map()  // point index → position in ring
+    for (let e = 0; e < vertices.length; e++) {
+      ring.push(vertices[e])
+      pts.forEach((q, qi) => { if (q.edge === e) { posOf.set(qi, ring.length); ring.push(q.p) } })
+    }
+    out.regionLoops = pairs.map(([i, j]) => {
+      const [a, b] = posOf.get(i) < posOf.get(j) ? [i, j] : [j, i]
+      const B = arcBezier(pts[a], pts[b])
+      const loop = []
+      for (let t = 0; t <= 16; t++) loop.push(bezAt(B, t / 16))
+      for (let q = posOf.get(b) - 1; q > posOf.get(a); q--) loop.push(ring[q])
+      return loop
+    })
+  }
+
   // ── Emit drawable lines ──
   for (const c of curves) {
     const sides = ribbon ? [-1, 1] : [0]
@@ -503,6 +525,49 @@ export function drawEdgeTruchet(ctx, shapes, opts) {
   }
   ctx.fill()
   ctx.fillStyle = fill
+}
+
+// Two-colour regions. Every corner face of a tile touches a tiling vertex,
+// and moving along an edge crosses k strand ends, so the global colour of the
+// face at vertex v is g(v) with g(a) xor g(b) = k mod 2 along each edge: all
+// vertices alike for even k, a 2-colouring of the vertex graph for odd k.
+// Odd tilings (triangles) cannot satisfy that, and terminal stubs end inside
+// a face without separating it, so those leave small seams.
+// Returns [{ verts, base: 0 | 1, loops }]: fill the tile with colour `base`,
+// then its loops even-odd with the other colour.
+const vkey = ([x, y]) => `${Math.round(x * 2 + 0.1373)},${Math.round(y * 2 + 0.1373)}`
+export function getEdgeTruchetRegions(shapes, opts) {
+  const geoms = getEdgeTruchetGeometry(shapes, opts)
+  const k = opts.k ?? 1
+  const adj = new Map()
+  const tiles = shapes.filter(sh => sh[0]?.length >= 3)
+  for (const sh of tiles) {
+    const v = sh[0]
+    for (let i = 0; i < v.length; i++) {
+      const a = vkey(v[i]), b = vkey(v[(i + 1) % v.length])
+      if (!adj.has(a)) adj.set(a, new Set())
+      if (!adj.has(b)) adj.set(b, new Set())
+      adj.get(a).add(b); adj.get(b).add(a)
+    }
+  }
+  const g = new Map()
+  const flip = k % 2
+  for (const start of adj.keys()) {
+    if (g.has(start)) continue
+    g.set(start, 0)
+    const queue = [start]
+    while (queue.length) {
+      const a = queue.shift()
+      for (const b of adj.get(a)) {
+        if (!g.has(b)) { g.set(b, g.get(a) ^ flip); queue.push(b) }
+      }
+    }
+  }
+  return tiles.map((sh, i) => ({
+    verts: sh[0],
+    base: g.get(vkey(sh[0][0])) ?? 0,
+    loops: geoms[i]?.regionLoops ?? [],
+  }))
 }
 
 // SVG serialisation: returns { paths: [d], dots: [[x, y, r]] }.
