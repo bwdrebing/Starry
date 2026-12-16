@@ -138,8 +138,11 @@ Design"):
   this alternates over/under with no global search (the medial graph is
   4-regular). In ribbon mode each piece is drawn as its two offset boundary
   lines; an under piece's lines are trimmed (walk back from the end, then
-  bisect) where they enter the over strand's ribbon plus a `gap` margin. Line
-  mode trims the centreline the same way (Width becomes the gap size).
+  bisect) where they come within `width·L/2 + gap·L` of the over strand's
+  centreline, i.e. the over ribbon plus a `gap` margin. Line mode trims the
+  centreline at `gap·L` alone. Gap is its own control (0–0.2, default 0.04):
+  at 0 the under outline ends exactly on the over outline in ribbon mode, and
+  the lines run through each other in line mode.
 - **Bulge cap** — at obtuse corners the tangents lean into the tile's middle
   and the piece bows inward; in narrow tiles (Penrose thin rhombs) the two
   obtuse-corner pieces would cross mid-tile, a crossing the weave cannot see.
@@ -198,7 +201,8 @@ All state lives in `App`. Key controls:
 | Arcs | `truchetSpiral` | Truchet arcs as rings (`0`) or spirals (`±1` for chirality) |
 | Type → Celtic | `motifType = 'celtic'` | Celtic knot motif on any tiling |
 | Strand | `celticRibbon` | Celtic outlined ribbon or single line |
-| Width / Gap | `celticWidth` | Celtic ribbon width (fraction of edge length); gap size in line mode |
+| Width | `celticWidth` | Celtic ribbon width (fraction of edge length); ribbon mode only |
+| Gap | `celticGap` | Celtic clearance where a strand passes under (fraction of edge length; 0 = touching) |
 | Tension | `celticTension` | Celtic Bézier arm length (0.66 ≈ quadratic) |
 | Breaks / Random / Clear / sym | `breakProb`, `breakSymmetric` | Random breaklines, optionally symmetric; click an edge to toggle one |
 

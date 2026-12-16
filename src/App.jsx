@@ -102,6 +102,7 @@ export default function App() {
   const [celticRibbon, setCelticRibbon] = useState(true)
   const [celticWidth, setCelticWidth] = useState(0.18)
   const [celticTension, setCelticTension] = useState(0.66)
+  const [celticGap, setCelticGap] = useState(0.04)
   const [breakProb, setBreakProb] = useState(0.2)
   const [breakSymmetric, setBreakSymmetric] = useState(true)
   const breakSeedRef = useRef(1)
@@ -267,6 +268,7 @@ export default function App() {
           celticRibbon={celticRibbon}
           celticWidth={celticWidth}
           celticTension={celticTension}
+          celticGap={celticGap}
           onParquetParamChange={updates => {
             if (updates.linearAngle !== undefined) setLinearAngle(updates.linearAngle)
             if (updates.centerX !== undefined) setParquetCenterX(updates.centerX)
@@ -498,13 +500,24 @@ export default function App() {
                       </div>
                     </div>
 
-                    <div className="prop-row">
-                      <span className="prop-label">{celticRibbon ? 'Width' : 'Gap'}</span>
-                      <div className="prop-control">
-                        <input id="celtic-width-slider" type="range" min={0.05} max={0.4} step={0.01}
-                          value={celticWidth} onChange={e => setCelticWidth(Number(e.target.value))} />
+                    {celticRibbon && (
+                      <div className="prop-row">
+                        <span className="prop-label">Width</span>
+                        <div className="prop-control">
+                          <input id="celtic-width-slider" type="range" min={0.05} max={0.4} step={0.01}
+                            value={celticWidth} onChange={e => setCelticWidth(Number(e.target.value))} />
+                        </div>
+                        <span className="prop-value">{celticWidth.toFixed(2)}</span>
                       </div>
-                      <span className="prop-value">{celticWidth.toFixed(2)}</span>
+                    )}
+
+                    <div className="prop-row">
+                      <span className="prop-label">Gap</span>
+                      <div className="prop-control">
+                        <input id="celtic-gap-slider" type="range" min={0} max={0.2} step={0.01}
+                          value={celticGap} onChange={e => setCelticGap(Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{celticGap.toFixed(2)}</span>
                     </div>
 
                     <div className="prop-row">

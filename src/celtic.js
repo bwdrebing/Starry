@@ -299,9 +299,13 @@ export function getCelticPolylines(shapes, opts = {}) {
       if (overs.length === 0) { out.push(pts); continue }
 
       // This piece is under at its end crossing: walk back from the end while
-      // the line is inside the over strand's ribbon (or gap zone in line
-      // mode), then bisect for the exact exit point.
-      const thr = width * p.endL / 2 + gap * p.endL
+      // the line is within `thr` of the over strand's centreline, then bisect
+      // for the exact exit point. Ribbon mode: thr is the over ribbon's
+      // half-width plus the gap, so gap 0 makes the under outline end exactly
+      // on the over outline. Line mode: thr is the gap alone, so gap 0 makes
+      // the under line run right up to the over line.
+      const thr = (ribbon ? width * p.endL / 2 : 0) + gap * p.endL
+      if (thr <= 0) { out.push(pts); continue }
       // Only the stretch of each over piece near the crossing can be in reach.
       const reach = 2 * thr + width * p.endL
       const heads = overs.map(o => {

@@ -308,6 +308,17 @@ test.describe('celtic knot', () => {
     expect(await canvasSnapshot(page)).toMatchSnapshot('celtic-square-line.png')
   })
 
+  // Gap 0: the under strand's outlines end exactly on the over strand's outline.
+  test('square — celtic ribbon, gap 0', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4⁴ — Square')
+    await celticMotif(page)
+    await page.locator('#celtic-gap-slider').fill('0')
+    await page.waitForTimeout(80)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('celtic-square-ribbon-gap-0.png')
+  })
+
   // Clicking a tile edge toggles a breakline; clicking it again restores it.
   test('square — click an edge to toggle a break', async ({ page }) => {
     await page.goto('/')
