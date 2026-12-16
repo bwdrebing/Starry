@@ -702,3 +702,84 @@ test.describe('motif quick wins', () => {
     expect(svg).toContain('<g id="centre"')
   })
 })
+
+async function islimiMotif(page) {
+  await openTab(page, 1) // Motif tab
+  await page.locator('#motif-islimi').click()
+  await page.waitForTimeout(150)
+}
+
+test.describe('regions and islimi', () => {
+  test('4.8.8 — zellij region fill', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await openTab(page, 2)
+    await page.locator('#region-fill-on').click()
+    await page.waitForTimeout(120)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('regions-488-zellij.png')
+  })
+
+  test('4.8.8 — islimi default', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await islimiMotif(page)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('islimi-488-default.png')
+  })
+
+  test('4.6.12 — islimi, thick straps, regions, busier detail', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.6.12 — Truncated Trihexagonal')
+    await islimiMotif(page)
+    await setRange(page, '#islimi-detail-slider', 0.2)
+    await setRange(page, '#islimi-turns-slider', 2)
+    await openTab(page, 2)
+    await page.locator('.prop-row').filter({ hasText: 'Band' }).getByText('Thick', { exact: true }).click()
+    await page.locator('#region-fill-on').click()
+    await page.waitForTimeout(150)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('islimi-4612-thick-regions.png')
+  })
+
+  test('penrose — islimi without straps, reshuffled', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Quasi-periodic: 5-fold (Penrose P3)')
+    await islimiMotif(page)
+    await page.locator('#islimi-straps-toggle').click()
+    await page.locator('#islimi-reshuffle').click()
+    await page.waitForTimeout(400)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('islimi-penrose-no-straps.png')
+  })
+
+  test('girih decagons-bowties — islimi at density 2', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Girih: Decagons & Bowties')
+    await islimiMotif(page)
+    await openTab(page, 2)
+    await page.locator('.prop-row').filter({ hasText: 'Density' }).getByText('2', { exact: true }).click()
+    await page.waitForTimeout(150)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('islimi-girih-db-density-2.png')
+  })
+
+  test('SVG export includes islimi vines and zellij fills', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await islimiMotif(page)
+    await openTab(page, 2)
+    await page.locator('#region-fill-on').click()
+    await page.waitForTimeout(120)
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('.export-btn').click(),
+    ])
+    const fs = await import('fs')
+    const svg = fs.readFileSync(await download.path(), 'utf8')
+    expect(svg).toContain('<g id="islimi"')
+    expect(svg).toContain('<g id="fills"')
+    expect(svg).toMatch(/<circle cx=/)
+  })
+})
