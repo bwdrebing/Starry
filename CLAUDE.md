@@ -251,8 +251,20 @@ Style → Render → **Cut paper** draws the motif as one solid region, for cutt
 the pattern out of paper: every point within `cutWidth·refLen/2` of a motif
 centreline (Hankin as thin lines, Celtic and Edge arcs as un-gapped
 centrelines, or the tile edges when the motif is off), with mitred corners.
-Border adds the patch outline (edges used by one tile) so the sheet has a frame.
 Not offered for the vertex Truchet tilings.
+
+**Frame** (`cutFrame` prop: `{ shape, width, ratio, portrait, size }`):
+*None*, *Outline* (the patch outline, edges used by one tile), *Rect* or
+*Circle*. Thickness is the total width of the frame band (fraction of refLen,
+never thinner than a strand). The frame is a line in the network placed
+`thickness − strand/2` inside the frame's outer edge; `buildCutRegion`'s
+`outerHalfWidth` grows the outermost walk (the most negative area) by that
+much, so the outline lands exactly on the outer edge, mitred. Rect and Circle
+are centred on the origin and sized from `patchInradius` (distance to the
+nearest boundary edge) × Size, so tiles cover the whole frame; motif lines are
+clipped to the frame line (`clipToConvex`, Cyrus–Beck) and join it. Rect ratios
+(`FRAME_RATIOS`) are standard print sizes (1:1, 4:5, 3:4, 5:7, 2:3, 11:14,
+A-series 1:√2, 9:16), long side : short side, with a portrait/landscape toggle.
 
 - `buildCutRegion(polylines, halfWidth, { eps })` nodes the centrelines into a
   planar graph (grid-bucketed pairwise splits at crossings, T-junctions and
@@ -307,7 +319,8 @@ All state lives in `App`. Key controls:
 | Reshuffle | `edgeSeed` | Edge arcs: new global random seed |
 | Band / Width | `edgeStyle` / `edgeWidth` | Edge arcs: single lines or outlined ribbons (width as fraction of point spacing) |
 | Render | `cutPaper` | Lines, or the motif as one solid cut-paper region |
-| Width / Border | `cutWidth` / `cutBorder` | Cut-paper strand width (fraction of reference edge length) and patch-outline frame |
+| Width | `cutWidth` | Cut-paper strand width (fraction of reference edge length) |
+| Frame / Thickness / Ratio / Orient / Size | `cutFrameShape`, `cutFrameWidth`, `cutFrameRatio`, `cutFramePortrait`, `cutFrameSize` | Cut-paper frame: none, patch outline, rectangle (standard ratios) or circle |
 
 `overlap` is always set equal to `thick` (`overlap={thick}` in JSX), so overlap rendering is inseparable from thick mode in the current UI.
 

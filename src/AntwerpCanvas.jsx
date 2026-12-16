@@ -2,7 +2,8 @@ import { useEffect, useRef, useCallback, forwardRef, useImperativeHandle } from 
 import toShapes from '@hhogg/antwerp/lib/cjs/toShapes'
 import { drawHankin, getHankinSegments, referenceEdgeLength } from './hankin'
 import { drawCeltic, getCelticPaths, getCelticPolylines, nearestEdge, randomCelticBreaks, edgeKey } from './celtic'
-import { buildCutRegion, boundaryEdges, tileEdges, contoursToPath, fillContours } from './cutPaper'
+import { buildCutRegion, boundaryEdges, tileEdges, contoursToPath, fillContours,
+         FRAME_RATIOS, patchInradius, framePolygon, insetConvex, clipToConvex, closedPolyline } from './cutPaper'
 import { generateMultigrid } from './penrose'
 import { generateGirih } from './girih'
 import { generateDualTiling, DUAL_PREFIX } from './dual'
@@ -20,6 +21,10 @@ const PALETTE = {
   8:  ['rgba( 67,210,163,0.2)', 'rgba( 67,210,163,0.9)'],
   12: ['rgba(255,200, 55,0.2)', 'rgba(255,200, 55,0.9)'],
 }
+// Cut-paper frame: shape 'none' | 'outline' (patch outline) | 'rect' | 'circle';
+// width = total frame thickness (fraction of reference edge length);
+// ratio = FRAME_RATIOS key; size = fraction of the largest frame the patch covers.
+const DEFAULT_CUT_FRAME = { shape: 'outline', width: 0.1, ratio: '5:4', portrait: true, size: 0.9 }
 const DEFAULT_COLOR = ['rgba(200,200,255,0.2)', 'rgba(200,200,255,0.8)']
 
 // Rhombus colours indexed by angular-step difference between line families.
@@ -78,7 +83,7 @@ function pointInPoly(px, py, pts) {
   return inside
 }
 
-const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSize = 48, mode = 'tiling', theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, showMotif = true, parquetDirection = 'none', thetaMin = Math.PI / 4, thetaMax = Math.PI / 4, radius = 1, parquetFunction = 'wave-ltr', animSpeed = 1, onTileClick = null, selectedTileIdx = -1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, onParquetParamChange = null, skip = 0, truchetSpiral = 0, motifType = 'hankin', celticRibbon = true, celticWidth = 0.18, celticTension = 0.66, celticGap = 0.04, edgePoints = 1, edgeSeed = 1, edgeStyle = 'line', edgeWidth = 0.5, edgeWeave = false, cutPaper = false, cutWidth = 0.1, cutBorder = true }, ref) {
+const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSize = 48, mode = 'tiling', theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, showMotif = true, parquetDirection = 'none', thetaMin = Math.PI / 4, thetaMax = Math.PI / 4, radius = 1, parquetFunction = 'wave-ltr', animSpeed = 1, onTileClick = null, selectedTileIdx = -1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, onParquetParamChange = null, skip = 0, truchetSpiral = 0, motifType = 'hankin', celticRibbon = true, celticWidth = 0.18, celticTension = 0.66, celticGap = 0.04, edgePoints = 1, edgeSeed = 1, edgeStyle = 'line', edgeWidth = 0.5, edgeWeave = false, cutPaper = false, cutWidth = 0.1, cutFrame = DEFAULT_CUT_FRAME }, ref) {
   const canvasRef = useRef(null)
   const allShapesRef = useRef([])
   const shapesRef = useRef([])
@@ -118,7 +123,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
   const edgeOptsRef = useRef({ k: edgePoints, seed: edgeSeed, style: edgeStyle, width: edgeWidth, weave: edgeWeave })
   const cutPaperRef = useRef(cutPaper)
   const cutWidthRef = useRef(cutWidth)
-  const cutBorderRef = useRef(cutBorder)
+  const cutFrameRef = useRef(cutFrame)
   // Last cut-paper outline, reused until the shapes or any input changes.
   const cutCacheRef = useRef({ shapes: null, key: '', contours: [] })
   const cutRevRef = useRef(0)   // bumped by edits the key can't see (edge-arc tile variants)
@@ -206,7 +211,6 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
         skipRef.current)
       lines.push(...underSegs, ...overSegs)
     }
-    if (cutBorderRef.current && showMotifRef.current) lines.push(...boundaryEdges(shapes))
     return lines
   }, [celticOpts])
 
@@ -217,7 +221,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     const animated = parquetDirectionRef.current === 'fn' && showMotifRef.current &&
       motifTypeRef.current !== 'edge'
     const key = JSON.stringify([
-      showMotifRef.current, motifTypeRef.current, cutWidthRef.current, cutBorderRef.current,
+      showMotifRef.current, motifTypeRef.current, cutWidthRef.current, cutFrameRef.current,
       thetaRef.current, deltaRef.current, skipRef.current,
       parquetDirectionRef.current, thetaMinRef.current, thetaMaxRef.current, parquetFunctionRef.current,
       linearAngleRef.current, centerXRef.current, centerYRef.current,
@@ -228,7 +232,26 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     const cache = cutCacheRef.current
     if (cache.shapes === shapes && cache.key === key) return cache.contours
     const R = referenceEdgeLength(shapes)
-    const contours = buildCutRegion(cutCenterlines(time, speed), cutWidthRef.current * R / 2, { eps: R * 1e-4 })
+    const half = cutWidthRef.current * R / 2
+    let lines = cutCenterlines(time, speed)
+    // Frame: a line the strands join, whose outside is grown so the band of
+    // paper it leaves is the frame thickness (never thinner than a strand).
+    const frame = cutFrameRef.current
+    const grow = Math.max(frame.width * R, 2 * half) - half
+    let outerHalfWidth = null
+    if (frame.shape === 'outline') {
+      lines.push(...boundaryEdges(shapes))
+      outerHalfWidth = grow
+    } else if (frame.shape === 'rect' || frame.shape === 'circle') {
+      const outer = framePolygon(frame.shape, {
+        ratio: FRAME_RATIOS[frame.ratio] ?? 1, portrait: frame.portrait, size: frame.size,
+        inradius: patchInradius(shapes),
+      })
+      const line = insetConvex(outer, grow)
+      lines = [...clipToConvex(lines, line), closedPolyline(line)]
+      outerHalfWidth = grow
+    }
+    const contours = buildCutRegion(lines, half, { eps: R * 1e-4, outerHalfWidth })
     cutCacheRef.current = { shapes, key, contours }
     return contours
   }, [cutCenterlines])
@@ -483,10 +506,10 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     edgeOptsRef.current = { k: edgePoints, seed: edgeSeed, style: edgeStyle, width: edgeWidth, weave: edgeWeave }
     cutPaperRef.current = cutPaper
     cutWidthRef.current = cutWidth
-    cutBorderRef.current = cutBorder
+    cutFrameRef.current = cutFrame
     applyRadius()
     draw()
-  }, [mode, theta, delta, debug, thick, overlap, overlapGap, bandWidth, showMotif, parquetDirection, thetaMin, thetaMax, radius, parquetFunction, animSpeed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale, onParquetParamChange, skip, truchetSpiral, motifType, celticRibbon, celticWidth, celticTension, celticGap, edgePoints, edgeSeed, edgeStyle, edgeWidth, edgeWeave, cutPaper, cutWidth, cutBorder, applyRadius, draw])
+  }, [mode, theta, delta, debug, thick, overlap, overlapGap, bandWidth, showMotif, parquetDirection, thetaMin, thetaMax, radius, parquetFunction, animSpeed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale, onParquetParamChange, skip, truchetSpiral, motifType, celticRibbon, celticWidth, celticTension, celticGap, edgePoints, edgeSeed, edgeStyle, edgeWidth, edgeWeave, cutPaper, cutWidth, cutFrame, applyRadius, draw])
 
   // Animation loop for time-based function mode
   useEffect(() => {

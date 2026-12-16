@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useMemo } from 'react'
 import StarryCanvas from './StarryCanvas'
 import AntwerpCanvas from './AntwerpCanvas'
 import TilingThumbnail from './TilingThumbnail'
@@ -151,7 +151,15 @@ export default function App() {
   // Cut-paper render: strands drawn as one solid region for paper cutting.
   const [cutPaper, setCutPaper] = useState(false)
   const [cutWidth, setCutWidth] = useState(0.1)          // strand width, fraction of edge length
-  const [cutBorder, setCutBorder] = useState(true)       // frame the patch outline
+  const [cutFrameShape, setCutFrameShape] = useState('outline') // 'none' | 'outline' | 'rect' | 'circle'
+  const [cutFrameWidth, setCutFrameWidth] = useState(0.1)  // frame thickness, fraction of edge length
+  const [cutFrameRatio, setCutFrameRatio] = useState('5:4')
+  const [cutFramePortrait, setCutFramePortrait] = useState(true)
+  const [cutFrameSize, setCutFrameSize] = useState(0.9)    // fraction of the largest frame the patch covers
+  const cutFrame = useMemo(() => ({
+    shape: cutFrameShape, width: cutFrameWidth, ratio: cutFrameRatio,
+    portrait: cutFramePortrait, size: cutFrameSize,
+  }), [cutFrameShape, cutFrameWidth, cutFrameRatio, cutFramePortrait, cutFrameSize])
   const [activeTab, setActiveTab] = useState('motif')
   const [tilingScrolled, setTilingScrolled] = useState(false)
   const [selectedTileIdx, setSelectedTileIdx] = useState(-1)
@@ -323,7 +331,7 @@ export default function App() {
           edgeWeave={edgeWeave}
           cutPaper={cutPaper && !isAnyTruchet}
           cutWidth={cutWidth}
-          cutBorder={cutBorder}
+          cutFrame={cutFrame}
           onParquetParamChange={updates => {
             if (updates.linearAngle !== undefined) setLinearAngle(updates.linearAngle)
             if (updates.centerX !== undefined) setParquetCenterX(updates.centerX)
@@ -925,15 +933,64 @@ export default function App() {
                           </div>
                           <span className="prop-value">{cutWidth.toFixed(2)}</span>
                         </div>
-                        {showMotif && (
+                        <div className="prop-row prop-row-sub">
+                          <span className="prop-label">Frame</span>
+                          <div className="prop-control">
+                            <div className="seg-ctrl">
+                              {[['none', 'None'], ['outline', 'Outline'], ['rect', 'Rect'], ['circle', 'Circle']].map(([v, label]) => (
+                                <button key={v} id={`cut-frame-${v}`} className={cutFrameShape === v ? 'active' : ''}
+                                  onClick={() => setCutFrameShape(v)}>{label}</button>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                        {cutFrameShape !== 'none' && (
                           <div className="prop-row prop-row-sub">
-                            <span className="prop-label">Border</span>
+                            <span className="prop-label">Thickness</span>
                             <div className="prop-control">
-                              <div className="seg-ctrl">
-                                <button id="cut-border-on" className={cutBorder ? 'active' : ''} onClick={() => setCutBorder(true)}>On</button>
-                                <button id="cut-border-off" className={!cutBorder ? 'active' : ''} onClick={() => setCutBorder(false)}>Off</button>
+                              <input id="cut-frame-width-slider" type="range" min={0.02} max={1.5} step={0.01}
+                                value={cutFrameWidth} onChange={e => setCutFrameWidth(Number(e.target.value))} />
+                            </div>
+                            <span className="prop-value">{Math.max(cutFrameWidth, cutWidth).toFixed(2)}</span>
+                          </div>
+                        )}
+                        {cutFrameShape === 'rect' && (
+                          <>
+                            <div className="prop-row prop-row-sub">
+                              <span className="prop-label">Ratio</span>
+                              <div className="prop-control">
+                                <select id="cut-frame-ratio" className="prop-select" value={cutFrameRatio}
+                                  onChange={e => setCutFrameRatio(e.target.value)}>
+                                  <option value="1:1">1:1 square</option>
+                                  <option value="5:4">4:5 (8×10)</option>
+                                  <option value="4:3">3:4</option>
+                                  <option value="7:5">5:7</option>
+                                  <option value="3:2">2:3 (4×6)</option>
+                                  <option value="14:11">11:14</option>
+                                  <option value="A">A-series (A4, A3…)</option>
+                                  <option value="16:9">9:16</option>
+                                </select>
                               </div>
                             </div>
+                            <div className="prop-row prop-row-sub">
+                              <span className="prop-label">Orient</span>
+                              <div className="prop-control">
+                                <div className="seg-ctrl">
+                                  <button id="cut-frame-portrait" className={cutFramePortrait ? 'active' : ''} onClick={() => setCutFramePortrait(true)}>Portrait</button>
+                                  <button id="cut-frame-landscape" className={!cutFramePortrait ? 'active' : ''} onClick={() => setCutFramePortrait(false)}>Landscape</button>
+                                </div>
+                              </div>
+                            </div>
+                          </>
+                        )}
+                        {(cutFrameShape === 'rect' || cutFrameShape === 'circle') && (
+                          <div className="prop-row prop-row-sub">
+                            <span className="prop-label">Size</span>
+                            <div className="prop-control">
+                              <input id="cut-frame-size-slider" type="range" min={0.3} max={1} step={0.01}
+                                value={cutFrameSize} onChange={e => setCutFrameSize(Number(e.target.value))} />
+                            </div>
+                            <span className="prop-value">{Math.round(cutFrameSize * 100)}%</span>
                           </div>
                         )}
                       </>

@@ -579,15 +579,41 @@ test.describe('cut paper', () => {
     expect(await canvasSnapshot(page)).toMatchSnapshot('cut-paper-hankin-default.png')
   })
 
-  test('square celtic — cut paper, no border', async ({ page }) => {
+  test('square celtic — cut paper, no frame', async ({ page }) => {
     await page.goto('/')
     await waitForRender(page)
     await selectTiling(page, '1-Uniform: 4⁴ — Square')
     await celticMotif(page)
     await cutPaper(page)
-    await page.locator('#cut-border-off').click()
+    await page.locator('#cut-frame-none').click()
     await page.waitForTimeout(150)
     expect(await canvasSnapshot(page)).toMatchSnapshot('cut-paper-celtic-square-noborder.png')
+  })
+
+  test('penrose — rectangular A-series frame, landscape, thick', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Quasi-periodic: 5-fold (Penrose P3)')
+    await cutPaper(page)
+    await page.locator('#cut-frame-rect').click()
+    await page.locator('#cut-frame-ratio').selectOption('A')
+    await page.locator('#cut-frame-landscape').click()
+    await page.locator('#cut-frame-width-slider').evaluate(el => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, '0.6')
+      el.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await page.waitForTimeout(150)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('cut-paper-penrose-rect-a-landscape.png')
+  })
+
+  test('penrose — circle frame', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Quasi-periodic: 5-fold (Penrose P3)')
+    await cutPaper(page)
+    await page.locator('#cut-frame-circle').click()
+    await page.waitForTimeout(150)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('cut-paper-penrose-circle.png')
   })
 
   test('svg export is a single filled path', async ({ page }) => {

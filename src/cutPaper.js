@@ -286,18 +286,111 @@ function offsetWalk(pts, d, miterLimit, bounded) {
 // polylines: arrays of [x, y] points (centrelines). halfWidth: half the strand
 // width. Returns closed contours (arrays of [x, y]) to fill with the nonzero
 // rule.
-export function buildCutRegion(polylines, halfWidth, { eps = 1e-3, miterLimit = 4 } = {}) {
+//
+// outerHalfWidth: when set, the outermost walk (most negative area: the walk
+// around a frame line) is grown by this much instead, so a frame can be
+// thicker than the strands.
+export function buildCutRegion(polylines, halfWidth, { eps = 1e-3, miterLimit = 4, outerHalfWidth = null } = {}) {
   if (!(halfWidth > 0)) return []
   const segs = segmentsFrom(polylines, eps)
   if (!segs.length) return []
   const { verts, adj } = planarGraph(segs, eps)
-  const contours = []
-  for (const walk of traceFaces(verts, adj)) {
-    const c = offsetWalk(walk, halfWidth, miterLimit, signedArea(walk) > 0)
-    if (c) contours.push(c)
+  const walks = traceFaces(verts, adj)
+  const areas = walks.map(signedArea)
+  let outer = -1
+  if (outerHalfWidth != null) {
+    areas.forEach((a, i) => { if (a < 0 && (outer < 0 || a < areas[outer])) outer = i })
   }
+  const contours = []
+  walks.forEach((walk, i) => {
+    const d = i === outer ? Math.max(halfWidth, outerHalfWidth) : halfWidth
+    const c = offsetWalk(walk, d, miterLimit, areas[i] > 0)
+    if (c) contours.push(c)
+  })
   return contours
 }
+
+// ── Frames ──────────────────────────────────────────────────────────────────
+
+// Standard print / paper aspect ratios (long side : short side).
+export const FRAME_RATIOS = {
+  '1:1': 1, '5:4': 5 / 4, '4:3': 4 / 3, '7:5': 7 / 5, '3:2': 3 / 2,
+  '14:11': 14 / 11, 'A': Math.SQRT2, '16:9': 16 / 9,
+}
+
+// Radius of the largest circle about the origin covered by the patch: the
+// distance to the nearest boundary edge.
+export function patchInradius(shapes) {
+  let best = Infinity
+  for (const [a, b] of boundaryEdges(shapes)) {
+    const dx = b[0] - a[0], dy = b[1] - a[1]
+    const l2 = dx * dx + dy * dy
+    const t = l2 ? Math.max(0, Math.min(1, -(a[0] * dx + a[1] * dy) / l2)) : 0
+    best = Math.min(best, Math.hypot(a[0] + t * dx, a[1] + t * dy))
+  }
+  return Number.isFinite(best) ? best : 0
+}
+
+// Outer outline of a rectangle or circle frame (CCW, x-right/y-up terms)
+// centred on the origin. size scales it within the patch's inradius, so the
+// tiling covers the whole frame.
+export function framePolygon(shape, { ratio = 1, portrait = true, size = 0.9, inradius }) {
+  const R = inradius * size
+  if (shape === 'circle') {
+    const n = 192
+    return Array.from({ length: n }, (_, i) => [R * Math.cos(2 * Math.PI * i / n), R * Math.sin(2 * Math.PI * i / n)])
+  }
+  // Half-diagonal = R, long side / short side = ratio.
+  const s = R / Math.hypot(1, ratio)
+  const hw = portrait ? s : s * ratio, hh = portrait ? s * ratio : s
+  return [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]]
+}
+
+// Shrinks a convex CCW polygon by d (each edge moved inward, mitred).
+export function insetConvex(poly, d) {
+  const n = poly.length
+  const out = []
+  for (let i = 0; i < n; i++) {
+    const p = poly[i], a = poly[(i - 1 + n) % n], b = poly[(i + 1) % n]
+    const ux = p[0] - a[0], uy = p[1] - a[1], lu = Math.hypot(ux, uy)
+    const vx = b[0] - p[0], vy = b[1] - p[1], lv = Math.hypot(vx, vy)
+    const nax = -uy / lu, nay = ux / lu, nbx = -vy / lv, nby = vx / lv
+    const k = 1 + nax * nbx + nay * nby
+    out.push([p[0] + (nax + nbx) * d / k, p[1] + (nay + nby) * d / k])
+  }
+  return out
+}
+
+// Clips polylines to the inside of a convex CCW polygon (Cyrus–Beck per
+// segment). Returns segments.
+export function clipToConvex(polylines, poly) {
+  const n = poly.length
+  const edges = poly.map((p, i) => {
+    const q = poly[(i + 1) % n]
+    return { p, nx: -(q[1] - p[1]), ny: q[0] - p[0] }   // inward normal (CCW)
+  })
+  const out = []
+  for (const pl of polylines) {
+    for (let i = 0; i + 1 < pl.length; i++) {
+      const a = pl[i], b = pl[i + 1]
+      const dx = b[0] - a[0], dy = b[1] - a[1]
+      let t0 = 0, t1 = 1
+      for (const { p, nx, ny } of edges) {
+        const num = (a[0] - p[0]) * nx + (a[1] - p[1]) * ny
+        const den = dx * nx + dy * ny
+        if (Math.abs(den) < 1e-12) { if (num < 0) { t1 = -1; break } continue }
+        const t = -num / den
+        if (den > 0) t0 = Math.max(t0, t)
+        else t1 = Math.min(t1, t)
+        if (t0 > t1) break
+      }
+      if (t0 < t1) out.push([[a[0] + t0 * dx, a[1] + t0 * dy], [a[0] + t1 * dx, a[1] + t1 * dy]])
+    }
+  }
+  return out
+}
+
+export function closedPolyline(poly) { return [...poly, poly[0]] }
 
 // Tile edges used by only one tile in the patch: the patch's outline.
 export function boundaryEdges(shapes) {
