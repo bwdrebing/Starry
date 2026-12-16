@@ -30,6 +30,11 @@ Two tiling systems are supported:
 - Tile meta is `{ girih: true, kind }`. Girih tiles follow the global Density (skip) setting like any other polygon: at Density 2 the decagon pairs edge *i* with edge *i+3*, producing the classic {10/3} ten-pointed star, while hexagons and bow ties (cycles of 6 edges or fewer) keep their adjacent-edge knots at every Density. The canonical girih angle is θ = 36° (straps cross edges at 54°).
 - Both arrangements are verified combinatorially (interior vertex angles sum to 360°, every interior edge shared by exactly two tiles); the bow tie is non-convex and gets special motif handling (see edge pairing below).
 
+**Dual tilings** (`src/dual.js`)
+- Menu groups *Dual 1-Uniform (Laves)*, *Dual 2-Uniform*, *Dual 3-Uniform* are generated in `App.jsx` from the uniform entries; config strings are `dual:<antwerp config>`.
+- `dualShapes(shapes)` puts a vertex at each tile's centre and emits one face per fully surrounded vertex of the base tiling (centres of the tiles meeting there, in angular order). Boundary vertices give no face. Meta is `{ dual: true, degree }`.
+- Duals of 3⁶ / 4⁴ / 6³ are already in the list and are left out. The trihexagonal and two 3-uniform base configs fail in antwerp (`ErrorTransformNoChange`, only the seed patch is produced): the rhombille (`dual:rhombille`) is built directly by splitting each hexagon of 6³ into three rhombi, and the two 3-uniform duals are omitted (`BROKEN_BASES`).
+
 ### 2. Hankin Motif (`src/hankin.js`)
 
 The core algorithm. For every polygon in the tiling:
@@ -49,6 +54,8 @@ When `thick=true`, `makeEdgeRays()` produces **two band variants** per polygon:
 - `bminus` — inner band (`delta + bandWidth/cos(θ)`)
 
 The band offsets are evaluated at each edge's **midpoint** (shared between adjacent tiles), so both tiles compute the same offset and the band lines are continuous across tile boundaries.
+
+Band widths are measured in one **reference length** per tiling, `referenceEdgeLength(shapes)` (the mean edge length, memoised per shapes array), not in each edge's own length. On tilings with one edge length this is that length, so output is unchanged; on duals with mixed edge lengths it keeps a band the same width along its whole length. The band offset is capped at the edge length. Celtic ribbon width, gap and break inset, and Edge-arc ribbon width, weave gap and stub dots, use the same reference length (Edge arcs: `refLen/(k+1)` per point spacing, narrowed only where an edge is too short).
 
 #### Painters algorithm / overlap (`getHankinSegments`)
 
@@ -241,6 +248,7 @@ output is unchanged (parquet handles are hidden while Edge arcs is active).
 ### 7. Rendering (`src/AntwerpCanvas.jsx`)
 
 - `AntwerpCanvas` is a `forwardRef` component that owns the `<canvas>` element.
+- The controls drawer (`.drawer` in `App.css`) is centred at the bottom on narrow screens and docked to the bottom-right at widths ≥ 900 px.
 - A `requestAnimationFrame` loop calls `drawHankin()` every frame when animated.
 - All mutable props are mirrored into refs so the rAF callback always sees current values without re-subscribing.
 - Polygon colours are looked up by side-count (triangles, squares, hexagons, etc.) from `PALETTE`; quasi-periodic rhombuses are coloured by the angular-step difference between the two multigrid families that produced them.
@@ -325,6 +333,7 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 | `src/edgeTruchet.js` | Edge-arc Truchet for any tiling: edge points, matchings, Bézier arcs, ribbons, weave |
 | `src/penrose.js` | Quasi-periodic tiling via de Bruijn multigrid |
 | `src/girih.js` | Periodic girih tilings (decagon / hexagon / bow tie) |
+| `src/dual.js` | Dual tilings of the uniform tilings (Laves and k-uniform duals) |
 | `src/AntwerpCanvas.jsx` | Canvas component, rAF loop, Antwerp tiling, SVG export |
 | `src/App.jsx` | Root component, all UI controls and state |
 | `src/StarryCanvas.jsx` | Decorative starfield background canvas |

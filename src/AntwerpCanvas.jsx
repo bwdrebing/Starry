@@ -4,6 +4,7 @@ import { drawHankin, getHankinSegments } from './hankin'
 import { drawCeltic, getCelticPaths, nearestEdge, randomCelticBreaks, edgeKey } from './celtic'
 import { generateMultigrid } from './penrose'
 import { generateGirih } from './girih'
+import { generateDualTiling, DUAL_PREFIX } from './dual'
 import { drawEdgeTruchet, getEdgeTruchetSVG, bumpEdgeTruchetVariant } from './edgeTruchet'
 import { generateTruchetTiling, drawTruchetShapes, getTruchetPaths, VERTEX_COLORS,
          subdivideTruchetShapes, canMergeTruchetShapes, mergeTruchetShapes } from './truchet'
@@ -13,6 +14,7 @@ import { generateSquareTruchetTiling, drawSquareTruchetShapes, getSquareTruchetP
 const PALETTE = {
   3:  ['rgba(255,107, 87,0.2)', 'rgba(255,107, 87,0.9)'],
   4:  ['rgba( 72,149,239,0.2)', 'rgba( 72,149,239,0.9)'],
+  5:  ['rgba( 67,210,163,0.2)', 'rgba( 67,210,163,0.9)'],
   6:  ['rgba(167, 86,255,0.2)', 'rgba(167, 86,255,0.9)'],
   8:  ['rgba( 67,210,163,0.2)', 'rgba( 67,210,163,0.9)'],
   12: ['rgba(255,200, 55,0.2)', 'rgba(255,200, 55,0.9)'],
@@ -442,6 +444,13 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
       allShapesRef.current = generateMultigrid(W, H, sym)
     } else if (configuration.startsWith('girih-')) {
       allShapesRef.current = generateGirih(W, H, configuration.slice(6))
+    } else if (configuration.startsWith(DUAL_PREFIX)) {
+      try {
+        allShapesRef.current = generateDualTiling(toShapes, configuration, W, H, shapeSize)
+      } catch (err) {
+        console.error('Failed to generate dual tiling:', err)
+        allShapesRef.current = []
+      }
     } else {
       try {
         const data = toShapes({ configuration, width: W, height: H, shapeSize })

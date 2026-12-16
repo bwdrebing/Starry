@@ -393,6 +393,65 @@ test.describe('celtic knot', () => {
   })
 })
 
+// ── Dual tilings ────────────────────────────────────────────────────────────
+//
+// Duals of the uniform tilings (src/dual.js): one face per interior vertex of
+// the base tiling, through the centres of the tiles that meet there.
+test.describe('dual tilings', () => {
+  test('rhombille (dual of trihexagonal) — default state', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Dual 1-Uniform: V(3.6)² — Rhombille')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('dual-rhombille-default.png')
+  })
+
+  test('floret pentagonal (dual of snub hexagonal) — default state', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Dual 1-Uniform: V3⁴.6 — Floret Pentagonal')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('dual-floret-default.png')
+  })
+
+  test('kisrhombille — celtic ribbon', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Dual 1-Uniform: V4.6.12 — Kisrhombille')
+    await celticMotif(page)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('dual-kisrhombille-celtic.png')
+  })
+
+  // Two edge lengths: bands keep one width (measured in the tiling's mean
+  // edge length) instead of narrowing on the short edges.
+  test('floret pentagonal — thick bands keep one width', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Dual 1-Uniform: V3⁴.6 — Floret Pentagonal')
+    await openTab(page, 2) // Style tab
+    await page.getByRole('button', { name: 'Thick', exact: true }).click()
+    await page.waitForTimeout(120)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('dual-floret-thick.png')
+  })
+
+  test('dual of a 2-uniform tiling — default state', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Dual 2-Uniform: 3⁶; 3².6²')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('dual-2u-3-6-default.png')
+  })
+
+  // Duals of 3⁶ / 4⁴ / 6³ are 6³ / 4⁴ / 3⁶, already listed, so none is added;
+  // two 3-uniform bases that antwerp can't generate are also skipped.
+  test('self-listed duals are left out of the menu', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await openTab(page, 0)
+    const titles = await page.locator('.tiling-thumb-item').evaluateAll(els => els.map(e => e.title))
+    const duals = titles.filter(t => t.startsWith('Dual '))
+    expect(duals.length).toBe(titles.filter(t => /^\d-Uniform:/.test(t)).length - 5)
+    expect(duals.some(t => /Triangular$|Square$|Hexagonal$/.test(t) && !/Triakis|Tetrakis/.test(t))).toBe(false)
+  })
+})
+
 // ── Truchet (edge arcs) ─────────────────────────────────────────────────────
 //
 // The edge-arc Truchet motif is seeded (default seed 1), so unlike the vertex

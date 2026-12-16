@@ -19,6 +19,8 @@
 // ending in a dot (or a rounded cap for ribbons). The neighbouring tile still
 // meets the stub smoothly at the edge, so the strand simply ends there.
 
+import { referenceEdgeLength } from './hankin.js'
+
 // ── Small vector helpers ────────────────────────────────────────────────────
 
 function len2([x, y]) { return Math.sqrt(x * x + y * y) }
@@ -271,7 +273,7 @@ function curveInside(B, vertices) {
 // Returns { beziers: [[P, C1, C2, Q]], polys: [[pt, …]], dots: [[x, y, r]] },
 // in the tile's own (canvas) coordinates.
 export function computeTileGeometry(vertices, opts, variant = 0) {
-  const { k = 1, seed = 1, style = 'line', width = 0.5, weave = false } = opts
+  const { k = 1, seed = 1, style = 'line', width = 0.5, weave = false, refLen = null } = opts
   const out = { beziers: [], polys: [], dots: [] }
   if (!vertices || vertices.length < 3) return out
 
@@ -302,7 +304,16 @@ export function computeTileGeometry(vertices, opts, variant = 0) {
   }
 
   const ribbon = style === 'ribbon'
-  const hwOf = pt => ribbon ? Math.max(0.02, Math.min(0.95, width)) * pt.spacing / 2 : 0
+  // Ribbon half-width is measured in the tiling's reference spacing
+  // (refLen/(k+1)) rather than each edge's own, so a strand keeps one width
+  // across edges of different lengths; it only narrows where an edge is too
+  // short to fit it between neighbouring points.
+  const refSpacing = refLen ? refLen / (k + 1) : null
+  const hwOf = pt => {
+    if (!ribbon) return 0
+    const w = Math.max(0.02, Math.min(0.95, width))
+    return Math.min(w * (refSpacing ?? pt.spacing), 0.95 * pt.spacing) / 2
+  }
 
   const curves = pairs.map(([i, j]) => ({
     B: arcBezier(pts[i], pts[j]),
@@ -352,7 +363,7 @@ export function computeTileGeometry(vertices, opts, variant = 0) {
       underCuts[under].push({ over, io: Math.round(tOver * N_SAMPLES), iu: tUnder })
     }
 
-    const gap = (ribbon ? 0.06 : 0.14) * (pts[0]?.spacing ?? 10)
+    const gap = (ribbon ? 0.06 : 0.14) * (refSpacing ?? pts[0]?.spacing ?? 10)
     curves.forEach((c, cv) => {
       const cuts = underCuts[cv]
       if (!cuts.length) return
@@ -395,7 +406,7 @@ export function computeTileGeometry(vertices, opts, variant = 0) {
     const T = [s.p[0] + s.n[0] * reach, s.p[1] + s.n[1] * reach]
     if (!ribbon) {
       out.polys.push([s.p, T])
-      out.dots.push([T[0], T[1], Math.max(1.2, 0.08 * s.spacing)])
+      out.dots.push([T[0], T[1], Math.max(1.2, 0.08 * (refSpacing ?? s.spacing))])
     } else {
       // Two parallel sides capped by a semicircle around T.
       const hw = hwOf(s)
@@ -431,10 +442,11 @@ export function bumpEdgeTruchetVariant(shape, step = 1) {
 }
 
 function optsKey(o) {
-  return `${o.k}|${o.seed}|${o.style}|${o.width}|${o.weave ? 1 : 0}`
+  return `${o.k}|${o.seed}|${o.style}|${o.width}|${o.weave ? 1 : 0}|${o.refLen}`
 }
 
-export function getEdgeTruchetGeometry(shapes, opts) {
+export function getEdgeTruchetGeometry(shapes, baseOpts) {
+  const opts = { ...baseOpts, refLen: referenceEdgeLength(shapes) }
   const ok = optsKey(opts)
   const all = []
   for (const shape of shapes) {
