@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useMemo } from 'react'
 import StarryCanvas from './StarryCanvas'
 import AntwerpCanvas from './AntwerpCanvas'
 import TilingThumbnail from './TilingThumbnail'
@@ -17,6 +17,21 @@ const TILING_GROUPS = [
   { label: 'Dual 3-Uniform', prefix: 'Dual 3-Uniform' },
   { label: 'Subdivision',    prefix: 'Subdivision' },
 ]
+
+// Bonner's pattern families (Islamic Geometric Patterns, 2017), named by the
+// angle at which two strands cross at an edge midpoint. In Starry θ is
+// measured from the edge's inward normal, so that crossing angle is 2θ:
+// acute 36°, median 72°, obtuse 108°. Two-point patterns split each
+// crossing into two points along the edge, which is the Inset control.
+const BONNER_PRESETS = [
+  { key: 'acute',  label: 'Acute',  theta: 18, delta: 0,    title: 'Acute: strands cross at 36°' },
+  { key: 'median', label: 'Median', theta: 36, delta: 0,    title: 'Median: strands cross at 72°' },
+  { key: 'obtuse', label: 'Obtuse', theta: 54, delta: 0,    title: 'Obtuse: strands cross at 108°' },
+  { key: 'two',    label: '2-point', theta: 36, delta: 0.4, title: 'Two-point: two crossings per edge' },
+]
+
+// Polygon class names for the per-side θ sliders.
+const SIDE_NAMES = { 3: 'Tri', 4: 'Quad', 5: 'Pent', 6: 'Hex', 7: 'Hept', 8: 'Oct', 9: '9-gon', 10: 'Dec', 12: 'Dodec' }
 
 function tilingShortLabel(label) {
   return label
@@ -161,6 +176,15 @@ export default function App() {
   const [subDepth, setSubDepth] = useState(2)           // subdivision: extra levels
   const [edgeWeave, setEdgeWeave] = useState(false)       // allow crossings, woven over/under
   const [rosetteQ, setRosetteQ] = useState(1)             // rosette petals: 0 = plain star, 1 = Lee rosette
+  // Motif research quick wins
+  const [starFill, setStarFill] = useState(false)           // Hankin: fill each tile's central star
+  const [laceria, setLaceria] = useState(false)             // Hankin thick: inlaid centreline
+  const [showTilingGuide, setShowTilingGuide] = useState(true)
+  const [showAmbo, setShowAmbo] = useState(false)           // midpoint-to-midpoint guide lines
+  const [perSideTheta, setPerSideTheta] = useState(false)   // separate θ per polygon class
+  const [sideThetaDeg, setSideThetaDeg] = useState({})      // side count → degrees
+  const [sideCounts, setSideCounts] = useState([])          // side counts in the current tiling
+  const [regionFill, setRegionFill] = useState(false) // two-colour faces (Celtic, Edge arcs)
   const [activeTab, setActiveTab] = useState('motif')
   const [tilingScrolled, setTilingScrolled] = useState(false)
   const [selectedTileIdx, setSelectedTileIdx] = useState(-1)
@@ -176,6 +200,22 @@ export default function App() {
   const isCeltic        = motifType === 'celtic'
   const isEdgeTruchet   = motifType === 'edge'
   const isRosette       = motifType === 'rosette'
+
+  const thetaBySides = useMemo(() => {
+    if (!perSideTheta || parquetDirection !== 'none') return null
+    const out = {}
+    for (const n of sideCounts) out[n] = (sideThetaDeg[n] ?? thetaDeg) * Math.PI / 180
+    return out
+  }, [perSideTheta, parquetDirection, sideCounts, sideThetaDeg, thetaDeg])
+
+  const maxEdgePoints = edgeWeave ? 6 : 20
+
+  function applyPreset(p) {
+    setParquetDirection('none')
+    setPerSideTheta(false)
+    setThetaDeg(p.theta)
+    setDelta(p.delta)
+  }
 
   function toggleTab(tab) {
     if (tab !== 'tiling') setTilingScrolled(false)
@@ -333,6 +373,13 @@ export default function App() {
           edgeStyle={edgeStyle}
           edgeWidth={edgeWidth}
           edgeWeave={edgeWeave}
+          starFill={starFill && !isRosette}
+          laceria={laceria}
+          hideTiling={!showTilingGuide}
+          showAmbo={showAmbo}
+          thetaBySides={thetaBySides}
+          regionFill={regionFill}
+          onSideCounts={setSideCounts}
           subDepth={subDepth}
           rosetteQ={rosetteQ}
           onParquetParamChange={updates => {
@@ -483,13 +530,12 @@ export default function App() {
                     <div className="prop-row">
                       <span className="prop-label">Points</span>
                       <div className="prop-control">
-                        <div className="seg-ctrl" title="Connection points per edge">
-                          {[1, 2, 3, 4].map(v => (
-                            <button key={v} className={edgePoints === v ? 'active' : ''}
-                              onClick={() => setEdgePoints(v)}>{v}</button>
-                          ))}
-                        </div>
+                        <input id="edge-points-slider" type="range" min={1} max={maxEdgePoints} step={1}
+                          title="Connection points per edge"
+                          value={Math.min(edgePoints, maxEdgePoints)}
+                          onChange={e => setEdgePoints(Number(e.target.value))} />
                       </div>
+                      <span className="prop-value">{Math.min(edgePoints, maxEdgePoints)}</span>
                     </div>
                     <div className="prop-row">
                       <span className="prop-label">Paths</span>
@@ -497,8 +543,9 @@ export default function App() {
                         <div className="seg-ctrl">
                           <button className={!edgeWeave ? 'active' : ''} onClick={() => setEdgeWeave(false)}
                             title="Non-crossing matching inside each tile">Separate</button>
-                          <button className={edgeWeave ? 'active' : ''} onClick={() => setEdgeWeave(true)}
-                            title="Any matching; crossings woven over/under">Woven</button>
+                          <button className={edgeWeave ? 'active' : ''}
+                            onClick={() => { setEdgeWeave(true); setEdgePoints(k => Math.min(k, 6)) }}
+                            title="Any matching; crossings woven over/under (up to 6 points)">Woven</button>
                         </div>
                       </div>
                     </div>
@@ -508,6 +555,17 @@ export default function App() {
                         <button className="action-btn"
                           onClick={() => setEdgeSeed(s => (s * 1103515245 + 12345) % 2147483647 || 1)}>
                           Reshuffle
+                        </button>
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Regions</span>
+                      <div className="prop-control">
+                        <button id="edge-regions-toggle"
+                          className={`toggle-switch${regionFill ? ' on' : ''}`}
+                          onClick={() => setRegionFill(v => !v)}
+                          aria-label="Two-colour regions" title="Colour the faces between arcs in two colours">
+                          <span className="toggle-knob" />
                         </button>
                       </div>
                     </div>
@@ -653,6 +711,18 @@ export default function App() {
                       </div>
                     </div>
 
+                    <div className="prop-row">
+                      <span className="prop-label">Regions</span>
+                      <div className="prop-control">
+                        <button id="celtic-regions-toggle"
+                          className={`toggle-switch${regionFill ? ' on' : ''}`}
+                          onClick={() => setRegionFill(v => !v)}
+                          aria-label="Two-colour regions" title="Colour the faces between strands in two colours">
+                          <span className="toggle-knob" />
+                        </button>
+                      </div>
+                    </div>
+
                     {celticRibbon && (
                       <div className="prop-row">
                         <span className="prop-label">Width</span>
@@ -752,7 +822,23 @@ export default function App() {
 
                 {!isAnyTruchet && !isEdgeTruchet && (
                   <>
+                    {!isCeltic && (
+                      <div className="prop-row">
+                        <span className="prop-label">Preset</span>
+                        <div className="prop-control">
+                          <div className="seg-ctrl bonner-presets">
+                            {BONNER_PRESETS.map(p => (
+                              <button key={p.key} id={`preset-${p.key}`} title={p.title}
+                                className={parquetDirection === 'none' && !perSideTheta && thetaDeg === p.theta && Math.abs(delta - p.delta) < 1e-9 ? 'active' : ''}
+                                onClick={() => applyPreset(p)}>{p.label}</button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
                     {parquetDirection === 'none' ? (
+                      <>
                       <div className="prop-row">
                         <span className="prop-label">Angle</span>
                         <div className="prop-control">
@@ -761,6 +847,34 @@ export default function App() {
                         </div>
                         <span className="prop-value">{thetaDeg}°</span>
                       </div>
+                      {!isCeltic && sideCounts.length > 1 && (
+                        <div className="prop-row prop-row-sub">
+                          <span className="prop-label">Per side</span>
+                          <div className="prop-control">
+                            <button id="per-side-toggle"
+                              className={`toggle-switch${perSideTheta ? ' on' : ''}`}
+                              onClick={() => setPerSideTheta(v => !v)}
+                              aria-label="Separate angle per polygon class"
+                              title="Separate angle per polygon class">
+                              <span className="toggle-knob" />
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                      {!isCeltic && perSideTheta && sideCounts.length > 1 && sideCounts.map(n => {
+                        const v = sideThetaDeg[n] ?? thetaDeg
+                        return (
+                          <div key={n} className="prop-row prop-row-sub">
+                            <span className="prop-label">{SIDE_NAMES[n] ?? `${n}-gon`}</span>
+                            <div className="prop-control">
+                              <input id={`theta-side-${n}`} type="range" min={10} max={80} step={1}
+                                value={v} onChange={e => setSideThetaDeg(m => ({ ...m, [n]: Number(e.target.value) }))} />
+                            </div>
+                            <span className="prop-value">{v}°</span>
+                          </div>
+                        )
+                      })}
+                      </>
                     ) : (
                       <>
                         <div className="prop-row">
@@ -956,8 +1070,57 @@ export default function App() {
                       </div>
                     )}
 
+                    {thick && (
+                      <div className="prop-row prop-row-sub">
+                        <span className="prop-label">Inlay</span>
+                        <div className="prop-control">
+                          <button id="laceria-toggle"
+                            className={`toggle-switch${laceria ? ' on' : ''}`}
+                            onClick={() => setLaceria(v => !v)}
+                            aria-label="Lacería centreline"
+                            title="Lacería: a gold centreline inlaid in each strap">
+                            <span className="toggle-knob" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {!isRosette && (
+                    <div className="prop-row">
+                      <span className="prop-label">Fill</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          <button className={!starFill ? 'active' : ''} onClick={() => setStarFill(false)}>None</button>
+                          <button id="star-fill-on" className={starFill ? 'active' : ''} onClick={() => setStarFill(true)}
+                            title="Fill each tile's central star">Stars</button>
+                        </div>
+                      </div>
+                    </div>
+                    )}
+
                     <div className="prop-section" />
                     </>)}
+                  </>
+                )}
+
+                {!isAnyTruchet && (
+                  <>
+                    <div className="prop-row">
+                      <span className="prop-label">Guides</span>
+                      <div className="prop-control">
+                        <label className="suppress-label">
+                          <input id="guide-tiling" type="checkbox" checked={showTilingGuide}
+                            onChange={e => setShowTilingGuide(e.target.checked)} />
+                          tiling
+                        </label>
+                        <label className="suppress-label">
+                          <input id="guide-ambo" type="checkbox" checked={showAmbo}
+                            onChange={e => setShowAmbo(e.target.checked)} />
+                          midpoints
+                        </label>
+                      </div>
+                    </div>
+                    <div className="prop-section" />
                   </>
                 )}
 

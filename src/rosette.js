@@ -108,7 +108,7 @@ function offsetPolyline(pts, h, start) {
 // Builds the rosette for one clockwise regular tile. Pushes segments into
 // outUnder / outOver like computeTileSegments and returns true, or returns
 // false (pushing nothing) when the geometry degenerates.
-export function computeRosetteSegments(vertices, thetaAt, delta, thick, overlap, overlapGap, bandWidth, skip, q, outUnder, outOver, refLen = null) {
+export function computeRosetteSegments(vertices, thetaAt, delta, thick, overlap, overlapGap, bandWidth, skip, q, outUnder, outOver, refLen = null, outCenter = null) {
   const n = vertices.length
   const c = centroid(vertices)
   const s = rosetteReach(n, skip)
@@ -182,10 +182,12 @@ export function computeRosetteSegments(vertices, thetaAt, delta, thick, overlap,
   if (!overlap) {
     for (const band of bands) for (const P of band.lines)
       for (let k = 0; k < P.length - 1; k++) outOver.push([P[k], P[k + 1]])
+    if (outCenter) for (const band of bands)
+      for (let k = 0; k < band.center.length - 1; k++) outCenter.push([band.center[k], band.center[k + 1]])
     return true
   }
 
-  weavePolylineBands(bands, overlapGap, refLen ?? edgeLength(vertices), outUnder, outOver)
+  weavePolylineBands(bands, overlapGap, refLen ?? edgeLength(vertices), outUnder, outOver, outCenter)
   return true
 }
 
@@ -217,9 +219,11 @@ function polyCrossings(P, Q) {
 // two straps that cross twice give two crossings. Over/under then alternates
 // along each band exactly as in the Hankin weave: a + band is over at its
 // even crossings, a − band at its odd ones, + wins ties.
-function weavePolylineBands(bands, overlapGap, refLen, outUnder, outOver) {
+// With outCenter (lacería), each band's centre polyline is also emitted,
+// gapped where its band passes under another.
+function weavePolylineBands(bands, overlapGap, refLen, outUnder, outOver, outCenter = null) {
   // Boundary hits of band x by band y: per line of x, list of positions.
-  const hits = (x, y) => bands[x].lines.map(P => {
+  const hits = (x, y, lines = bands[x].lines) => lines.map(P => {
     const pos = []
     for (let k = 0; k < P.length - 1; k++) {
       for (const Q of bands[y].lines) {
@@ -247,17 +251,12 @@ function weavePolylineBands(bands, overlapGap, refLen, outUnder, outOver) {
         centres = [[mean(hx), mean(hy)]]
       }
       const assign = (h, which) => h.map(pos => centres.map((_, ci) =>
-        pos.filter(p => {
-          let best = 0
-          for (let cj = 1; cj < centres.length; cj++)
-            if (Math.abs(p - centres[cj][which]) < Math.abs(p - centres[best][which])) best = cj
-          return best === ci
-        })))
+        pos.filter(p => nearestCentre(centres, which, p) === ci)))
       const ax = assign(hx, 0), ay = assign(hy, 1)
       centres.forEach((cp, ci) => {
         const onX = ax.map(l => l[ci]), onY = ay.map(l => l[ci])
         if (onX.every(l => l.length === 0) || onY.every(l => l.length === 0)) return
-        crossings.push({ a: x, b: y, posA: onX, posB: onY, repA: cp[0], repB: cp[1] })
+        crossings.push({ a: x, b: y, posA: onX, posB: onY, repA: cp[0], repB: cp[1], centres, ci })
       })
     }
   }
@@ -276,8 +275,24 @@ function weavePolylineBands(bands, overlapGap, refLen, outUnder, outOver) {
     })
   }
 
-  // gaps[band][line][segment] = list of [t0, t1]
-  const gaps = bands.map(b => b.lines.map(P => P.slice(1).map(() => [])))
+  // gaps[band][line][segment] = list of [t0, t1]; the centre polyline is
+  // stored as one extra line after the boundary lines.
+  const gaps = bands.map(b => [...b.lines, b.center].map(P => P.slice(1).map(() => [])))
+  const cutGap = (ui, li, P, ps) => {
+    const lo = Math.min(...ps), hi = Math.max(...ps)
+    // Gap margin in position units, measured on the segments at each end
+    const segLen = k => {
+      const kk = Math.max(0, Math.min(P.length - 2, k))
+      return Math.hypot(P[kk + 1][0] - P[kk][0], P[kk + 1][1] - P[kk][1])
+    }
+    const g0 = lo - overlapGap * refLen / Math.max(1e-8, segLen(Math.floor(lo)))
+    const g1 = hi + overlapGap * refLen / Math.max(1e-8, segLen(Math.floor(hi)))
+    for (let k = 0; k < P.length - 1; k++) {
+      const t0 = g0 - k, t1 = g1 - k
+      if (t1 <= 0 || t0 >= 1) continue
+      gaps[ui][li][k].push([t0, t1])
+    }
+  }
   for (const c of crossings) {
     let aOver
     if (c.aOver !== c.bOver) aOver = c.aOver
@@ -286,23 +301,16 @@ function weavePolylineBands(bands, overlapGap, refLen, outUnder, outOver) {
     const ui = aOver ? c.b : c.a
     const posUnder = aOver ? c.posB : c.posA
     bands[ui].lines.forEach((P, li) => {
-      const ps = posUnder[li]
-      if (ps.length === 0) return
-      const lo = Math.min(...ps), hi = Math.max(...ps)
-      // Gap margin in position units, measured on the segments at each end
-      const segLen = k => {
-        const kk = Math.max(0, Math.min(P.length - 2, k))
-        return Math.hypot(P[kk + 1][0] - P[kk][0], P[kk + 1][1] - P[kk][1])
-      }
-      const eLo = overlapGap * refLen / Math.max(1e-8, segLen(Math.floor(lo)))
-      const eHi = overlapGap * refLen / Math.max(1e-8, segLen(Math.min(Math.floor(hi), P.length - 2)))
-      const g0 = lo - eLo, g1 = hi + eHi
-      for (let k = 0; k < P.length - 1; k++) {
-        const t0 = g0 - k, t1 = g1 - k
-        if (t1 <= 0 || t0 >= 1) continue
-        gaps[ui][li][k].push([t0, t1])
-      }
+      if (posUnder[li].length) cutGap(ui, li, P, posUnder[li])
     })
+    if (outCenter) {
+      // Centreline hits on the over band's boundaries belonging to this crossing
+      const oi = aOver ? c.a : c.b
+      const which = aOver ? 1 : 0
+      const ps = hits(ui, oi, [bands[ui].center])[0]
+        .filter(p => nearestCentre(c.centres, which, p) === c.ci)
+      if (ps.length) cutGap(ui, bands[ui].lines.length, bands[ui].center, ps)
+    }
   }
 
   bands.forEach((band, bi) => band.lines.forEach((P, li) => {
@@ -312,6 +320,18 @@ function weavePolylineBands(bands, overlapGap, refLen, outUnder, outOver) {
       else pushWithGaps(outUnder, P[k], P[k + 1], mergeIntervals(iv))
     }
   }))
+  if (outCenter) bands.forEach((band, bi) => {
+    const P = band.center, li = band.lines.length
+    for (let k = 0; k < P.length - 1; k++) pushWithGaps(outCenter, P[k], P[k + 1], mergeIntervals(gaps[bi][li][k]))
+  })
+}
+
+// Index of the centre crossing whose position (coordinate `which`) is nearest p.
+function nearestCentre(centres, which, p) {
+  let best = 0
+  for (let cj = 1; cj < centres.length; cj++)
+    if (Math.abs(p - centres[cj][which]) < Math.abs(p - centres[best][which])) best = cj
+  return best
 }
 
 // Contact angle θ (from the edge normal) at which Lee's classic rosette for an

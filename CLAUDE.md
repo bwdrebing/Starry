@@ -278,11 +278,65 @@ Taprats), built from the Hankin edge rays so straps leave every edge midpoint at
   origins so bands join the neighbours. `weavePolylineBands` alternates
   over/under like the Hankin weave, but groups ribbon hits by centre-line
   crossing, since a bent strap can cross the same partner twice.
-- **Plumbing** — `getHankinSegments`/`drawHankin` take a trailing `rosetteQ`
-  (`null` = plain Hankin); it is part of the motif-cache key, so rosettes are
-  cached per congruent tile like Hankin. SVG export goes through the same path.
+- **Plumbing** — `getHankinSegments`/`drawHankin` take `rosetteQ` in their
+  `extra` options (`null` = plain Hankin); it is part of the motif-cache key, so rosettes are
+  cached per congruent tile like Hankin. SVG export, per-side θ and the lacería
+  centreline (gapped under crossings) go through the same path. Star fill
+  follows Hankin geometry, so its control is hidden while Rosette is active.
 
-### 7. Rendering (`src/AntwerpCanvas.jsx`)
+### 7. Motif extras (quick wins from the Dec 2026 motif research)
+
+- **Bonner presets** (Style → Preset, Hankin only) — one click sets θ and Inset
+  for Bonner's families, named by the angle two strands cross at an edge
+  midpoint. That angle is 2θ with Starry's θ (from the inward normal): Acute
+  θ = 18° (36°), Median 36° (72°), Obtuse 54° (108°), 2-point θ = 36° with
+  Inset 0.4. A preset also turns off parquet and per-side θ.
+- **Star-only fill** (Style → Fill → Stars) — `getStarPolygons()` in
+  `hankin.js` follows each strand chain (left-ray origin → star point →
+  partner's right-ray origin → that edge's left ray …), giving the star
+  2n-gon at Density 0 and a {n/(1+skip)} star polygon (filled nonzero) at
+  higher Density. Where two consecutive rays cross before the edge (Inset > 0)
+  the outline is cut at the crossing. Filled with the tile's palette colour.
+- **Lacería** (Style → Band Thick → Inlay) — `getHankinSegments(..., extra)`
+  with `extra.center` also returns `centerSegs`: each band's thin-mode
+  centreline, gapped where the band passes under (crossings with the over
+  band's boundary lines; when the over ribbon covers the centreline's start,
+  the gap runs to that end). Drawn last in gold.
+- **Per-side θ** (Style → Per side, parquet off, tilings with ≥ 2 polygon
+  classes) — `extra.thetaBySides` maps side count → θ; `tileThetaAt()`
+  substitutes a constant per tile. Part of the motif-cache key. Adjacent tiles
+  with different θ meet with a kink at the shared edge (as in Bonner's
+  hand-built patterns).
+- **Guides** (Style → Guides) — hide the faint tiling outlines (and the gold
+  Celtic break marks with them); draw dashed
+  midpoint-to-midpoint (ambo) polygons in every tile.
+- **Edge arcs Points** is a 1–20 slider (Woven caps at 6: the weave's
+  crossing search is quadratic in curves per tile).
+- **Two-colour Celtic regions** (Motif → Regions) — the medial faces are
+  tile-centre faces and vertex faces; strands always separate one kind from
+  the other, and breaks only merge vertex faces, so colouring by kind is a
+  proper 2-colouring. `getCelticRegions()` traces each tile's centre face
+  along its piece centrelines (one loop per bow-tie lobe); the canvas fills
+  every tile with the vertex colour, then the centre faces over it.
+
+- **Two-colour Edge-arc regions** (Motif → Regions, shared `regionFill`
+  state) — `getEdgeTruchetRegions()`: each curve plus the boundary stretch
+  between its endpoints closes a loop, and the loops are filled even-odd over
+  a base tile fill, so colour toggles across every curve (crossings in Woven
+  mode included). The corner face at tiling vertex v gets colour g(v), with
+  g(a) xor g(b) = k mod 2 along each edge (BFS over the vertex graph), which
+  makes neighbouring tiles agree. Odd k on non-bipartite tilings and terminal
+  stubs leave small seams.
+
+SVG export writes star fills / Celtic / Edge-arc regions in a `<g id="fills">` group and
+lacería centrelines in `<g id="centre">`.
+
+Tests: `setSlider` in `canvas.spec.js` assigns `el.value` directly, which
+React's value tracker swallows, so it does not change state (e.g.
+`default-tiling-theta-30.png` equals `default-tiling.png`). New tests use
+`setRange`, which goes through the native setter.
+
+### 8. Rendering (`src/AntwerpCanvas.jsx`)
 
 - `AntwerpCanvas` is a `forwardRef` component that owns the `<canvas>` element.
 - The controls drawer (`.drawer` in `App.css`) is centred at the bottom on narrow screens and docked to the bottom-right at widths ≥ 900 px.
@@ -291,7 +345,7 @@ Taprats), built from the Hankin edge rays so straps leave every edge midpoint at
 - Polygon colours are looked up by side-count (triangles, squares, hexagons, etc.) from `PALETTE`; quasi-periodic rhombuses are coloured by the angular-step difference between the two multigrid families that produced them.
 - **Export SVG** calls `getHankinSegments()` to collect all segment data and serialises it directly to an SVG `<path>` string.
 
-### 8. UI (`src/App.jsx`)
+### 9. UI (`src/App.jsx`)
 
 All state lives in `App`. Key controls:
 
@@ -315,10 +369,16 @@ All state lives in `App`. Key controls:
 | Gap | `celticGap` | Celtic clearance where a strand passes under (fraction of edge length; 0 = touching) |
 | Tension | `celticTension` | Celtic Bézier arm length (0.66 ≈ quadratic) |
 | Breaks / Random / Clear / sym | `breakProb`, `breakSymmetric` | Random breaklines, optionally symmetric; click an edge to toggle one |
-| Points | `edgePoints` | Edge arcs: connection points per edge (1–4) |
+| Points | `edgePoints` | Edge arcs: connection points per edge (1–20; 6 when Woven) |
 | Paths | `edgeWeave` | Edge arcs: non-crossing (*Separate*) or crossing + woven |
 | Reshuffle | `edgeSeed` | Edge arcs: new global random seed |
 | Band / Width | `edgeStyle` / `edgeWidth` | Edge arcs: single lines or outlined ribbons (width as fraction of point spacing) |
+| Preset | `thetaDeg`, `delta` | Bonner acute / median / obtuse / two-point |
+| Fill | `starFill` | Hankin: fill each tile's central star |
+| Inlay | `laceria` | Hankin thick: gold lacería centreline |
+| Per side | `perSideTheta`, `sideThetaDeg` | Separate θ per polygon class |
+| Guides | `showTilingGuide`, `showAmbo` | Tiling outlines on/off; midpoint (ambo) lines |
+| Regions | `regionFill` | Celtic and Edge arcs: two-colour faces |
 
 `overlap` is always set equal to `thick` (`overlap={thick}` in JSX), so overlap rendering is inseparable from thick mode in the current UI.
 
