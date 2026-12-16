@@ -63,9 +63,21 @@ Segments that received gaps are returned in `underSegs` (drawn first); untouched
 
 **Parallel-ray special case:** When two adjacent edge rays are exactly parallel, `rayIntersect()` returns `null` (denominator `< 1e-10`) and the code falls back to `rayExitPolygon()`. Likewise, `bandCrossParam()` returns `[]` for parallel non-collinear band segments — meaning no crossing is found and the bands are not woven there, which breaks the weave appearance. This is the known bug with thick motifs at parallel-ray angles.
 
+#### Band patterns / strap styles (`emitBandPattern`)
+
+In thick mode the Strap control can fill each band with extra line-art strands. Styles: `'plain'` (outline only, the original output), `'inline'` (a centre line), `'twist'` (two-strand rope) and `'braid'` (three-strand plait). Twist and braid strands are `'curved'` (sine waves) or `'angular'` (triangle waves, hard corners that match the Hankin geometry), drawn either as outlined ribbons (`bandRibbon = true`) or single lines.
+
+- **Band frame**: each band (one half of a strand, tile edge → star point) is the quad between its bplus and bminus boundary segments. Strands are laid out in a straightened frame (X along the band, Y across it) where offsets and clearances are measured, then mapped bilinearly onto the quad, so they follow the miter at the star point.
+- **Phase locking**: each band fits a whole number of repeats. The phase runs with the strand's direction of travel: + bands travel away from their edge (φ = n·u), − bands back toward it (φ = −n·u). A + band always continues as a − band (across the star point, or across the shared edge into the neighbour), so φ ≡ 0 at every band end and the strands join up across tiles with a consistent direction. That keeps the rope's handedness and the plait rule coherent along the whole strand.
+- **Internal crossings** (`profileCrossings`) are found once per profile. The strand heading toward the middle of the band goes over (the plait rule); when the two are tied, the strand rising across the band goes over (fixed rope handedness). An under-strand is hidden within `hw + clr` of the over-strand's centreline, but only within its own crossing's zone (halfway to the strand's neighbouring crossings), so heavily overlapping rope strands aren't cut at the next crossing.
+- **Weave**: strands inside a band that passes under another band are hidden inside the over band's quad (`overQuads`, collected in Step 4 of the weave), so they stop exactly at its outline.
+- Output is returned as `patternLines` (polylines) next to `underSegs` / `overSegs`. It goes through the motif cache and SVG export (`<g id="band-pattern">`), and the canvas strokes it as one path.
+- Profile constants (`makeProfile`) are in units of the ribbon width W = `bandWidth · edgeLen`: amplitude, period, strand half-width `hw` and crossing clearance `clr`.
+- Cost: cached tilings redraw as fast as before. Parquet modes bypass the cache, and twist/braid computation then costs roughly 5–9× the plain thick weave per frame.
+
 #### Motif caching (congruent tiles)
 
-When `parquetDirection === 'none'`, θ is spatially constant and every motif quantity scales with edge length, so a tile's motif is equivariant under rotation + translation. `getHankinSegments` exploits this: each tile is mapped to a canonical frame (vertex 0 at the origin, edge 0→1 along +x), the per-tile computation (`computeTileSegments`) runs once per distinct canonical shape, and the cached segments are stamped onto every congruent tile through its own rigid transform. The cache key is the canonical vertex list quantised to 0.01 px — a near-miss only costs a redundant recompute, never a wrong reuse — and the whole cache is cleared whenever any motif parameter (θ, delta, thick, overlap, overlapGap, bandWidth, skip) changes. Reflected tiles hash to different keys, as required since the motif is chiral. Any spatially varying θ mode bypasses the cache entirely.
+When `parquetDirection === 'none'`, θ is spatially constant and every motif quantity scales with edge length, so a tile's motif is equivariant under rotation + translation. `getHankinSegments` exploits this: each tile is mapped to a canonical frame (vertex 0 at the origin, edge 0→1 along +x), the per-tile computation (`computeTileSegments`) runs once per distinct canonical shape, and the cached segments are stamped onto every congruent tile through its own rigid transform. The cache key is the canonical vertex list quantised to 0.01 px — a near-miss only costs a redundant recompute, never a wrong reuse — and the whole cache is cleared whenever any motif parameter (θ, delta, thick, overlap, overlapGap, bandWidth, skip, bandStyle, bandShape, bandRibbon) changes. Reflected tiles hash to different keys, as required since the motif is chiral. Any spatially varying θ mode bypasses the cache entirely.
 
 ### 3. Parquet deformation
 
@@ -244,7 +256,7 @@ output is unchanged (parquet handles are hidden while Edge arcs is active).
 - A `requestAnimationFrame` loop calls `drawHankin()` every frame when animated.
 - All mutable props are mirrored into refs so the rAF callback always sees current values without re-subscribing.
 - Polygon colours are looked up by side-count (triangles, squares, hexagons, etc.) from `PALETTE`; quasi-periodic rhombuses are coloured by the angular-step difference between the two multigrid families that produced them.
-- **Export SVG** calls `getHankinSegments()` to collect all segment data and serialises it directly to an SVG `<path>` string.
+- **Export SVG** calls `getHankinSegments()` to collect all segment data (plus band-pattern polylines) and serialises it directly to SVG `<path>` strings.
 
 ### 8. UI (`src/App.jsx`)
 
@@ -260,6 +272,9 @@ All state lives in `App`. Key controls:
 | Delta | `delta` | Along-edge offset of ray origins (0–0.9) |
 | Thick | `thick` | Enables double-band mode; forces `overlap=true` |
 | Width | `bandWidth` | Half-width of thick bands (0.01–0.5) |
+| Strap | `bandStyle` | Thick-band fill: Plain, Inline, Twist or Braid |
+| Strands | `bandShape` | Twist/braid strands Curved or Angular |
+| Strand | `bandRibbon` | Twist/braid strands Outlined (ribbons) or single Line |
 | Type | `motifType` | Hankin, Celtic knot, Truchet arcs (triangular / square tilings only) or Edge arcs (all tilings) |
 | Arcs | `truchetSpiral` | Truchet arcs as rings (`0`) or spirals (`±1` for chirality) |
 | Type → Celtic | `motifType = 'celtic'` | Celtic knot motif on any tiling |
@@ -317,7 +332,7 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 
 | File | Purpose |
 |---|---|
-| `src/hankin.js` | All motif geometry: ray construction, intersection, thick bands, painters algorithm |
+| `src/hankin.js` | All motif geometry: ray construction, intersection, thick bands, painters algorithm, band patterns |
 | `src/truchet.js` | Triangular Truchet tiling, arc drawing and tile editing |
 | `src/squareTruchet.js` | Square Truchet tiling, arc drawing and tile editing |
 | `src/spiral.js` | Spiral Truchet arcs: polyline sampling and spiral-boundary occlusion |
