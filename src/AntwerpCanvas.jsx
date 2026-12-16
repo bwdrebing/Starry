@@ -1,6 +1,7 @@
 import { useEffect, useRef, useCallback, forwardRef, useImperativeHandle } from 'react'
 import toShapes from '@hhogg/antwerp/lib/cjs/toShapes'
 import { drawHankin, getHankinSegments } from './hankin'
+import { drawCeltic, getCelticPaths, nearestEdge, randomCelticBreaks, edgeKey } from './celtic'
 import { generateMultigrid } from './penrose'
 import { generateGirih } from './girih'
 import { generateTruchetTiling, drawTruchetShapes, getTruchetPaths, VERTEX_COLORS,
@@ -63,7 +64,7 @@ function pointInPoly(px, py, pts) {
   return inside
 }
 
-const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSize = 48, mode = 'tiling', theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, showMotif = true, parquetDirection = 'none', thetaMin = Math.PI / 4, thetaMax = Math.PI / 4, radius = 1, parquetFunction = 'wave-ltr', animSpeed = 1, onTileClick = null, selectedTileIdx = -1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, onParquetParamChange = null, skip = 0, truchetSpiral = 0 }, ref) {
+const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSize = 48, mode = 'tiling', theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, showMotif = true, parquetDirection = 'none', thetaMin = Math.PI / 4, thetaMax = Math.PI / 4, radius = 1, parquetFunction = 'wave-ltr', animSpeed = 1, onTileClick = null, selectedTileIdx = -1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, onParquetParamChange = null, skip = 0, truchetSpiral = 0, motifType = 'hankin', celticRibbon = true, celticWidth = 0.18, celticTension = 0.66, celticGap = 0.04 }, ref) {
   const canvasRef = useRef(null)
   const allShapesRef = useRef([])
   const shapesRef = useRef([])
@@ -93,6 +94,13 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
   const onParquetParamChangeRef = useRef(onParquetParamChange)
   const skipRef = useRef(skip)
   const truchetSpiralRef = useRef(truchetSpiral)
+  const motifTypeRef = useRef(motifType)
+  const celticRibbonRef = useRef(celticRibbon)
+  const celticWidthRef = useRef(celticWidth)
+  const celticTensionRef = useRef(celticTension)
+  const celticGapRef = useRef(celticGap)
+  // Edge keys (see celtic.js edgeKey) the user has marked as breaklines.
+  const celticBreaksRef = useRef(new Set())
   const boundsRef = useRef({ minX: -200, maxX: 200, minY: -200, maxY: 200, maxR: 200 })
   const isTruchetRef        = useRef(false)
   const selectedTileIdxRef  = useRef(-1)
@@ -126,6 +134,22 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     }
     if (bMaxR > 0) boundsRef.current = { minX: bMinX, maxX: bMaxX, minY: bMinY, maxY: bMaxY, maxR: bMaxR }
   }, [])
+
+  // Options for the Celtic motif, read from the current refs.
+  const celticOpts = useCallback((time, speed) => ({
+    theta: thetaRef.current,
+    ribbon: celticRibbonRef.current,
+    width: celticWidthRef.current,
+    tension: celticTensionRef.current,
+    gap: celticGapRef.current,
+    breaks: celticBreaksRef.current,
+    parquetDirection: parquetDirectionRef.current,
+    thetaMin: thetaMinRef.current, thetaMax: thetaMaxRef.current,
+    parquetFunction: parquetFunctionRef.current, time, speed,
+    linearAngle: linearAngleRef.current, centerX: centerXRef.current, centerY: centerYRef.current,
+    ellipseAngle: ellipseAngleRef.current,
+    ellipseMajorScale: ellipseMajorScaleRef.current, ellipseMinorScale: ellipseMinorScaleRef.current,
+  }), [])
 
   const draw = useCallback(() => {
     const canvas = canvasRef.current
@@ -219,8 +243,29 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
         ctx.stroke()
       }
 
-      // Hankin straps
-      if (showMotifRef.current) {
+      if (showMotifRef.current && motifTypeRef.current === 'celtic') {
+        // Faint marks on user-set breaklines, so they can be found and toggled back
+        const breaks = celticBreaksRef.current
+        if (breaks.size > 0) {
+          ctx.strokeStyle = 'rgba(255,210,60,0.35)'
+          ctx.lineWidth = 1.5 / scale
+          ctx.beginPath()
+          for (const shape of shapesRef.current) {
+            const v = shape[0]
+            if (!v || v.length < 3) continue
+            for (let i = 0; i < v.length; i++) {
+              const a = v[i], b = v[(i + 1) % v.length]
+              if (!breaks.has(edgeKey(a, b))) continue
+              ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1])
+            }
+          }
+          ctx.stroke()
+        }
+        ctx.strokeStyle = 'rgba(255,255,255,0.85)'
+        ctx.lineWidth = 1.5 / scale
+        drawCeltic(ctx, shapesRef.current, celticOpts(performance.now() / 1000, animSpeedRef.current))
+      } else if (showMotifRef.current) {
+        // Hankin straps
         ctx.strokeStyle = 'rgba(255,255,255,0.85)'
         ctx.lineWidth = 1.5 / scale
         drawHankin(ctx, shapesRef.current, thetaRef.current, deltaRef.current, debugRef.current, thickRef.current, overlapRef.current, overlapGapRef.current, bandWidthRef.current, parquetDirectionRef.current, thetaMinRef.current, thetaMaxRef.current, parquetFunctionRef.current, performance.now() / 1000, animSpeedRef.current, linearAngleRef.current, centerXRef.current, centerYRef.current, ellipseAngleRef.current, ellipseMajorScaleRef.current, ellipseMinorScaleRef.current, skipRef.current)
@@ -309,7 +354,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
 
     ctx.restore()
     if (shapesRef.current.length > 0) canvas.dataset.rendered = '1'
-  }, [])
+  }, [celticOpts])
 
   // Keep refs in sync and redraw when display props change
   useEffect(() => {
@@ -337,9 +382,14 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     onParquetParamChangeRef.current = onParquetParamChange
     skipRef.current = skip
     truchetSpiralRef.current = truchetSpiral
+    motifTypeRef.current = motifType
+    celticRibbonRef.current = celticRibbon
+    celticWidthRef.current = celticWidth
+    celticTensionRef.current = celticTension
+    celticGapRef.current = celticGap
     applyRadius()
     draw()
-  }, [mode, theta, delta, debug, thick, overlap, overlapGap, bandWidth, showMotif, parquetDirection, thetaMin, thetaMax, radius, parquetFunction, animSpeed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale, onParquetParamChange, skip, truchetSpiral, applyRadius, draw])
+  }, [mode, theta, delta, debug, thick, overlap, overlapGap, bandWidth, showMotif, parquetDirection, thetaMin, thetaMax, radius, parquetFunction, animSpeed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale, onParquetParamChange, skip, truchetSpiral, motifType, celticRibbon, celticWidth, celticTension, celticGap, applyRadius, draw])
 
   // Animation loop for time-based function mode
   useEffect(() => {
@@ -392,6 +442,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
       }
     }
     applyRadius()
+    celticBreaksRef.current = new Set()
 
     transformRef.current = { x: 0, y: 0, scale: 1 }
     draw()
@@ -529,6 +580,12 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
 
     function onTouchEnd() {
       const g = gestureRef.current
+      if (g?.type === 'pan' && !g.moved && isCelticEditable()) {
+        const rect = canvas.getBoundingClientRect()
+        toggleBreakAt(...cssToWorld(g.startClientX - rect.left, g.startClientY - rect.top))
+        gestureRef.current = null
+        return
+      }
       if (g?.type === 'pan' && !g.moved && isTruchetRef.current) {
         const rect = canvas.getBoundingClientRect()
         const cx = g.startClientX - rect.left
@@ -593,8 +650,32 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
       draw()
     }
 
-    // ── click (truchet tile selection) ────────────────────────────────────────
+    // ── celtic breaklines: tap/click an edge to toggle it ─────────────────────
+    function isCelticEditable() {
+      return !isTruchetRef.current && motifTypeRef.current === 'celtic' && showMotifRef.current
+    }
+
+    function toggleBreakAt(wx, wy) {
+      const shapes = shapesRef.current
+      // Tolerance: a quarter of a typical edge, but at least ~8 screen px
+      const v = shapes[0]?.[0]
+      const L = v ? Math.hypot(v[1][0] - v[0][0], v[1][1] - v[0][1]) : 40
+      const hit = nearestEdge(shapes, wx, wy, Math.max(L * 0.25, 8 / transformRef.current.scale))
+      if (!hit) return
+      const next = new Set(celticBreaksRef.current)
+      if (next.has(hit.key)) next.delete(hit.key)
+      else next.add(hit.key)
+      celticBreaksRef.current = next
+      draw()
+    }
+
+    // ── click (truchet tile selection / celtic break toggling) ────────────────
     function onCanvasClick(e) {
+      if (isCelticEditable()) {
+        const rect = canvas.getBoundingClientRect()
+        toggleBreakAt(...cssToWorld(e.clientX - rect.left, e.clientY - rect.top))
+        return
+      }
       if (!isTruchetRef.current) return
       const rect = canvas.getBoundingClientRect()
       const cx = e.clientX - rect.left
@@ -652,6 +733,9 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
         const arcPaths = getTruchetPaths(shapes, truchetSpiralRef.current)
         const pathEls  = arcPaths.map(d => `    <path d="${d}"/>`).join('\n')
         motifContent = `\n${pathEls}`
+      } else if (showMotifRef.current && motifTypeRef.current === 'celtic') {
+        const paths = getCelticPaths(shapes, celticOpts(0, 1))
+        motifContent = '\n' + paths.map(d => `    <path d="${d}"/>`).join('\n')
       } else if (showMotifRef.current) {
         const { underSegs, overSegs } = getHankinSegments(
           shapes,
@@ -723,6 +807,16 @@ ${overPaths}
     },
     getShapes() {
       return allShapesRef.current
+    },
+    // Replaces the Celtic breaklines with a random subset of interior edges
+    // of the visible patch.
+    randomizeCelticBreaks(prob, symmetric, seed) {
+      celticBreaksRef.current = randomCelticBreaks(shapesRef.current, prob, symmetric, seed)
+      draw()
+    },
+    clearCelticBreaks() {
+      celticBreaksRef.current = new Set()
+      draw()
     },
   }))
 
