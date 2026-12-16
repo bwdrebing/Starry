@@ -466,3 +466,111 @@ test.describe('celtic knot', () => {
     expect((svg.match(/<path d="M /g) ?? []).length).toBeGreaterThan(20)
   })
 })
+
+// ── Truchet (edge arcs) ─────────────────────────────────────────────────────
+//
+// The edge-arc Truchet motif is seeded (default seed 1), so unlike the vertex
+// Truchet tilings above its output is deterministic and pixel baselines work.
+async function edgeArcs(page, { tiling, points = '1', paths = 'Separate', band = 'Line' } = {}) {
+  if (tiling) {
+    await openTab(page, 0) // Tiling tab
+    await page.locator(`.tiling-thumb-item[title="${tiling}"]`).click()
+    await waitForRender(page)
+  }
+  await openTab(page, 1) // Motif tab
+  await page.locator('.seg-ctrl button', { hasText: 'Edge arcs' }).click()
+  await page.locator('.prop-row').filter({ hasText: 'Points' }).getByText(points, { exact: true }).click()
+  await page.locator('.prop-row').filter({ hasText: 'Paths' }).getByText(paths, { exact: true }).click()
+  await openTab(page, 2) // Style tab
+  await page.locator('.prop-row').filter({ hasText: 'Band' }).getByText(band, { exact: true }).click()
+  await page.waitForTimeout(120)
+}
+
+test.describe('edge-arc truchet', () => {
+  test('triangular — 1 point per edge, terminal stubs', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await edgeArcs(page)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('edge-truchet-triangular-k1.png')
+  })
+
+  test('4.8.8 — 1 point per edge, lines', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await edgeArcs(page, { tiling: '1-Uniform: 4.8² — Truncated Square' })
+    expect(await canvasSnapshot(page)).toMatchSnapshot('edge-truchet-488-k1.png')
+  })
+
+  test('hexagonal — 2 points per edge, ribbons', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await edgeArcs(page, { tiling: '1-Uniform: 6³ — Hexagonal', points: '2', band: 'Ribbon' })
+    expect(await canvasSnapshot(page)).toMatchSnapshot('edge-truchet-hex-k2-ribbon.png')
+  })
+
+  test('2-uniform — 2 points per edge, woven lines', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await edgeArcs(page, { tiling: '2-Uniform: 3.4.6.4; 3².4.3.4', points: '2', paths: 'Woven' })
+    expect(await canvasSnapshot(page)).toMatchSnapshot('edge-truchet-2u-k2-woven.png')
+  })
+
+  test('penrose 5-fold — 2 points per edge, lines', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await edgeArcs(page, { tiling: 'Quasi-periodic: 5-fold (Penrose P3)', points: '2' })
+    expect(await canvasSnapshot(page)).toMatchSnapshot('edge-truchet-penrose5-k2.png')
+  })
+
+  test('girih decagons-hexagons-bowties — woven ribbons', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await edgeArcs(page, { tiling: 'Girih: Decagons, Hexagons & Bowties', paths: 'Woven', band: 'Ribbon' })
+    expect(await canvasSnapshot(page)).toMatchSnapshot('edge-truchet-girih-dhb-woven-ribbon.png')
+  })
+
+  test('reshuffle and tile clicks re-randomise; shift-click undoes', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await edgeArcs(page, { tiling: '1-Uniform: 4.8² — Truncated Square' })
+    const base = await canvasInk(page)
+
+    // Click a tile near the centre (the origin itself is a tile vertex).
+    const box = await page.locator(CANVAS).boundingBox()
+    const cx = box.x + box.width / 2 + 13, cy = box.y + box.height / 2 + 9
+    // A square has only two non-crossing matchings, so a re-roll can repeat:
+    // click until the drawing changes (deterministic for the fixed seed).
+    let clicks = 0, clicked = base
+    while (clicked.hash === base.hash && clicks < 6) {
+      await page.mouse.click(cx, cy)
+      await page.waitForTimeout(80)
+      clicked = await canvasInk(page)
+      clicks++
+    }
+    expect(clicked.hash).not.toBe(base.hash)
+
+    await page.keyboard.down('Shift')
+    for (let i = 0; i < clicks; i++) await page.mouse.click(cx, cy)
+    await page.keyboard.up('Shift')
+    await page.waitForTimeout(80)
+    expect((await canvasInk(page)).hash).toBe(base.hash)
+
+    await openTab(page, 1) // Motif tab
+    await page.getByRole('button', { name: 'Reshuffle' }).click()
+    await page.waitForTimeout(80)
+    expect((await canvasInk(page)).hash).not.toBe(base.hash)
+  })
+
+  test('SVG export contains the Bézier arcs', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await edgeArcs(page, { tiling: '1-Uniform: 6³ — Hexagonal' })
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('.export-btn').click(),
+    ])
+    const fs = await import('fs')
+    const svg = fs.readFileSync(await download.path(), 'utf8')
+    expect(svg).toMatch(/<path d="M [-\d.]+,[-\d.]+ C /)
+  })
+})

@@ -187,7 +187,70 @@ Design"):
 - **SVG export** writes one `<path>` polyline per boundary line / centreline
   (`getCelticPaths`).
 
-### 6. Rendering (`src/AntwerpCanvas.jsx`)
+### 6. Truchet (edge arcs) (`src/edgeTruchet.js`)
+
+A second, generalised Truchet motif (Motif → Type → **Edge arcs**, shown as
+"Truchet (edge arcs)" in its tooltip) that works on **every** tiling: Archimedean,
+2-/3-uniform, quasi-periodic and girih. Instead of arcs around tile vertices it
+joins points on tile edges, so strands flow from tile to tile.
+
+- **Connection points** — `edgePoints(vertices, k)` places k points on each edge
+  at `t = j/(k+1)`. The set is symmetric under `t → 1−t`, so the neighbouring tile
+  (which walks the shared edge the other way) produces the identical points. Each
+  point carries its edge's inward normal and its spacing `edgeLen/(k+1)`. Points
+  are listed in boundary order around the tile (winding-independent: the normal
+  is flipped by the sign of the tile's signed area).
+- **Matching** — a seeded random perfect matching of the tile's points. Default
+  (*Separate*) is a **non-crossing** matching, drawn uniformly at random by the
+  recursive construction (pair point 0 with an odd offset j, weighted by Catalan
+  numbers of the two sides, recurse). *Woven* uses an unrestricted matching and
+  weaves the crossings (below).
+- **Odd point counts** (k odd on an odd-sided tile, e.g. k = 1 on triangles or
+  pentagons) — one seeded point becomes a **terminal stub**: a short straight run
+  along its inward normal, halfway to the centroid, ending in a dot (a rounded cap
+  for ribbons). The neighbour still meets the stub perpendicularly at the edge,
+  so the strand ends cleanly instead of leaving a gap. Requiring even `k·n` was
+  rejected because it would forbid k = 1 (the most legible setting) on every
+  tiling with triangles.
+- **Curves** — `arcBezier(a, b)`: a cubic whose control points sit along each
+  endpoint's inward normal, so every curve meets its edge at 90° and continues
+  G1-smoothly into the neighbouring tile's curve. Handle length is the
+  circular-arc value for the chord `c` and turning angle φ between the two
+  normals: `h = (4/3)·tan(φ/4)·c/(2 sin(φ/2))` — `c/3` (straight / gentle S) for
+  opposite parallel edges, `2c/3` (semicircular U-turn) for two points on the
+  same edge.
+- **Non-convex tiles** (the girih bow tie) — matchings are re-drawn (seeded, up to
+  80 tries) until no curve leaves the tile, so no strand cuts across the
+  concave notch.
+- **Ribbons** — with Band → Ribbon each curve is drawn as two offset lines at
+  ±`hw(t)` along the curve normal, where the half-width is
+  `width · spacing / 2` at each end (lerped in between). Both tiles sharing an
+  edge compute the same width there, so ribbon edges also join exactly.
+- **Weave** — crossings between curves within a tile are found on 40-sample
+  polylines; along each strand a curve is *over* at its even-numbered crossings
+  (ties go to the earlier curve). The under strand is cut wherever it passes
+  through the over strand's footprint (ribbon half-width + a small margin),
+  with gap ends refined by bisection (`visibleRuns`). Over/under is decided per
+  tile, so it does not alternate globally along a strand that crosses several
+  tiles.
+- **Randomness & editing** — the per-tile RNG is seeded from the global seed, the
+  tile's quantised centroid and its *variant*. Motif → Reshuffle changes the
+  global seed (default 1, so first renders and snapshot tests are deterministic).
+  Clicking/tapping a tile bumps its variant (re-randomising its matching);
+  shift-click steps back. Variants live in a `WeakMap` keyed by the shape array
+  (`bumpEdgeTruchetVariant`) — Antwerp shapes carry a frozen number in their meta
+  slot, so nothing can be written there. They reset when the tiling changes.
+- **Caching** — geometry is cached per shape (WeakMap) keyed on
+  `k|seed|style|width|weave|variant`, so pan/zoom never recompute it.
+- **Export** — `getEdgeTruchetSVG` emits plain Béziers as `C` path commands,
+  ribbons / gapped strands as polylines and stub dots as `<circle>`s.
+
+The canvas takes `motifType` (`'hankin'` | `'celtic'` | `'truchet'` | `'edge'`) and `edgePoints`,
+`edgeSeed`, `edgeStyle` (`'line'` | `'ribbon'`), `edgeWidth`, `edgeWeave`. The
+vertex Truchet (`truchet` / `squareTruchet` configs) is untouched; Hankin
+output is unchanged (parquet handles are hidden while Edge arcs is active).
+
+### 7. Rendering (`src/AntwerpCanvas.jsx`)
 
 - `AntwerpCanvas` is a `forwardRef` component that owns the `<canvas>` element.
 - A `requestAnimationFrame` loop calls `drawHankin()` every frame when animated.
@@ -195,7 +258,7 @@ Design"):
 - Polygon colours are looked up by side-count (triangles, squares, hexagons, etc.) from `PALETTE`; quasi-periodic rhombuses are coloured by the angular-step difference between the two multigrid families that produced them.
 - **Export SVG** calls `getHankinSegments()` to collect all segment data (plus band-pattern polylines) and serialises it directly to SVG `<path>` strings.
 
-### 7. UI (`src/App.jsx`)
+### 8. UI (`src/App.jsx`)
 
 All state lives in `App`. Key controls:
 
@@ -212,7 +275,7 @@ All state lives in `App`. Key controls:
 | Strap | `bandStyle` | Thick-band fill: Plain, Inline, Twist or Braid |
 | Strands | `bandShape` | Twist/braid strands Curved or Angular |
 | Strand | `bandRibbon` | Twist/braid strands Outlined (ribbons) or single Line |
-| Type | `motifType` | Hankin, Celtic knot, or Truchet arcs (Truchet on triangular / square tilings only) |
+| Type | `motifType` | Hankin, Celtic knot, Truchet arcs (triangular / square tilings only) or Edge arcs (all tilings) |
 | Arcs | `truchetSpiral` | Truchet arcs as rings (`0`) or spirals (`±1` for chirality) |
 | Type → Celtic | `motifType = 'celtic'` | Celtic knot motif on any tiling |
 | Strand | `celticRibbon` | Celtic outlined ribbon or single line |
@@ -220,6 +283,10 @@ All state lives in `App`. Key controls:
 | Gap | `celticGap` | Celtic clearance where a strand passes under (fraction of edge length; 0 = touching) |
 | Tension | `celticTension` | Celtic Bézier arm length (0.66 ≈ quadratic) |
 | Breaks / Random / Clear / sym | `breakProb`, `breakSymmetric` | Random breaklines, optionally symmetric; click an edge to toggle one |
+| Points | `edgePoints` | Edge arcs: connection points per edge (1–4) |
+| Paths | `edgeWeave` | Edge arcs: non-crossing (*Separate*) or crossing + woven |
+| Reshuffle | `edgeSeed` | Edge arcs: new global random seed |
+| Band / Width | `edgeStyle` / `edgeWidth` | Edge arcs: single lines or outlined ribbons (width as fraction of point spacing) |
 
 `overlap` is always set equal to `thick` (`overlap={thick}` in JSX), so overlap rendering is inseparable from thick mode in the current UI.
 
@@ -270,6 +337,7 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 | `src/squareTruchet.js` | Square Truchet tiling, arc drawing and tile editing |
 | `src/spiral.js` | Spiral Truchet arcs: polyline sampling and spiral-boundary occlusion |
 | `src/celtic.js` | Celtic knot motif: medial-graph pieces, weave trimming, breaklines, random/symmetric breaks |
+| `src/edgeTruchet.js` | Edge-arc Truchet for any tiling: edge points, matchings, Bézier arcs, ribbons, weave |
 | `src/penrose.js` | Quasi-periodic tiling via de Bruijn multigrid |
 | `src/girih.js` | Periodic girih tilings (decagon / hexagon / bow tie) |
 | `src/AntwerpCanvas.jsx` | Canvas component, rAF loop, Antwerp tiling, SVG export |
