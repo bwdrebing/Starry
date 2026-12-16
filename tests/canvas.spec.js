@@ -559,3 +559,52 @@ test.describe('edge-arc truchet', () => {
     expect(svg).toMatch(/<path d="M [-\d.]+,[-\d.]+ C /)
   })
 })
+
+// ── Self-similar subdivision tilings ────────────────────────────────────────
+//
+// Substitution tilings with mixed depth (src/subdivide.js). Coarse tiles meet
+// finer ones at T-junctions; conformTiling inserts the hanging vertices as
+// flat corners so every motif sees an edge-to-edge tiling.
+test.describe('subdivision', () => {
+  test('penrose finer at centre — hankin default', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Subdivision: Penrose — finer at centre')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('sub-penrose-centre-hankin.png')
+  })
+
+  test('penrose finer at centre — thick woven hankin', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Subdivision: Penrose — finer at centre')
+    await openTab(page, 2) // Style tab
+    await page.locator('.prop-row').filter({ hasText: 'Band' }).getByText('Thick').click()
+    await page.waitForTimeout(200)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('sub-penrose-centre-thick.png')
+  })
+
+  test('penrose random depth — celtic ribbon', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Subdivision: Penrose — random depth')
+    await celticMotif(page)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('sub-penrose-random-celtic.png')
+  })
+
+  test('squares finer at centre — depth 3, edge arcs', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Subdivision: Squares — finer at centre')
+    await setSlider(page, '#sub-depth-slider', 3)
+    await waitForRender(page)
+    await edgeArcs(page, { points: '2', band: 'Ribbon' })
+    expect(await canvasSnapshot(page)).toMatchSnapshot('sub-square-centre-edge-arcs.png')
+  })
+
+  test('triangles finer at centre — hankin', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Subdivision: Triangles — finer at centre')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('sub-triangle-centre-hankin.png')
+  })
+})

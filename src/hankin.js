@@ -163,11 +163,19 @@ export function buildPairMap(vertices, skip) {
   }
   const wind = area >= 0 ? 1 : -1
 
+  // Flat (180°) corners come from subdivision tilings, where a finer
+  // neighbour's vertex is inserted into a coarse tile's edge. They are neither
+  // reflex nor real corners, so the test is relative to the edge lengths and
+  // Density counts real corners only.
   const reflex = []
+  let corners = 0
   for (let i = 0; i < n; i++) {
     const p = vertices[(i - 1 + n) % n], v = vertices[i], q = vertices[(i + 1) % n]
-    const cr = (v[0] - p[0]) * (q[1] - v[1]) - (v[1] - p[1]) * (q[0] - v[0])
-    if (cr * wind < -1e-9) reflex.push(i)
+    const ux = v[0] - p[0], uy = v[1] - p[1], wx = q[0] - v[0], wy = q[1] - v[1]
+    const cr = ux * wy - uy * wx
+    const tol = 1e-7 * Math.hypot(ux, uy) * Math.hypot(wx, wy) + 1e-12
+    if (cr * wind < -tol) reflex.push(i)
+    if (Math.abs(cr) > tol || ux * wx + uy * wy < 0) corners++
   }
 
   const pairWith = new Array(n)
@@ -182,7 +190,7 @@ export function buildPairMap(vertices, skip) {
       chain.forEach((e, idx) => { pairWith[e] = chain[(idx + 1 + cs) % chain.length] })
     }
   } else {
-    const s = n > 6 ? skip : 0
+    const s = corners > 6 ? skip : 0
     for (let i = 0; i < n; i++) pairWith[i] = (i + 1 + s) % n
   }
   return pairWith

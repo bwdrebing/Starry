@@ -34,6 +34,12 @@ Two tiling systems are supported:
 - Menu groups *Dual 1-Uniform (Laves)*, *Dual 2-Uniform*, *Dual 3-Uniform* are generated in `App.jsx` from the uniform entries; config strings are `dual:<antwerp config>`.
 - `dualShapes(shapes)` puts a vertex at each tile's centre and emits one face per fully surrounded vertex of the base tiling (centres of the tiles meeting there, in angular order). Boundary vertices give no face. Meta is `{ dual: true, degree }`.
 - Duals of 3⁶ / 4⁴ / 6³ are already in the list and are left out. The trihexagonal and two 3-uniform base configs fail in antwerp (`ErrorTransformNoChange`, only the seed patch is produced): the rhombille (`dual:rhombille`) is built directly by splitting each hexagon of 6³ into three rhombi, and the two 3-uniform duals are omitted (`BROKEN_BASES`).
+**Subdivision tilings** (`src/subdivide.js`)
+- Self-similar substitution tilings with **mixed depth**: some tiles are replaced by smaller copies of the same tiling, others are left coarse. Config strings are `sub-<rule>-<mode>`.
+- Rules: `penrose` (Robinson half-rhombs, λ = φ; two halves of the same kind and level sharing their BC side merge back into a P3 rhomb, unpaired halves stay as triangles), `square` (quadtree, λ = 2), `triangle` (equilateral into four, λ = 2).
+- Modes decide how deep each tile goes: `uniform`, `centre` (finer towards the middle), `rim` (finer outward), `random` (seeded coin per tile and level). The App's **Depth** slider (`subDepth`, 0–4) is the number of extra levels above the base level, which is chosen so the coarsest tiles are about a quarter of the smaller canvas side. A minimum-edge guard stops subdivision below a few pixels. Penrose halves decide at their BC midpoint, which they share with their partner, so rhombs split whole.
+- **Conforming pass** (`conformTiling`): mixed depths create T-junctions, and every motif assumes edge-to-edge tilings. Each vertex lying strictly inside another tile's edge is inserted into that tile's outline as a flat (180°) corner (meta gets `conformed: true`), so every edge is shared by exactly two tiles again. Motif code treats flat corners specially in two places: `buildPairMap` uses a length-relative reflex test and Density counts only real corners, and Edge arcs runs its curve-inside check on tiles with flat corners.
+- Tile meta is `{ sub: true, kind, level }` with kind `thick` / `thin` / `thickHalf` / `thinHalf` / `square` / `triangle`, coloured from `SUB_COLORS`. Subdivision tilings open at Scale 100 %.
 
 ### 2. Hankin Motif (`src/hankin.js`)
 
@@ -261,6 +267,7 @@ All state lives in `App`. Key controls:
 | Control | State | Effect |
 |---|---|---|
 | Pattern | `tilingIndex` | Selects Archimedean or quasi-periodic config |
+| Depth | `subDepth` | Subdivision tilings: extra subdivision levels (0–4) |
 | Radius | `radius` | Scales how much of the canvas the tiling fills |
 | Motif | `showMotif` | Toggles Hankin overlay |
 | Angle (θ) | `thetaDeg` | Ray angle in degrees (10–80°) |
@@ -334,6 +341,7 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 | `src/penrose.js` | Quasi-periodic tiling via de Bruijn multigrid |
 | `src/girih.js` | Periodic girih tilings (decagon / hexagon / bow tie) |
 | `src/dual.js` | Dual tilings of the uniform tilings (Laves and k-uniform duals) |
+| `src/subdivide.js` | Self-similar subdivision tilings (Penrose, square, triangle) with mixed depth, plus the T-junction conforming pass |
 | `src/AntwerpCanvas.jsx` | Canvas component, rAF loop, Antwerp tiling, SVG export |
 | `src/App.jsx` | Root component, all UI controls and state |
 | `src/StarryCanvas.jsx` | Decorative starfield background canvas |
