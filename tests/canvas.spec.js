@@ -432,6 +432,19 @@ test.describe('dual tilings', () => {
     expect(await canvasSnapshot(page)).toMatchSnapshot('dual-floret-thick.png')
   })
 
+  // Tetrakis triangles at θ = 45°: many ray pairs don't meet inside the tile,
+  // so their bands are chorded (src/hankin.js chordBand); they must keep one
+  // width and join the neighbouring tiles' bands without notches.
+  test('tetrakis square — thick chorded bands keep one width', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Dual 1-Uniform: V4.8² — Tetrakis Square')
+    await openTab(page, 2) // Style tab
+    await page.getByRole('button', { name: 'Thick', exact: true }).click()
+    await page.waitForTimeout(120)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('dual-tetrakis-thick.png')
+  })
+
   test('dual of a 2-uniform tiling — default state', async ({ page }) => {
     await page.goto('/')
     await waitForRender(page)
