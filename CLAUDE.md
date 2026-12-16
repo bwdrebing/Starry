@@ -245,7 +245,33 @@ The canvas takes `motifType` (`'hankin'` | `'celtic'` | `'truchet'` | `'edge'`) 
 vertex Truchet (`truchet` / `squareTruchet` configs) is untouched; Hankin
 output is unchanged (parquet handles are hidden while Edge arcs is active).
 
-### 7. Rendering (`src/AntwerpCanvas.jsx`)
+### 7. Cut-paper render (`src/cutPaper.js`)
+
+Style → Render → **Cut paper** draws the motif as one solid region, for cutting
+the pattern out of paper: every point within `cutWidth·refLen/2` of a motif
+centreline (Hankin as thin lines, Celtic and Edge arcs as un-gapped
+centrelines, or the tile edges when the motif is off), with mitred corners.
+Border adds the patch outline (edges used by one tile) so the sheet has a frame.
+Not offered for the vertex Truchet tilings.
+
+- `buildCutRegion(polylines, halfWidth, { eps })` nodes the centrelines into a
+  planar graph (grid-bucketed pairwise splits at crossings, T-junctions and
+  collinear overlaps; vertices snapped within `eps`), traces every face with
+  the turn-left walk, and offsets each walk by `halfWidth` to its left:
+  bounded faces (CCW) shrink into holes, each piece's outer walk (CW) grows
+  into its outline.
+- Joins are mitres (offset-line intersections). A mitre on the outside of a
+  turn longer than 4 × halfWidth is bevelled (SVG's default miter limit); a
+  dead-end strand gets a butt end. Offset edges that run backwards are dropped
+  and the walk recomputed, so faces narrower than the strand close up.
+- Holes stay CCW and outlines CW, so the contours fill with the **nonzero**
+  rule, which stays correct where separate pieces' outlines overlap.
+- Canvas preview fills the contours in a paper colour; SVG export writes one
+  `<path id="cut-region" fill-rule="nonzero">`. The result is cached on the
+  shapes array plus every input (`cutRevRef` covers edge-arc tile variants).
+  A 90 k-segment network takes ~1.5 s, so large patches lag while sliding.
+
+### 8. Rendering (`src/AntwerpCanvas.jsx`)
 
 - `AntwerpCanvas` is a `forwardRef` component that owns the `<canvas>` element.
 - The controls drawer (`.drawer` in `App.css`) is centred at the bottom on narrow screens and docked to the bottom-right at widths ≥ 900 px.
@@ -254,7 +280,7 @@ output is unchanged (parquet handles are hidden while Edge arcs is active).
 - Polygon colours are looked up by side-count (triangles, squares, hexagons, etc.) from `PALETTE`; quasi-periodic rhombuses are coloured by the angular-step difference between the two multigrid families that produced them.
 - **Export SVG** calls `getHankinSegments()` to collect all segment data and serialises it directly to an SVG `<path>` string.
 
-### 8. UI (`src/App.jsx`)
+### 9. UI (`src/App.jsx`)
 
 All state lives in `App`. Key controls:
 
@@ -280,6 +306,8 @@ All state lives in `App`. Key controls:
 | Paths | `edgeWeave` | Edge arcs: non-crossing (*Separate*) or crossing + woven |
 | Reshuffle | `edgeSeed` | Edge arcs: new global random seed |
 | Band / Width | `edgeStyle` / `edgeWidth` | Edge arcs: single lines or outlined ribbons (width as fraction of point spacing) |
+| Render | `cutPaper` | Lines, or the motif as one solid cut-paper region |
+| Width / Border | `cutWidth` / `cutBorder` | Cut-paper strand width (fraction of reference edge length) and patch-outline frame |
 
 `overlap` is always set equal to `thick` (`overlap={thick}` in JSX), so overlap rendering is inseparable from thick mode in the current UI.
 
@@ -331,6 +359,7 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 | `src/spiral.js` | Spiral Truchet arcs: polyline sampling and spiral-boundary occlusion |
 | `src/celtic.js` | Celtic knot motif: medial-graph pieces, weave trimming, breaklines, random/symmetric breaks |
 | `src/edgeTruchet.js` | Edge-arc Truchet for any tiling: edge points, matchings, Bézier arcs, ribbons, weave |
+| `src/cutPaper.js` | Cut-paper render: centreline network → one mitred region (planar faces + offset) |
 | `src/penrose.js` | Quasi-periodic tiling via de Bruijn multigrid |
 | `src/girih.js` | Periodic girih tilings (decagon / hexagon / bow tie) |
 | `src/dual.js` | Dual tilings of the uniform tilings (Laves and k-uniform duals) |

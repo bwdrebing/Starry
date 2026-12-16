@@ -148,6 +148,10 @@ export default function App() {
   const [edgeStyle, setEdgeStyle] = useState('line')      // 'line' | 'ribbon'
   const [edgeWidth, setEdgeWidth] = useState(0.5)         // ribbon width, fraction of point spacing
   const [edgeWeave, setEdgeWeave] = useState(false)       // allow crossings, woven over/under
+  // Cut-paper render: strands drawn as one solid region for paper cutting.
+  const [cutPaper, setCutPaper] = useState(false)
+  const [cutWidth, setCutWidth] = useState(0.1)          // strand width, fraction of edge length
+  const [cutBorder, setCutBorder] = useState(true)       // frame the patch outline
   const [activeTab, setActiveTab] = useState('motif')
   const [tilingScrolled, setTilingScrolled] = useState(false)
   const [selectedTileIdx, setSelectedTileIdx] = useState(-1)
@@ -317,6 +321,9 @@ export default function App() {
           edgeStyle={edgeStyle}
           edgeWidth={edgeWidth}
           edgeWeave={edgeWeave}
+          cutPaper={cutPaper && !isAnyTruchet}
+          cutWidth={cutWidth}
+          cutBorder={cutBorder}
           onParquetParamChange={updates => {
             if (updates.linearAngle !== undefined) setLinearAngle(updates.linearAngle)
             if (updates.centerX !== undefined) setParquetCenterX(updates.centerX)
@@ -893,6 +900,45 @@ export default function App() {
 
                     <div className="prop-section" />
                     </>)}
+                  </>
+                )}
+
+                {!isAnyTruchet && (
+                  <>
+                    <div className="prop-row">
+                      <span className="prop-label">Render</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          <button id="render-lines" className={!cutPaper ? 'active' : ''} onClick={() => setCutPaper(false)}>Lines</button>
+                          <button id="render-cut" className={cutPaper ? 'active' : ''} onClick={() => setCutPaper(true)}
+                            title="Draw the pattern as one solid region with mitred corners, for cutting from paper">Cut paper</button>
+                        </div>
+                      </div>
+                    </div>
+                    {cutPaper && (
+                      <>
+                        <div className="prop-row prop-row-sub">
+                          <span className="prop-label">Width</span>
+                          <div className="prop-control">
+                            <input id="cut-width-slider" type="range" min={0.02} max={0.5} step={0.01}
+                              value={cutWidth} onChange={e => setCutWidth(Number(e.target.value))} />
+                          </div>
+                          <span className="prop-value">{cutWidth.toFixed(2)}</span>
+                        </div>
+                        {showMotif && (
+                          <div className="prop-row prop-row-sub">
+                            <span className="prop-label">Border</span>
+                            <div className="prop-control">
+                              <div className="seg-ctrl">
+                                <button id="cut-border-on" className={cutBorder ? 'active' : ''} onClick={() => setCutBorder(true)}>On</button>
+                                <button id="cut-border-off" className={!cutBorder ? 'active' : ''} onClick={() => setCutBorder(false)}>Off</button>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </>
+                    )}
+                    <div className="prop-section" />
                   </>
                 )}
 
