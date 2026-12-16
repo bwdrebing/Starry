@@ -268,7 +268,8 @@ output is unchanged (parquet handles are hidden while Edge arcs is active).
   substitutes a constant per tile. Part of the motif-cache key. Adjacent tiles
   with different θ meet with a kink at the shared edge (as in Bonner's
   hand-built patterns).
-- **Guides** (Style → Guides) — hide the faint tiling outlines; draw dashed
+- **Guides** (Style → Guides) — hide the faint tiling outlines (and the gold
+  Celtic break marks with them); draw dashed
   midpoint-to-midpoint (ambo) polygons in every tile.
 - **Edge arcs Points** is a 1–20 slider (Woven caps at 6: the weave's
   crossing search is quadratic in curves per tile).

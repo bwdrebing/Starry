@@ -673,6 +673,18 @@ test.describe('motif quick wins', () => {
     expect(await canvasSnapshot(page)).toMatchSnapshot('quick-488-celtic-regions.png')
   })
 
+  test('square — celtic breaks with tiling guide off hides break marks', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4⁴ — Square')
+    await celticMotif(page)
+    await page.locator('#celtic-random-breaks').click()
+    await openTab(page, 2)
+    await page.locator('#guide-tiling').uncheck()
+    await page.waitForTimeout(80)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('quick-celtic-square-breaks-no-guides.png')
+  })
+
   test('SVG export includes star fills and lacería centrelines', async ({ page }) => {
     await page.goto('/')
     await waitForRender(page)

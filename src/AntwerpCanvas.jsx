@@ -342,8 +342,9 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
 
       if (showMotifRef.current && motifTypeRef.current === 'celtic') {
         // Faint marks on user-set breaklines, so they can be found and toggled back
+        // Hidden with the tiling guide (Style → Guides → tiling).
         const breaks = celticBreaksRef.current
-        if (breaks.size > 0) {
+        if (breaks.size > 0 && !ex.hideTiling) {
           ctx.strokeStyle = 'rgba(255,210,60,0.35)'
           ctx.lineWidth = 1.5 / scale
           ctx.beginPath()
