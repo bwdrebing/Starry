@@ -111,7 +111,8 @@ function buildPieces(shapes, { thetaAt, tension, width, breaks, R }) {
   const pieces = []
   const startsAt = new Map()
 
-  for (const shape of shapes) {
+  for (let si = 0; si < shapes.length; si++) {
+    const shape = shapes[si]
     const raw = shape[0]
     if (!raw || raw.length < 3) continue
     const v = ensureClockwise(raw)
@@ -179,7 +180,7 @@ function buildPieces(shapes, { thetaAt, tension, width, breaks, R }) {
         const s = (dA[0] * ABy - dA[1] * ABx) / den
         if (t > 1e-6 && s > 1e-6 && t < 3 * chord && s < 3 * chord) { kA = tension * t; kB = tension * s }
       }
-      tilePieces.push({ A, B, dA, dB, kA, kB, ei, ej })
+      tilePieces.push({ A, B, dA, dB, kA, kB, ei, ej, i, next: pairWith[i] })
     }
 
     // Bulge cap. Where a corner is obtuse the tangents lean into the tile's
@@ -234,6 +235,7 @@ function buildPieces(shapes, { thetaAt, tension, width, breaks, R }) {
         ctrl: controlPoints(tp, 1),
         wA: width * R, wB: width * R,
         endKey: ej.brk ? null : ej.key,
+        tile: si, i: tp.i, next: tp.next,
       }
       pieces.push(piece)
       if (!ei.brk) {
@@ -331,6 +333,48 @@ export function getCelticPolylines(shapes, opts = {}) {
       }
       out.push(pts)
     }
+  }
+  return out
+}
+
+// Two-colour regions. The medial construction splits the plane into faces of
+// two kinds: one inside each tile (bounded by that tile's pieces) and one
+// around each tile vertex. Strands always separate a tile face from a vertex
+// face, so colouring by kind is a proper 2-colouring; breaklines only merge
+// vertex faces with each other, so it stays proper with breaks too.
+// Returns [{ shape, loops: [[x, y]...][] }]: each tile's centre face(s)
+// (one per lobe of a bow tie), traced along the piece centrelines.
+export function getCelticRegions(shapes, opts = {}) {
+  const {
+    theta = Math.PI / 4, width = 0.18, tension = 0.66, breaks = new Set(),
+    parquetDirection = 'none', thetaMin = theta, thetaMax = theta, parquetFunction = 'wave-ltr',
+    time = 0, speed = 1, linearAngle = 0, centerX = 0, centerY = 0,
+    ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1,
+  } = opts
+  const thetaAt = buildThetaAt(shapes, parquetDirection, parquetFunction, theta, thetaMin, thetaMax, time, speed,
+    linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale)
+  const R = referenceEdgeLength(shapes)
+  const { pieces } = buildPieces(shapes, { thetaAt, tension, width, breaks, R })
+  const byTile = new Map()
+  for (const p of pieces) {
+    if (!byTile.has(p.tile)) byTile.set(p.tile, new Map())
+    byTile.get(p.tile).set(p.i, p)
+  }
+  const out = []
+  for (const [tile, map] of byTile) {
+    const seen = new Set()
+    const loops = []
+    for (const start of map.keys()) {
+      if (seen.has(start)) continue
+      const pts = []
+      for (let e = start; map.has(e) && !seen.has(e); e = map.get(e).next) {
+        seen.add(e)
+        const c = map.get(e).ctrl
+        for (let k = 0; k < 12; k++) pts.push(bez(c, k / 12))
+      }
+      if (pts.length >= 3) loops.push(pts)
+    }
+    out.push({ shape: shapes[tile], loops })
   }
   return out
 }

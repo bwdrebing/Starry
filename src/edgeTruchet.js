@@ -287,7 +287,7 @@ function curveInside(B, vertices) {
 // Returns { beziers: [[P, C1, C2, Q]], polys: [[pt, …]], dots: [[x, y, r]] },
 // in the tile's own (canvas) coordinates.
 export function computeTileGeometry(vertices, opts, variant = 0) {
-  const { k = 1, seed = 1, style = 'line', width = 0.5, weave = false, refLen = null } = opts
+  const { k = 1, seed = 1, style = 'line', width = 0.5, weave = false, refLen = null, centerline = false } = opts
   const out = { beziers: [], polys: [], dots: [] }
   if (!vertices || vertices.length < 3) return out
 
@@ -340,7 +340,9 @@ export function computeTileGeometry(vertices, opts, variant = 0) {
   // curve wins. The under strand gets a gap where it passes beneath the over
   // strand's footprint (its ribbon, or a margin around a thin line).
   const underCuts = curves.map(() => [])   // per curve: [{ over, iu, io }]
-  if (weave && curves.length > 1) {
+  // `centerline` keeps the woven matching but skips the gaps (cut-paper mode
+  // needs whole strands).
+  if (weave && !centerline && curves.length > 1) {
     const samples = curves.map(c => sampleLine(curveLine(c, 0), N_SAMPLES))
     const crossings = []
     for (let a = 0; a < curves.length; a++) {
@@ -393,6 +395,28 @@ export function computeTileGeometry(vertices, opts, variant = 0) {
       // Only hide near the crossing on this curve, not wherever it happens to
       // come close to the over strand.
       c.hiddenAt = (t, p) => cuts.some(cut => Math.abs(t - cut.iu) < 0.3) && c.hidden(p)
+    })
+  }
+
+  // ── Region loops (two-colour fill) ──
+  // Each curve plus the stretch of tile boundary between its endpoints (in
+  // boundary order) closes a loop. Filled even-odd, the loops toggle colour
+  // across every curve, so the faces between strands alternate. The interval
+  // right after vertex 0 is in no loop (every point sits after it).
+  {
+    const ring = []          // boundary positions: vertices and points in order
+    const posOf = new Map()  // point index → position in ring
+    for (let e = 0; e < vertices.length; e++) {
+      ring.push(vertices[e])
+      pts.forEach((q, qi) => { if (q.edge === e) { posOf.set(qi, ring.length); ring.push(q.p) } })
+    }
+    out.regionLoops = pairs.map(([i, j]) => {
+      const [a, b] = posOf.get(i) < posOf.get(j) ? [i, j] : [j, i]
+      const B = arcBezier(pts[a], pts[b])
+      const loop = []
+      for (let t = 0; t <= 16; t++) loop.push(bezAt(B, t / 16))
+      for (let q = posOf.get(b) - 1; q > posOf.get(a); q--) loop.push(ring[q])
+      return loop
     })
   }
 
@@ -456,7 +480,7 @@ export function bumpEdgeTruchetVariant(shape, step = 1) {
 }
 
 function optsKey(o) {
-  return `${o.k}|${o.seed}|${o.style}|${o.width}|${o.weave ? 1 : 0}|${o.refLen}`
+  return `${o.k}|${o.seed}|${o.style}|${o.width}|${o.weave ? 1 : 0}|${o.refLen}|${o.centerline ? 1 : 0}`
 }
 
 export function getEdgeTruchetGeometry(shapes, baseOpts) {
@@ -503,6 +527,49 @@ export function drawEdgeTruchet(ctx, shapes, opts) {
   }
   ctx.fill()
   ctx.fillStyle = fill
+}
+
+// Two-colour regions. Every corner face of a tile touches a tiling vertex,
+// and moving along an edge crosses k strand ends, so the global colour of the
+// face at vertex v is g(v) with g(a) xor g(b) = k mod 2 along each edge: all
+// vertices alike for even k, a 2-colouring of the vertex graph for odd k.
+// Odd tilings (triangles) cannot satisfy that, and terminal stubs end inside
+// a face without separating it, so those leave small seams.
+// Returns [{ verts, base: 0 | 1, loops }]: fill the tile with colour `base`,
+// then its loops even-odd with the other colour.
+const vkey = ([x, y]) => `${Math.round(x * 2 + 0.1373)},${Math.round(y * 2 + 0.1373)}`
+export function getEdgeTruchetRegions(shapes, opts) {
+  const geoms = getEdgeTruchetGeometry(shapes, opts)
+  const k = opts.k ?? 1
+  const adj = new Map()
+  const tiles = shapes.filter(sh => sh[0]?.length >= 3)
+  for (const sh of tiles) {
+    const v = sh[0]
+    for (let i = 0; i < v.length; i++) {
+      const a = vkey(v[i]), b = vkey(v[(i + 1) % v.length])
+      if (!adj.has(a)) adj.set(a, new Set())
+      if (!adj.has(b)) adj.set(b, new Set())
+      adj.get(a).add(b); adj.get(b).add(a)
+    }
+  }
+  const g = new Map()
+  const flip = k % 2
+  for (const start of adj.keys()) {
+    if (g.has(start)) continue
+    g.set(start, 0)
+    const queue = [start]
+    while (queue.length) {
+      const a = queue.shift()
+      for (const b of adj.get(a)) {
+        if (!g.has(b)) { g.set(b, g.get(a) ^ flip); queue.push(b) }
+      }
+    }
+  }
+  return tiles.map((sh, i) => ({
+    verts: sh[0],
+    base: g.get(vkey(sh[0][0])) ?? 0,
+    loops: geoms[i]?.regionLoops ?? [],
+  }))
 }
 
 // SVG serialisation: returns { paths: [d], dots: [[x, y, r]] }.

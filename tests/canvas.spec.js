@@ -34,6 +34,17 @@ async function setSlider(page, id, value) {
   await page.waitForTimeout(80)
 }
 
+// Like setSlider, but sets the value through the native setter so React's
+// value tracker sees a change and fires onChange. (Assigning el.value
+// directly updates the tracker too, so React ignores the event.)
+async function setRange(page, id, value) {
+  await page.locator(id).evaluate((el, v) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, String(v))
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+  }, value)
+  await page.waitForTimeout(80)
+}
+
 // Open a drawer tab by index: 0=Tiling, 1=Motif, 2=Style.
 // If the tab is already active this is a no-op (clicking it again would close it).
 async function openTab(page, idx) {
@@ -477,8 +488,8 @@ async function edgeArcs(page, { tiling, points = '1', paths = 'Separate', band =
   }
   await openTab(page, 1) // Motif tab
   await page.locator('.seg-ctrl button', { hasText: 'Edge arcs' }).click()
-  await page.locator('.prop-row').filter({ hasText: 'Points' }).getByText(points, { exact: true }).click()
   await page.locator('.prop-row').filter({ hasText: 'Paths' }).getByText(paths, { exact: true }).click()
+  await setRange(page, '#edge-points-slider', Number(points))
   await openTab(page, 2) // Style tab
   await page.locator('.prop-row').filter({ hasText: 'Band' }).getByText(band, { exact: true }).click()
   await page.waitForTimeout(120)
@@ -573,6 +584,158 @@ test.describe('edge-arc truchet', () => {
   })
 })
 
+// ── Motif research quick wins ───────────────────────────────────────────────
+//
+// Bonner presets, star-only fill, lacería centreline, guide layers, per-side
+// θ, the wider edge-arc Points range and two-colour Celtic regions.
+test.describe('motif quick wins', () => {
+  test('4.8.8 — Bonner obtuse preset', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await openTab(page, 2) // Style tab
+    await page.locator('#preset-obtuse').click()
+    await page.waitForTimeout(80)
+    await expect(page.locator('#theta-slider')).toHaveValue('54')
+    await expect(page.locator('#preset-obtuse')).toHaveClass(/active/)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('quick-488-preset-obtuse.png')
+  })
+
+  test('4.8.8 — Bonner two-point preset sets the inset', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await openTab(page, 2)
+    await page.locator('#preset-two').click()
+    await page.waitForTimeout(80)
+    await expect(page.locator('#delta-slider')).toHaveValue('0.4')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('quick-488-preset-two-point.png')
+  })
+
+  test('4.6.12 — star-only fill', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.6.12 — Truncated Trihexagonal')
+    await openTab(page, 2)
+    await page.locator('#star-fill-on').click()
+    await page.waitForTimeout(80)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('quick-4612-star-fill.png')
+  })
+
+  test('girih decagons-bowties — star fill at density 2 with inset', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Girih: Decagons & Bowties')
+    await openTab(page, 2)
+    await page.locator('#preset-median').click()
+    await page.locator('.prop-row').filter({ hasText: 'Density' }).getByText('2', { exact: true }).click()
+    await setRange(page, '#delta-slider', 0.2)
+    await page.locator('#star-fill-on').click()
+    await page.waitForTimeout(80)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('quick-girih-db-star-fill-density-2.png')
+  })
+
+  test('4.8.8 — thick lacería straps', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await openTab(page, 2)
+    await page.locator('.prop-row').filter({ hasText: 'Band' }).getByText('Thick', { exact: true }).click()
+    await page.locator('#laceria-toggle').click()
+    await page.waitForTimeout(80)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('quick-488-laceria.png')
+  })
+
+  test('hexagonal — guides: tiling hidden, midpoints shown', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 6³ — Hexagonal')
+    await openTab(page, 2)
+    await page.locator('#guide-tiling').uncheck()
+    await page.locator('#guide-ambo').check()
+    await page.waitForTimeout(80)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('quick-hex-guides.png')
+  })
+
+  test('4.6.12 — separate angle per side count', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.6.12 — Truncated Trihexagonal')
+    await openTab(page, 2)
+    await page.locator('#per-side-toggle').click()
+    await setRange(page, '#theta-side-12', 66)
+    await setRange(page, '#theta-side-4', 30)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('quick-4612-theta-per-side.png')
+  })
+
+  test('hexagonal — edge arcs with 12 points per edge', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await edgeArcs(page, { tiling: '1-Uniform: 6³ — Hexagonal', points: '12' })
+    expect(await canvasSnapshot(page)).toMatchSnapshot('quick-hex-edge-arcs-k12.png')
+  })
+
+  test('4.8.8 — two-colour celtic regions', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await celticMotif(page)
+    await page.locator('#celtic-regions-toggle').click()
+    await page.locator('#celtic-random-breaks').click()
+    await page.waitForTimeout(80)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('quick-488-celtic-regions.png')
+  })
+
+  test('square — celtic breaks with tiling guide off hides break marks', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4⁴ — Square')
+    await celticMotif(page)
+    await page.locator('#celtic-random-breaks').click()
+    await openTab(page, 2)
+    await page.locator('#guide-tiling').uncheck()
+    await page.waitForTimeout(80)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('quick-celtic-square-breaks-no-guides.png')
+  })
+
+  test('4.8.8 — edge arcs two-colour regions, 2 points woven', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await edgeArcs(page, { tiling: '1-Uniform: 4.8² — Truncated Square', points: '2', paths: 'Woven' })
+    await openTab(page, 1)
+    await page.locator('#edge-regions-toggle').click()
+    await page.waitForTimeout(80)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('quick-488-edge-regions-woven.png')
+  })
+
+  test('square — edge arcs two-colour regions, 1 point', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await edgeArcs(page, { tiling: '1-Uniform: 4⁴ — Square', points: '1' })
+    await openTab(page, 1)
+    await page.locator('#edge-regions-toggle').click()
+    await page.waitForTimeout(80)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('quick-square-edge-regions-k1.png')
+  })
+
+  test('SVG export includes star fills and lacería centrelines', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await openTab(page, 2)
+    await page.locator('#star-fill-on').click()
+    await page.locator('.prop-row').filter({ hasText: 'Band' }).getByText('Thick', { exact: true }).click()
+    await page.locator('#laceria-toggle').click()
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('.export-btn').click(),
+    ])
+    const fs = await import('fs')
+    const svg = fs.readFileSync(await download.path(), 'utf8')
+    expect(svg).toContain('<g id="fills"')
+    expect(svg).toContain('<g id="centre"')
+  })
+})
+
 // ── Self-similar subdivision tilings ────────────────────────────────────────
 //
 // Substitution tilings with mixed depth (src/subdivide.js). Coarse tiles meet
@@ -619,5 +782,159 @@ test.describe('subdivision', () => {
     await waitForRender(page)
     await selectTiling(page, 'Subdivision: Triangles — finer at centre')
     expect(await canvasSnapshot(page)).toMatchSnapshot('sub-triangle-centre-hankin.png')
+  })
+})
+
+// ── Lee rosettes ────────────────────────────────────────────────────────────
+//
+// Motif → Type → Rosette (src/rosette.js): regular tiles with 7+ sides get a
+// Lee rosette, every other tile keeps its Hankin star. Picking Rosette sets θ
+// to Lee's classic angle for the largest such tile.
+async function rosetteMotif(page) {
+  await openTab(page, 1) // Motif tab
+  await page.locator('#motif-rosette').click()
+  await page.waitForTimeout(150)
+}
+
+// Sets a range input through the native value setter so React sees the change.
+async function setRosetteQ(page, value) {
+  await page.locator('#rosette-q-slider').evaluate((el, v) => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
+    set.call(el, String(v))
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+  }, value)
+  await page.waitForTimeout(120)
+}
+
+test.describe('lee rosettes', () => {
+  test('truncated square — rosette at the classic angle', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await rosetteMotif(page)
+    await expect(page.locator('.prop-row').filter({ hasText: 'Classic' }).locator('.prop-value')).toHaveText('67.5°')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('rosette-488.png')
+  })
+
+  test('truncated square — thick woven rosette', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await rosetteMotif(page)
+    await openTab(page, 2) // Style tab
+    await page.locator('.prop-row').filter({ hasText: 'Band' }).getByText('Thick').click()
+    await page.waitForTimeout(200)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('rosette-488-thick.png')
+  })
+
+  test('truncated trihexagonal — rosette, petals 0.5', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.6.12 — Truncated Trihexagonal')
+    await rosetteMotif(page)
+    await setRosetteQ(page, 0.5)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('rosette-4612-petals-half.png')
+  })
+
+  test('girih decagons-bowties — rosette', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Girih: Decagons & Bowties')
+    await rosetteMotif(page)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('rosette-girih-db.png')
+  })
+
+  test('rosette changes the SVG export', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    const exportSvg = async () => {
+      await openTab(page, 2) // Style tab
+      const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        page.getByText('Export SVG').click(),
+      ])
+      const fs = await import('fs')
+      return fs.readFileSync(await download.path(), 'utf8')
+    }
+    const hankin = await exportSvg()
+    await rosetteMotif(page)
+    const rosette = await exportSvg()
+    const count = svg => (svg.match(/<path d="M /g) ?? []).length
+    // Each octagon gains a shoulder bend per strap: more segments than Hankin
+    expect(count(rosette)).toBeGreaterThan(count(hankin))
+  })
+})
+
+// ── Cut-paper render ────────────────────────────────────────────────────────
+//
+// Style → Render → Cut paper draws the motif's centrelines as one solid region
+// (src/cutPaper.js): strands of a set width with mitred corners, framed by the
+// patch outline.
+async function cutPaper(page) {
+  await openTab(page, 2) // Style tab
+  await page.locator('#render-cut').click()
+  await page.waitForTimeout(150)
+}
+
+test.describe('cut paper', () => {
+  test('hankin default — cut paper', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await cutPaper(page)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('cut-paper-hankin-default.png')
+  })
+
+  test('square celtic — cut paper, no frame', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4⁴ — Square')
+    await celticMotif(page)
+    await cutPaper(page)
+    await page.locator('#cut-frame-none').click()
+    await page.waitForTimeout(150)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('cut-paper-celtic-square-noborder.png')
+  })
+
+  test('penrose — rectangular A-series frame, landscape, thick', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Quasi-periodic: 5-fold (Penrose P3)')
+    await cutPaper(page)
+    await page.locator('#cut-frame-rect').click()
+    await page.locator('#cut-frame-ratio').selectOption('A')
+    await page.locator('#cut-frame-landscape').click()
+    await page.locator('#cut-frame-width-slider').evaluate(el => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, '0.6')
+      el.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await page.waitForTimeout(150)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('cut-paper-penrose-rect-a-landscape.png')
+  })
+
+  test('penrose — circle frame', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Quasi-periodic: 5-fold (Penrose P3)')
+    await cutPaper(page)
+    await page.locator('#cut-frame-circle').click()
+    await page.waitForTimeout(150)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('cut-paper-penrose-circle.png')
+  })
+
+  test('svg export is a single filled path', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await cutPaper(page)
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('.export-btn').click(),
+    ])
+    const fs = await import('fs')
+    const svg = fs.readFileSync(await download.path(), 'utf8')
+    const paths = svg.match(/<path /g) ?? []
+    expect(paths.length).toBe(1)
+    expect(svg).toContain('fill-rule="nonzero"')
+    expect(svg).not.toContain('stroke="#000"')
   })
 })
