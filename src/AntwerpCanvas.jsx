@@ -10,7 +10,8 @@ import { generateGirih } from './girih'
 import { generateDualTiling, DUAL_PREFIX } from './dual'
 import { generateSubdivision, SUB_COLORS } from './subdivide'
 import { drawEdgeTruchet, getEdgeTruchetSVG, getEdgeTruchetGeometry, getEdgeTruchetRegions, bumpEdgeTruchetVariant } from './edgeTruchet'
-import { getHankinRegions, regionColor } from './regions'
+import { getHankinRegions, regionColor, facesFromSegments, patchBoundary } from './regions'
+import { dropHoledFaces, echoRings, guillocheRosettes, strapRuns, bandPattern, strapFacets, faceBevel, strapColor, rimColor, finishLineColor } from './ornaments'
 import { getIslimi, drawIslimi, islimiSVG } from './islimi'
 import { generateTruchetTiling, drawTruchetShapes, getTruchetPaths, VERTEX_COLORS,
          subdivideTruchetShapes, canMergeTruchetShapes, mergeTruchetShapes } from './truchet'
@@ -28,6 +29,13 @@ const PALETTE = {
 // Cut-paper frame: shape 'none' | 'outline' (patch outline) | 'rect' | 'circle';
 // width = total frame thickness (fraction of reference edge length);
 // ratio = FRAME_RATIOS key; size = fraction of the largest frame the patch covers.
+export const DEFAULT_ORNAMENT = {
+  echo: false, echoCount: 3, echoSpacing: 0.1,
+  guilloche: false, guiLoops: 1, guiLines: 4, guiSwing: 0.6,
+  band: 'none',      // 'none' | 'key' | 'scroll'
+  finish: 'flat',    // 'flat' | 'bevel' | 'gilt'
+}
+
 const DEFAULT_CUT_FRAME = { shape: 'outline', width: 0.1, ratio: '5:4', portrait: true, size: 0.9 }
 const DEFAULT_COLOR = ['rgba(200,200,255,0.2)', 'rgba(200,200,255,0.8)']
 
@@ -66,6 +74,13 @@ function tileFill(shape, alpha) {
 
 // Two-colour Celtic regions: tile-centre faces and vertex faces.
 const CELTIC_REGION_COLORS = ['rgba( 72,149,239,0.38)', 'rgba(255,195, 40,0.26)']
+
+// Adds an open polyline to the current path.
+function polyline(ctx, pts) {
+  if (pts.length < 2) return
+  ctx.moveTo(pts[0][0], pts[0][1])
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1])
+}
 
 function polyPath(ctx, pts) {
   ctx.moveTo(pts[0][0], pts[0][1])
@@ -115,7 +130,7 @@ function pointInPoly(px, py, pts) {
   return inside
 }
 
-const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSize = 48, mode = 'tiling', theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, showMotif = true, parquetDirection = 'none', thetaMin = Math.PI / 4, thetaMax = Math.PI / 4, radius = 1, parquetFunction = 'wave-ltr', animSpeed = 1, onTileClick = null, selectedTileIdx = -1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, onParquetParamChange = null, skip = 0, truchetSpiral = 0, motifType = 'hankin', celticRibbon = true, celticWidth = 0.18, celticTension = 0.66, celticGap = 0.04, edgePoints = 1, edgeSeed = 1, edgeStyle = 'line', edgeWidth = 0.5, edgeWeave = false, subDepth = 2, starFill = false, laceria = false, hideTiling = false, showAmbo = false, thetaBySides = null, regionFill = false, onSideCounts = null, rosetteQ = 1, cutPaper = false, cutWidth = 0.1, cutFrame = DEFAULT_CUT_FRAME, zellijFill = false, islimiTurns = 1.5, islimiDetail = 0.22, islimiLeaves = true, islimiSeed = 1, islimiStraps = true }, ref) {
+const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSize = 48, mode = 'tiling', theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, showMotif = true, parquetDirection = 'none', thetaMin = Math.PI / 4, thetaMax = Math.PI / 4, radius = 1, parquetFunction = 'wave-ltr', animSpeed = 1, onTileClick = null, selectedTileIdx = -1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, onParquetParamChange = null, skip = 0, truchetSpiral = 0, motifType = 'hankin', celticRibbon = true, celticWidth = 0.18, celticTension = 0.66, celticGap = 0.04, edgePoints = 1, edgeSeed = 1, edgeStyle = 'line', edgeWidth = 0.5, edgeWeave = false, subDepth = 2, starFill = false, laceria = false, hideTiling = false, showAmbo = false, thetaBySides = null, regionFill = false, onSideCounts = null, rosetteQ = 1, cutPaper = false, cutWidth = 0.1, cutFrame = DEFAULT_CUT_FRAME, ornament = DEFAULT_ORNAMENT, zellijFill = false, islimiTurns = 1.5, islimiDetail = 0.22, islimiLeaves = true, islimiSeed = 1, islimiStraps = true }, ref) {
   const canvasRef = useRef(null)
   const allShapesRef = useRef([])
   const shapesRef = useRef([])
@@ -159,6 +174,8 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
   const cutFrameRef = useRef(cutFrame)
   // Last cut-paper outline, reused until the shapes or any input changes.
   const cutCacheRef = useRef({ shapes: null, key: '', contours: [] })
+  const ornamentRef = useRef(ornament)
+  const ornCacheRef = useRef({ shapes: null, key: '', value: null })
   const cutRevRef = useRef(0)   // bumped by edits the key can't see (edge-arc tile variants)
   // Motif-research quick wins: star-only fill, lacería centreline, guide
   // layers, per-side-count θ and two-colour Celtic regions.
@@ -323,6 +340,72 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
       thick: thickRef.current, bandWidth: bandWidthRef.current,
     })
   }, [hankinArgs])
+
+  // Half-width of the current strands, so face ornaments start clear of them.
+  const strandHalfWidth = useCallback(shapes => {
+    const R = referenceEdgeLength(shapes)
+    const mt = motifTypeRef.current
+    if (mt === 'celtic') return celticRibbonRef.current ? celticWidthRef.current * R / 2 : 0
+    if (mt === 'edge') {
+      const e = edgeOptsRef.current
+      return e.style === 'ribbon' ? e.width * R / (e.k + 1) / 2 : 0
+    }
+    return thickRef.current ? bandWidthRef.current * R / 2 : 0
+  }, [])
+
+  // Ornament layers (echo rings, guilloché, band patterns, finish facets) for
+  // the current motif, cached so pan/zoom reuse them.
+  const getOrnaments = useCallback((time, speed) => {
+    const shapes = shapesRef.current
+    const orn = ornamentRef.current
+    const mt = motifTypeRef.current
+    const hankinLike = mt === 'hankin' || mt === 'rosette' || mt === 'islimi'
+    const finished = orn.finish !== 'flat'
+    const wantFaces = orn.echo || orn.guilloche || finished
+    const wantStraps = hankinLike && thickRef.current && overlapRef.current && (orn.band !== 'none' || finished)
+    if (!showMotifRef.current || (!wantFaces && !wantStraps)) return null
+    const animated = parquetDirectionRef.current === 'fn' && mt !== 'edge'
+    const key = JSON.stringify([
+      orn, mt, hankinArgs(time, speed), celticRibbonRef.current, celticWidthRef.current,
+      celticTensionRef.current, [...celticBreaksRef.current].sort().join(';'),
+      edgeOptsRef.current, cutRevRef.current, animated ? time * speed : 0,
+    ])
+    const cache = ornCacheRef.current
+    if (cache.shapes === shapes && cache.key === key) return cache.value
+
+    const R = referenceEdgeLength(shapes)
+    const eps = R * 1e-3
+    const hw = strandHalfWidth(shapes)
+    const value = { echo: [], guilloche: [], band: [], straps: [], rims: [], refLen: R }
+    if (wantFaces) {
+      let faces
+      if (hankinLike) {
+        faces = getHankinRegions(shapes, hankinArgs(time, speed)).faces
+      } else {
+        const segs = []
+        for (const line of cutCenterlines(time, speed)) {
+          for (let i = 1; i < line.length; i++) segs.push([line[i - 1], line[i]])
+        }
+        faces = dropHoledFaces(facesFromSegments([...segs, ...patchBoundary(shapes)], eps))
+      }
+      const clear = hw + 0.03 * R
+      if (orn.echo) value.echo = echoRings(faces, { count: orn.echoCount, spacing: orn.echoSpacing * R, start: clear, eps })
+      if (orn.guilloche) value.guilloche = guillocheRosettes(faces, {
+        loops: orn.guiLoops, lines: orn.guiLines, swing: orn.guiSwing, inset: clear, minR: 0.06 * R, eps,
+      })
+      if (finished) value.rims = faceBevel(faces, { width: 0.07 * R, start: hw, eps })
+    }
+    if (wantStraps) {
+      const args = hankinArgs(time, speed)
+      args[args.length - 1] = { ...args[args.length - 1], center: true }
+      const { centerSegs } = getHankinSegments(shapes, ...args)
+      const runs = strapRuns(centerSegs, eps)
+      if (orn.band !== 'none') value.band = bandPattern(runs, hw, orn.band)
+      if (finished) value.straps = strapFacets(runs, hw, eps)
+    }
+    ornCacheRef.current = { shapes, key, value }
+    return value
+  }, [hankinArgs, cutCenterlines, strandHalfWidth])
 
   const draw = useCallback(() => {
     const canvas = canvasRef.current
@@ -490,6 +573,69 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
         ctx.restore()
       }
 
+      // Ornament layers inside the faces: bevelled rims, echo rings, guilloché.
+      const orn = ornamentRef.current
+      const ornData = getOrnaments(performance.now() / 1000, animSpeedRef.current)
+      if (ornData) {
+        ctx.save()
+        for (const f of ornData.rims) {
+          ctx.fillStyle = rimColor(orn.finish, f.normal)
+          ctx.beginPath(); polyPath(ctx, f.pts); ctx.fill()
+        }
+        ctx.lineJoin = 'round'
+        if (ornData.echo.length) {
+          ctx.strokeStyle = orn.finish === 'gilt' ? 'rgba(232,186,90,0.7)' : 'rgba(236,228,208,0.55)'
+          ctx.lineWidth = 1 / scale
+          ctx.beginPath()
+          for (const pts of ornData.echo) polyline(ctx, pts)
+          ctx.stroke()
+        }
+        if (ornData.guilloche.length) {
+          ctx.strokeStyle = orn.finish === 'gilt' ? 'rgba(240,200,110,0.75)' : 'rgba(160,205,255,0.6)'
+          ctx.lineWidth = 0.75 / scale
+          ctx.beginPath()
+          for (const pts of ornData.guilloche) polyline(ctx, pts)
+          ctx.stroke()
+        }
+        ctx.restore()
+      }
+      const strapLine = orn.finish === 'flat' ? 'rgba(255,255,255,0.85)'
+        : thickRef.current ? finishLineColor(orn.finish)
+        : orn.finish === 'gilt' ? 'rgba(236,190,90,0.95)' : 'rgba(236,228,208,0.95)'
+      // Bevel / gilt straps under the Hankin outlines, band patterns over them.
+      const drawStrapsUnder = () => {
+        if (!ornData?.straps.length) return
+        const R = ornData.refLen
+        for (const f of ornData.straps) {
+          if (orn.finish === 'gilt') {
+            const g = ctx.createLinearGradient(f.a[0], f.a[1], f.b[0], f.b[1])
+            g.addColorStop(0, strapColor('gilt', f.normal, f.a, R))
+            g.addColorStop(0.5, strapColor('gilt', f.normal, [(f.a[0] + f.b[0]) / 2, (f.a[1] + f.b[1]) / 2], R))
+            g.addColorStop(1, strapColor('gilt', f.normal, f.b, R))
+            ctx.fillStyle = g
+          } else {
+            ctx.fillStyle = strapColor(orn.finish, f.normal, f.a, R)
+          }
+          ctx.beginPath(); polyPath(ctx, f.pts); ctx.fill()
+          // Hairline in the same colour hides antialiasing seams between facets.
+          ctx.strokeStyle = ctx.fillStyle
+          ctx.lineWidth = 0.6 / scale
+          ctx.stroke()
+        }
+      }
+      const drawBandsOver = () => {
+        if (!ornData?.band.length) return
+        ctx.save()
+        ctx.strokeStyle = orn.finish === 'flat' ? 'rgba(255,214,120,0.9)' : finishLineColor(orn.finish)
+        ctx.lineWidth = 1.1 / scale
+        ctx.lineJoin = 'miter'
+        ctx.lineCap = 'butt'
+        ctx.beginPath()
+        for (const pts of ornData.band) polyline(ctx, pts)
+        ctx.stroke()
+        ctx.restore()
+      }
+
       if (showMotifRef.current && motifTypeRef.current === 'celtic') {
         // Faint marks on user-set breaklines, so they can be found and toggled back
         // Hidden with the tiling guide (Style → Guides → tiling).
@@ -509,7 +655,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
           }
           ctx.stroke()
         }
-        ctx.strokeStyle = 'rgba(255,255,255,0.85)'
+        ctx.strokeStyle = strapLine
         ctx.lineWidth = 1.5 / scale
         drawCeltic(ctx, shapesRef.current, celticOpts(performance.now() / 1000, animSpeedRef.current))
       } else if (showMotifRef.current && motifTypeRef.current === 'edge') {
@@ -531,7 +677,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
           }
           ctx.restore()
         }
-        ctx.strokeStyle = 'rgba(255,255,255,0.85)'
+        ctx.strokeStyle = strapLine
         ctx.lineWidth = 1.5 / scale
         ctx.lineCap = 'round'
         ctx.lineJoin = 'round'
@@ -540,15 +686,19 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
         // Islimi vines in every region, then (optionally) the straps over them.
         drawIslimi(ctx, islimiFor(shapesRef.current, performance.now() / 1000, animSpeedRef.current), 1.5 / scale)
         if (io.straps) {
-          ctx.strokeStyle = 'rgba(255,255,255,0.85)'
+          drawStrapsUnder()
+          ctx.strokeStyle = strapLine
           ctx.lineWidth = 1.5 / scale
           drawHankin(ctx, shapesRef.current, thetaRef.current, deltaRef.current, debugRef.current, thickRef.current, overlapRef.current, overlapGapRef.current, bandWidthRef.current, parquetDirectionRef.current, thetaMinRef.current, thetaMaxRef.current, parquetFunctionRef.current, performance.now() / 1000, animSpeedRef.current, linearAngleRef.current, centerXRef.current, centerYRef.current, ellipseAngleRef.current, ellipseMajorScaleRef.current, ellipseMinorScaleRef.current, skipRef.current, hankinExtra())
+          drawBandsOver()
         }
       } else if (showMotifRef.current) {
         // Hankin straps
-        ctx.strokeStyle = 'rgba(255,255,255,0.85)'
+        drawStrapsUnder()
+        ctx.strokeStyle = strapLine
         ctx.lineWidth = 1.5 / scale
         drawHankin(ctx, shapesRef.current, thetaRef.current, deltaRef.current, debugRef.current, thickRef.current, overlapRef.current, overlapGapRef.current, bandWidthRef.current, parquetDirectionRef.current, thetaMinRef.current, thetaMaxRef.current, parquetFunctionRef.current, performance.now() / 1000, animSpeedRef.current, linearAngleRef.current, centerXRef.current, centerYRef.current, ellipseAngleRef.current, ellipseMajorScaleRef.current, ellipseMinorScaleRef.current, skipRef.current, hankinExtra())
+        drawBandsOver()
       }
     }
 
@@ -634,7 +784,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
 
     ctx.restore()
     if (shapesRef.current.length > 0) canvas.dataset.rendered = '1'
-  }, [celticOpts, hankinExtra, getCutContours, hankinArgs, islimiFor])
+  }, [celticOpts, hankinExtra, getCutContours, hankinArgs, islimiFor, getOrnaments])
 
   // Keep refs in sync and redraw when display props change
   useEffect(() => {
@@ -674,10 +824,11 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     cutPaperRef.current = cutPaper
     cutWidthRef.current = cutWidth
     cutFrameRef.current = cutFrame
+    ornamentRef.current = ornament
     islimiRef.current = { zellijFill, turns: islimiTurns, detail: islimiDetail, leaves: islimiLeaves, seed: islimiSeed, straps: islimiStraps }
     applyRadius()
     draw()
-  }, [zellijFill, islimiTurns, islimiDetail, islimiLeaves, islimiSeed, islimiStraps, starFill, laceria, hideTiling, showAmbo, thetaBySides, regionFill, onSideCounts, mode, theta, delta, debug, thick, overlap, overlapGap, bandWidth, showMotif, parquetDirection, thetaMin, thetaMax, radius, parquetFunction, animSpeed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale, onParquetParamChange, skip, truchetSpiral, motifType, celticRibbon, celticWidth, celticTension, celticGap, edgePoints, edgeSeed, edgeStyle, edgeWidth, edgeWeave, rosetteQ, cutPaper, cutWidth, cutFrame, applyRadius, draw])
+  }, [zellijFill, islimiTurns, islimiDetail, islimiLeaves, islimiSeed, islimiStraps, starFill, laceria, hideTiling, showAmbo, thetaBySides, regionFill, onSideCounts, mode, theta, delta, debug, thick, overlap, overlapGap, bandWidth, showMotif, parquetDirection, thetaMin, thetaMax, radius, parquetFunction, animSpeed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale, onParquetParamChange, skip, truchetSpiral, motifType, celticRibbon, celticWidth, celticTension, celticGap, edgePoints, edgeSeed, edgeStyle, edgeWidth, edgeWeave, rosetteQ, cutPaper, cutWidth, cutFrame, ornament, applyRadius, draw])
 
   // Animation loop for time-based function mode
   useEffect(() => {
@@ -1149,12 +1300,40 @@ ${centerSegs.map(s => `    <path d="${segPath(s)}"/>`).join('\n')}
         if (isIslimi) motifContent = islimiSVG(islimiFor(shapes, 0, 1), 1.5 / scale) + motifContent
       }
 
+      // Ornament layers: rims and finished straps under the motif lines,
+      // echo / guilloché / band patterns over them.
+      let finishContent = '', ornamentContent = ''
+      const ornData = !isTruchetSVG ? getOrnaments(0, 1) : null
+      if (ornData) {
+        const orn = ornamentRef.current
+        const fillAttr = c => {
+          const m = /rgba\(([^,]+),([^,]+),([^,]+),([^)]+)\)/.exec(c.replace(/\s/g, ''))
+          return m ? `fill="rgb(${m[1]},${m[2]},${m[3]})" fill-opacity="${m[4]}"` : `fill="${c}"`
+        }
+        const polyD = pts => 'M' + pts.map(q => `${px(q[0])},${px(q[1])}`).join('L') + 'Z'
+        const lineD = pts => 'M' + pts.map(q => `${px(q[0])},${px(q[1])}`).join('L')
+        for (const f of ornData.rims) finishContent += `\n    <path d="${polyD(f.pts)}" ${fillAttr(rimColor(orn.finish, f.normal))}/>`
+        for (const f of ornData.straps) {
+          const mid = [(f.a[0] + f.b[0]) / 2, (f.a[1] + f.b[1]) / 2]
+          finishContent += `\n    <path d="${polyD(f.pts)}" ${fillAttr(strapColor(orn.finish, f.normal, mid, ornData.refLen))}/>`
+        }
+        const group = (id, list, colour, width) => list.length ? `
+  <g id="${id}" fill="none" stroke="${colour}" stroke-width="${px(width / scale)}">
+${list.map(pts => `    <path d="${lineD(pts)}"/>`).join('\n')}
+  </g>` : ''
+        ornamentContent = group('echo', ornData.echo, '#6b6250', 1) +
+          group('guilloche', ornData.guilloche, '#3d6d9e', 0.75) +
+          group('fret', ornData.band, '#9a6b1c', 1.1)
+      }
+
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">
 <g transform="translate(${px(W / 2 + x)},${px(H / 2 + y)}) scale(${px(scale)})">${fillContent ? `
   <g id="fills" stroke="none">${fillContent}
+  </g>` : ''}${finishContent ? `
+  <g id="finish" stroke="none">${finishContent}
   </g>` : ''}
   <g id="motif" fill="none" stroke="#000" stroke-width="${px(1.5 / scale)}">${motifContent}
-  </g>
+  </g>${ornamentContent}
 </g>
 </svg>`
 

@@ -1006,3 +1006,89 @@ test.describe('cut paper', () => {
     expect(svg).not.toContain('stroke="#000"')
   })
 })
+
+// Ornament layers (ornament ideas 2–5): echo rings, guilloché, frets, finish.
+test.describe('ornaments', () => {
+  test('4.8.8 — echo rings', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await openTab(page, 2)
+    await page.locator('#orn-echo-toggle').click()
+    await setRange(page, '#orn-echo-count', 4)
+    await page.waitForTimeout(120)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('orn-488-echo.png')
+  })
+
+  test('4.8.8 — guilloché rosettes, one line', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await openTab(page, 2)
+    await page.locator('#orn-guilloche-toggle').click()
+    await setRange(page, '#orn-gui-lines', 1)
+    await page.waitForTimeout(120)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('orn-488-guilloche.png')
+  })
+
+  test('4.8.8 — thick straps, running scroll, bevel', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await openTab(page, 2)
+    await page.locator('.prop-row').filter({ hasText: 'Band' }).getByText('Thick', { exact: true }).click()
+    await setRange(page, '#bandwidth-slider', 0.3)
+    await page.locator('#orn-band-scroll').click()
+    await page.locator('#orn-finish-bevel').click()
+    await page.waitForTimeout(150)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('orn-488-scroll-bevel.png')
+  })
+
+  test('girih decagons-bowties — Greek key, gilt, regions', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Girih: Decagons & Bowties')
+    await openTab(page, 2)
+    await page.locator('.prop-row').filter({ hasText: 'Band' }).getByText('Thick', { exact: true }).click()
+    await page.locator('#region-fill-on').click()
+    await page.locator('#orn-band-key').click()
+    await page.locator('#orn-finish-gilt').click()
+    await page.waitForTimeout(150)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('orn-girih-key-gilt.png')
+  })
+
+  test('hexagonal celtic — guilloché and echo in the medial faces', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 6³ — Hexagonal')
+    await celticMotif(page)
+    await openTab(page, 2)
+    await page.locator('#orn-guilloche-toggle').click()
+    await page.locator('#orn-echo-toggle').click()
+    await page.waitForTimeout(150)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('orn-celtic-hex.png')
+  })
+
+  test('SVG export includes ornament groups', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await openTab(page, 2)
+    await page.locator('.prop-row').filter({ hasText: 'Band' }).getByText('Thick', { exact: true }).click()
+    await setRange(page, '#bandwidth-slider', 0.3)
+    await page.locator('#orn-echo-toggle').click()
+    await page.locator('#orn-guilloche-toggle').click()
+    await page.locator('#orn-band-key').click()
+    await page.locator('#orn-finish-gilt').click()
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('.export-btn').click(),
+    ])
+    const fs = await import('fs')
+    const svg = fs.readFileSync(await download.path(), 'utf8')
+    expect(svg).toContain('<g id="finish"')
+    expect(svg).toContain('<g id="echo"')
+    expect(svg).toContain('<g id="guilloche"')
+    expect(svg).toContain('<g id="fret"')
+  })
+})
