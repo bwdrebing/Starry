@@ -30,6 +30,15 @@ import { referenceEdgeLength } from './hankin'
 
 export const KUFIC_INK = '#e3bd5f'
 export const KUFIC_GROUND = '#1b2248'
+export const KUFIC_OUTLINE = '#000'
+
+// Width of the tile outline in world units: a hairline-ish line (a twelfth of
+// a cell) or a band of `outlineWidth` cells centred on every tile edge.
+function outlineWidth(o, s) {
+  if (o.outline === 'line') return s / 12
+  if (o.outline === 'band') return (o.outlineWidth ?? 0.5) * s
+  return 0
+}
 
 // ── Seeded randomness ───────────────────────────────────────────────────────
 
@@ -447,6 +456,18 @@ export function drawKufic(ctx, shapes, opts, inkFor = () => KUFIC_INK) {
     ctx.fill(dots)
   }
   ctx.restore()
+  const ow = outlineWidth(opts, geom[0].s)
+  if (ow > 0) {
+    const edges = new Path2D()
+    for (const g of geom) addPoly(edges, g.verts)
+    ctx.save()
+    ctx.strokeStyle = KUFIC_OUTLINE
+    ctx.lineWidth = ow
+    ctx.lineJoin = 'miter'
+    ctx.miterLimit = 10
+    ctx.stroke(edges)
+    ctx.restore()
+  }
 }
 
 const f = n => n.toFixed(3)
@@ -479,7 +500,8 @@ ${[...inks].map(([col, d]) => `    <path fill="${col}" d="${d}"/>`).join('\n')}
   <g id="kufic-corridors" clip-path="url(#kufic-clip)">
     <path fill="none" stroke="${KUFIC_GROUND}" stroke-width="${f(s / 2)}" stroke-linecap="square" stroke-linejoin="miter" d="${lines}"/>
     <path fill="${KUFIC_GROUND}" stroke="none" d="${dots}"/>
-  </g>`
+  </g>${outlineWidth(opts, s) > 0 ? `
+  <path id="kufic-outline" fill="none" stroke="${KUFIC_OUTLINE}" stroke-width="${f(outlineWidth(opts, s))}" stroke-linejoin="miter" stroke-miterlimit="10" d="${geom.map(g => polyD(g.verts)).join('')}"/>` : ''}`
 }
 
 // Cut paper: the ink is the paper. Returns { tiles, corridors, dots, s } for

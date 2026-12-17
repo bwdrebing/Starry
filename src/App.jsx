@@ -186,6 +186,8 @@ export default function App() {
   const [kuficGlobal, setKuficGlobal] = useState(false)     // one axis-aligned lattice for the whole patch
   const [kuficSeed, setKuficSeed] = useState(1)
   const [kuficInk, setKuficInk] = useState('gold')          // 'gold' | 'tiles'
+  const [kuficOutline, setKuficOutline] = useState('none')  // tile outline: 'none' | 'line' | 'band'
+  const [kuficOutlineWidth, setKuficOutlineWidth] = useState(0.5) // band width in cells
   // Cut-paper render: strands drawn as one solid region for paper cutting.
   const [cutPaper, setCutPaper] = useState(false)
   const [cutWidth, setCutWidth] = useState(0.1)          // strand width, fraction of edge length
@@ -407,6 +409,8 @@ export default function App() {
           kuficGlobal={kuficGlobal}
           kuficSeed={kuficSeed}
           kuficInk={kuficInk}
+          kuficOutline={kuficOutline}
+          kuficOutlineWidth={kuficOutlineWidth}
           starFill={starFill && !isRosette}
           laceria={laceria}
           hideTiling={!showTilingGuide}
@@ -947,6 +951,29 @@ export default function App() {
                         </div>
                       </div>
                     </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Outline</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          <button id="kufic-outline-none" className={kuficOutline === 'none' ? 'active' : ''} onClick={() => setKuficOutline('none')}>None</button>
+                          <button id="kufic-outline-line" className={kuficOutline === 'line' ? 'active' : ''} onClick={() => setKuficOutline('line')}
+                            title="Thin black line round every tile">Line</button>
+                          <button id="kufic-outline-band" className={kuficOutline === 'band' ? 'active' : ''} onClick={() => setKuficOutline('band')}
+                            title="Black band along every tile edge">Band</button>
+                        </div>
+                      </div>
+                    </div>
+                    {kuficOutline === 'band' && (
+                      <div className="prop-row prop-row-sub">
+                        <span className="prop-label">Width</span>
+                        <div className="prop-control">
+                          <input id="kufic-outline-width-slider" type="range" min={0.1} max={1.5} step={0.05}
+                            title="Band width in cells (0.5 = same as a corridor)"
+                            value={kuficOutlineWidth} onChange={e => setKuficOutlineWidth(Number(e.target.value))} />
+                        </div>
+                        <span className="prop-value">{kuficOutlineWidth.toFixed(2)}</span>
+                      </div>
+                    )}
                     <div className="prop-section" />
                   </>
                 )}

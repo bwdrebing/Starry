@@ -324,6 +324,9 @@ stay equal everywhere (BD rejected warped spoke/ring grids for this reason).
 - **Glyphs** — *Repeat* stamps one maze per class (cached); *Vary* (and Global)
   seed per tile from the centroid. Reshuffle changes the seed (default 1).
 - **Ink** (Style) — gold or each tile's palette colour.
+- **Outline** (Style) — None, Line (black, a twelfth of a cell) or Band (black,
+  `kuficOutlineWidth` cells wide, centred on every tile edge; 0.5 matches a
+  corridor). Drawn over the corridors; not part of the cut-paper region.
 - **Cut paper** — the ink is the paper: tile outlines plus reversed corridor
   outlines from `buildCutRegion` (dead ends pushed out `s/4` to mimic square
   caps). Cut-paper Width / Frame controls are hidden for Kufic.
@@ -464,7 +467,7 @@ All state lives in `App`. Key controls:
 | Per side | `perSideTheta`, `sideThetaDeg` | Separate θ per polygon class |
 | Guides | `showTilingGuide`, `showAmbo` | Tiling outlines on/off; midpoint (ambo) lines |
 | Regions | `regionFill` | Celtic and Edge arcs: two-colour faces |
-| Cells / Straight / Frame / Symmetric / Glyphs / Lattice / Reshuffle / Ink | `kuficCells`, `kuficStraight`, `kuficFrame`, `kuficSymmetric`, `kuficVary`, `kuficGlobal`, `kuficSeed`, `kuficInk` | Kufic labyrinth controls |
+| Cells / Straight / Frame / Symmetric / Glyphs / Lattice / Reshuffle / Ink | `kuficCells`, `kuficStraight`, `kuficFrame`, `kuficSymmetric`, `kuficVary`, `kuficGlobal`, `kuficSeed`, `kuficInk`, `kuficOutline`, `kuficOutlineWidth` | Kufic labyrinth controls |
 | Render | `cutPaper` | Lines, or the motif as one solid cut-paper region |
 | Width | `cutWidth` | Cut-paper strand width (fraction of reference edge length) |
 | Frame / Thickness / Ratio / Orient / Size | `cutFrameShape`, `cutFrameWidth`, `cutFrameRatio`, `cutFramePortrait`, `cutFrameSize` | Cut-paper frame: none, patch outline, rectangle (standard ratios) or circle |

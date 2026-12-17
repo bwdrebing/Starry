@@ -1024,4 +1024,24 @@ test.describe('kufic labyrinth', () => {
     await page.waitForTimeout(150)
     expect(await canvasSnapshot(page)).toMatchSnapshot('kufic-488-cut-paper.png')
   })
+
+  test('4.8.8 — black outline band', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await kufic(page, '1-Uniform: 4.8² — Truncated Square')
+    await openTab(page, 2)
+    await page.locator('#kufic-outline-band').click()
+    await page.waitForTimeout(80)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('kufic-488-outline-band.png')
+  })
+
+  test('4.8.8 — black outline line', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await kufic(page, '1-Uniform: 4.8² — Truncated Square')
+    await openTab(page, 2)
+    await page.locator('#kufic-outline-line').click()
+    await page.waitForTimeout(80)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('kufic-488-outline-line.png')
+  })
 })
