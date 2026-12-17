@@ -140,7 +140,7 @@ TILINGS.push(...TILINGS
 export default function App() {
   const canvasRef = useRef(null)
   const [tilingIndex, setTilingIndex] = useState(0)
-  const [motifType, setMotifType] = useState('hankin') // 'hankin' | 'rosette' | 'celtic' | 'truchet' | 'edge'
+  const [motifType, setMotifType] = useState('hankin') // 'hankin' | 'rosette' | 'celtic' | 'truchet' | 'edge' | 'kufic'
   const [showMotif, setShowMotif] = useState(true)
   const [thetaDeg, setThetaDeg] = useState(45)
   const [parquetDirection, setParquetDirection] = useState('none')
@@ -176,6 +176,15 @@ export default function App() {
   const [subDepth, setSubDepth] = useState(2)           // subdivision: extra levels
   const [edgeWeave, setEdgeWeave] = useState(false)       // allow crossings, woven over/under
   const [rosetteQ, setRosetteQ] = useState(1)             // rosette petals: 0 = plain star, 1 = Lee rosette
+  // Kufic labyrinth: packed square cells per tile, maze corridors at half a cell.
+  const [kuficCells, setKuficCells] = useState(5)           // cells per reference edge length
+  const [kuficStraight, setKuficStraight] = useState(0.8)   // maze straightness bias
+  const [kuficFrame, setKuficFrame] = useState(true)        // solid frame per tile (off: even bands across edges)
+  const [kuficSymmetric, setKuficSymmetric] = useState(true) // rotationally symmetric glyphs
+  const [kuficVary, setKuficVary] = useState(false)         // a different maze in every tile
+  const [kuficGlobal, setKuficGlobal] = useState(false)     // one axis-aligned lattice for the whole patch
+  const [kuficSeed, setKuficSeed] = useState(1)
+  const [kuficInk, setKuficInk] = useState('gold')          // 'gold' | 'tiles'
   // Cut-paper render: strands drawn as one solid region for paper cutting.
   const [cutPaper, setCutPaper] = useState(false)
   const [cutWidth, setCutWidth] = useState(0.1)          // strand width, fraction of edge length
@@ -212,6 +221,7 @@ export default function App() {
   const isCeltic        = motifType === 'celtic'
   const isEdgeTruchet   = motifType === 'edge'
   const isRosette       = motifType === 'rosette'
+  const isKufic         = motifType === 'kufic'
 
   const thetaBySides = useMemo(() => {
     if (!perSideTheta || parquetDirection !== 'none') return null
@@ -388,6 +398,14 @@ export default function App() {
           cutPaper={cutPaper && !isAnyTruchet}
           cutWidth={cutWidth}
           cutFrame={cutFrame}
+          kuficCells={kuficCells}
+          kuficStraight={kuficStraight}
+          kuficFrame={kuficFrame}
+          kuficSymmetric={kuficSymmetric}
+          kuficVary={kuficVary}
+          kuficGlobal={kuficGlobal}
+          kuficSeed={kuficSeed}
+          kuficInk={kuficInk}
           starFill={starFill && !isRosette}
           laceria={laceria}
           hideTiling={!showTilingGuide}
@@ -509,6 +527,11 @@ export default function App() {
                         onClick={() => { setMotifType('edge'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
                         Edge arcs
                       </button>
+                      <button id="motif-kufic" className={motifType === 'kufic' ? 'active' : ''}
+                        title="Square-Kufic labyrinth: a maze of even-width corridors in every tile"
+                        onClick={() => { setMotifType('kufic'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
+                        Kufic
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -581,6 +604,82 @@ export default function App() {
                           onClick={() => setRegionFill(v => !v)}
                           aria-label="Two-colour regions" title="Colour the faces between arcs in two colours">
                           <span className="toggle-knob" />
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {isKufic && (
+                  <>
+                    <div className="prop-row">
+                      <span className="prop-label">Cells</span>
+                      <div className="prop-control">
+                        <input id="kufic-cells-slider" type="range" min={2} max={12} step={1}
+                          title="Cell size: cells per tile edge (one size for the whole tiling)"
+                          value={kuficCells} onChange={e => setKuficCells(Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{kuficCells}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Straight</span>
+                      <div className="prop-control">
+                        <input id="kufic-straight-slider" type="range" min={0} max={1} step={0.05}
+                          title="How strongly corridors keep going straight"
+                          value={kuficStraight} onChange={e => setKuficStraight(Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{kuficStraight.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Frame</span>
+                      <div className="prop-control">
+                        <button id="kufic-frame-toggle"
+                          className={`toggle-switch${kuficFrame ? ' on' : ''}`}
+                          onClick={() => setKuficFrame(v => !v)}
+                          aria-label="Solid frame round each tile (off: even bands across tile edges)" title="Solid frame round each tile (off: even bands across tile edges)">
+                          <span className="toggle-knob" />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Symmetric</span>
+                      <div className="prop-control">
+                        <button id="kufic-sym-toggle"
+                          className={`toggle-switch${kuficSymmetric ? ' on' : ''}`}
+                          onClick={() => setKuficSymmetric(v => !v)}
+                          aria-label="Rotationally symmetric mazes where the tile allows" title="Rotationally symmetric mazes where the tile allows">
+                          <span className="toggle-knob" />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Glyphs</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          <button id="kufic-repeat" className={!kuficVary ? 'active' : ''} onClick={() => setKuficVary(false)}
+                            title="One maze per tile shape, stamped on every copy">Repeat</button>
+                          <button id="kufic-vary" className={kuficVary ? 'active' : ''} onClick={() => setKuficVary(true)}
+                            title="A different maze in every tile">Vary</button>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Lattice</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          <button id="kufic-lattice-tile" className={!kuficGlobal ? 'active' : ''} onClick={() => setKuficGlobal(false)}
+                            title="Each tile shape gets the square lattice that fits it best">Per tile</button>
+                          <button id="kufic-lattice-global" className={kuficGlobal ? 'active' : ''} onClick={() => setKuficGlobal(true)}
+                            title="One axis-aligned lattice for the whole pattern, so corridors line up across tiles">Global</button>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Random</span>
+                      <div className="prop-control">
+                        <button id="kufic-reshuffle" className="action-btn"
+                          onClick={() => setKuficSeed(s => (s * 1103515245 + 12345) % 2147483647 || 1)}>
+                          Reshuffle
                         </button>
                       </div>
                     </div>
@@ -835,7 +934,23 @@ export default function App() {
                   </>
                 )}
 
-                {!isAnyTruchet && !isEdgeTruchet && (
+                {isKufic && (
+                  <>
+                    <div className="prop-row">
+                      <span className="prop-label">Ink</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          <button id="kufic-ink-gold" className={kuficInk === 'gold' ? 'active' : ''} onClick={() => setKuficInk('gold')}>Gold</button>
+                          <button id="kufic-ink-tiles" className={kuficInk === 'tiles' ? 'active' : ''} onClick={() => setKuficInk('tiles')}
+                            title="Each tile in its palette colour">Tiles</button>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="prop-section" />
+                  </>
+                )}
+
+                {!isAnyTruchet && !isEdgeTruchet && !isKufic && (
                   <>
                     {!isCeltic && (
                       <div className="prop-row">
@@ -1130,7 +1245,10 @@ export default function App() {
                         </div>
                       </div>
                     </div>
-                    {cutPaper && (
+                    {cutPaper && isKufic && showMotif && (
+                      <div className="empty-hint">Kufic cuts the ink as paper; the corridors are the holes</div>
+                    )}
+                    {cutPaper && !(isKufic && showMotif) && (
                       <>
                         <div className="prop-row prop-row-sub">
                           <span className="prop-label">Width</span>

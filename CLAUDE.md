@@ -248,7 +248,7 @@ joins points on tile edges, so strands flow from tile to tile.
 - **Export** — `getEdgeTruchetSVG` emits plain Béziers as `C` path commands,
   ribbons / gapped strands as polylines and stub dots as `<circle>`s.
 
-The canvas takes `motifType` (`'hankin'` | `'rosette'` | `'celtic'` | `'truchet'` | `'edge'`) and `edgePoints`,
+The canvas takes `motifType` (`'hankin'` | `'rosette'` | `'celtic'` | `'truchet'` | `'edge'` | `'kufic'`) and `edgePoints`,
 `edgeSeed`, `edgeStyle` (`'line'` | `'ribbon'`), `edgeWidth`, `edgeWeave`. The
 vertex Truchet (`truchet` / `squareTruchet` configs) is untouched; Hankin
 output is unchanged (parquet handles are hidden while Edge arcs is active).
@@ -286,7 +286,40 @@ Taprats), built from the Hankin edge rays so straps leave every edge midpoint at
   centreline (gapped under crossings) go through the same path. Star fill
   follows Hankin geometry, so its control is hidden while Rosette is active.
 
-### 7. Motif extras (quick wins from the Dec 2026 motif research)
+### 6c. Kufic labyrinth (`src/kufic.js`)
+
+Motif → Type → **Kufic**: a square-Kufic maze in every tile. Every tile is
+filled with ink and ground-coloured corridors are carved into it. Corridor and
+ink band are both half a cell wide, and the lattice is never warped, so widths
+stay equal everywhere (BD rejected warped spoke/ring grids for this reason).
+
+- **Cells** — one cell size per tiling, `s = referenceEdgeLength / k` (Cells
+  slider, 2–12, default 5). Each tile packs undistorted squares: a cell is kept
+  when its centre is inside the tile and at least `0.75 s` (Frame on) or
+  `0.5 s` (Frame off) from every edge. Frame off makes the ink band across a
+  shared edge `s/2`, like every other band. Corridors are clipped to a mitred
+  inset of the tile (`0.5 s` / `0.25 s`).
+- **Lattice choice** — per tile class (translates share a class: key is the
+  sorted vertex list relative to the vertex centroid), every edge direction
+  mod 90° × four half-cell offsets is tried; most cells wins. *Global* lattice
+  instead uses one axis-aligned lattice through the origin so corridors line up
+  across tiles.
+- **Maze** — seeded DFS with a straightness bias (Straight, default 0.8).
+  *Symmetric* prefers lattices whose cell set is invariant under the two
+  mirrors (D2), a half turn or one mirror, and carves whole orbits. Quarter
+  turns are deliberately excluded: a C4 maze on a small grid is a swastika. A
+  union-find keeps the corridors a forest, so the ink is always one piece
+  (cut paper depends on it). Edges are chained into polylines through
+  degree-2 cells; lone cells draw as an `s/2` square.
+- **Glyphs** — *Repeat* stamps one maze per class (cached); *Vary* (and Global)
+  seed per tile from the centroid. Reshuffle changes the seed (default 1).
+- **Ink** (Style) — gold or each tile's palette colour.
+- **Cut paper** — the ink is the paper: tile outlines plus reversed corridor
+  outlines from `buildCutRegion` (dead ends pushed out `s/4` to mimic square
+  caps). Cut-paper Width / Frame controls are hidden for Kufic.
+  `buildCutRegion` treats near-zero-area walks (a tree's down-and-back walk)
+  as outer walks; before, they could be shrunk away as bounded faces.
+- **SVG** — ink paths, then corridors in a `clip-path` group.
 
 ### 7. Cut-paper render (`src/cutPaper.js`)
 
@@ -421,6 +454,7 @@ All state lives in `App`. Key controls:
 | Per side | `perSideTheta`, `sideThetaDeg` | Separate θ per polygon class |
 | Guides | `showTilingGuide`, `showAmbo` | Tiling outlines on/off; midpoint (ambo) lines |
 | Regions | `regionFill` | Celtic and Edge arcs: two-colour faces |
+| Cells / Straight / Frame / Symmetric / Glyphs / Lattice / Reshuffle / Ink | `kuficCells`, `kuficStraight`, `kuficFrame`, `kuficSymmetric`, `kuficVary`, `kuficGlobal`, `kuficSeed`, `kuficInk` | Kufic labyrinth controls |
 | Render | `cutPaper` | Lines, or the motif as one solid cut-paper region |
 | Width | `cutWidth` | Cut-paper strand width (fraction of reference edge length) |
 | Frame / Thickness / Ratio / Orient / Size | `cutFrameShape`, `cutFrameWidth`, `cutFrameRatio`, `cutFramePortrait`, `cutFrameSize` | Cut-paper frame: none, patch outline, rectangle (standard ratios) or circle |
@@ -475,6 +509,7 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 | `src/spiral.js` | Spiral Truchet arcs: polyline sampling and spiral-boundary occlusion |
 | `src/celtic.js` | Celtic knot motif: medial-graph pieces, weave trimming, breaklines, random/symmetric breaks |
 | `src/rosette.js` | Lee rosettes in regular 7+-gons: shoulder/petal construction, offset bands, polyline weave |
+| `src/kufic.js` | Kufic labyrinth: packed square cells per tile, symmetric maze carve, clipped corridors |
 | `src/edgeTruchet.js` | Edge-arc Truchet for any tiling: edge points, matchings, Bézier arcs, ribbons, weave |
 | `src/cutPaper.js` | Cut-paper render: centreline network → one mitred region (planar faces + offset) |
 | `src/penrose.js` | Quasi-periodic tiling via de Bruijn multigrid |
