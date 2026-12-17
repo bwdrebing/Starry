@@ -248,7 +248,7 @@ joins points on tile edges, so strands flow from tile to tile.
 - **Export** — `getEdgeTruchetSVG` emits plain Béziers as `C` path commands,
   ribbons / gapped strands as polylines and stub dots as `<circle>`s.
 
-The canvas takes `motifType` (`'hankin'` | `'rosette'` | `'celtic'` | `'truchet'` | `'edge'`) and `edgePoints`,
+The canvas takes `motifType` (`'hankin'` | `'rosette'` | `'celtic'` | `'truchet'` | `'edge'` | `'islimi'`) and `edgePoints`,
 `edgeSeed`, `edgeStyle` (`'line'` | `'ribbon'`), `edgeWidth`, `edgeWeave`. The
 vertex Truchet (`truchet` / `squareTruchet` configs) is untouched; Hankin
 output is unchanged (parquet handles are hidden while Edge arcs is active).
@@ -370,8 +370,88 @@ A-series 1:√2, 9:16), long side : short side, with a portrait/landscape toggle
   makes neighbouring tiles agree. Odd k on non-bipartite tilings and terminal
   stubs leave small seams.
 
-SVG export writes star fills / Celtic / Edge-arc regions in a `<g id="fills">` group and
+SVG export writes star fills / Celtic / Edge-arc / zellij regions in a `<g id="fills">` group and
 lacería centrelines in `<g id="centre">`.
+
+### 7a. Filled regions (`src/regions.js`) and islimi (`src/islimi.js`)
+
+**Regions (zellij colouring)** — Style → Fill → **Regions**, for Hankin and
+Islimi. `getHankinRegions(shapes, hankinArgs)` takes the *thin* Hankin
+centrelines (thick/overlap flags ignored) plus the patch boundary
+(`patchBoundary`: edges used by one tile only), nodes them into a planar graph
+(split at crossings, T-junctions and shared endpoints; grid-bucketed pair
+tests; split points snapped at `refLen·1e-3`) and traces every face. The
+largest walk is always an outer one; walks with its area sign are dropped, the
+rest are the bounded faces, rewound to positive area. Flat corners and
+zero-width spikes (dangling rays that stop on a tile edge) are removed for
+classification only. Faces are classed by `corners|round(area/refLen²·200)`
+and classes numbered by decreasing area, so colours (`ZELLIJ_COLORS`) do not
+depend on tile order. Cached per shapes array + argument list. `hankinArgs`
+is the getHankinSegments argument list after `shapes`; AntwerpCanvas builds it
+with `hankinArgs(time, speed)`. (PR #58's `cutPaper.js` has its own copy of
+the noding/face walk; worth merging into `regions.js` once both land.)
+
+**Islimi** — Motif → Type → **Islimi**: arabesque vines grown inside every
+region, with the Hankin straps drawn over them (all Hankin Style controls
+apply). Per face, `growFace` runs a greedy largest-empty-circle packing on a
+~30×30 distance field (distance to the outline less a margin of half the strap
+width plus a gap; after Wong et al. 1998, simplified):
+
+1. Main spiral at the deepest point, outer radius 0.55 × free radius, coiling
+   inward (`r ∝ (1 − 0.86 s)^1.25`) to a gold bud; its free outer end gets a
+   terminal leaf.
+2. Side spirals while the deepest point is ≥ Detail × main radius: radius 0.8 ×
+   free radius, opposite chirality to the vine point they join, linked by a
+   cubic S-stem leaving the vine along its tangent and entering the spiral
+   along its start direction (G1 joins). Stems that would cross the outline
+   are dropped.
+3. Tendrils: pockets out of a leaf's reach (≥ 2.5 × their radius from the
+   vine, e.g. star points) get a small curl on a long stem, kept only if the
+   stem stays clear of the outline and earlier growth.
+4. Leaves (rumi): remaining pockets get an asymmetric curled leaf rooted on the
+   nearest vine point, leaning along the vine; three lean angles × four sizes
+   are tried before the pocket is given up.
+
+Every element carves the field, so later growth keeps a gap. Results are cached
+per **translation**-normalised face outline (`faceKey`, quantised at
+`refLen·2e-3`), so periodic tilings repeat exactly; rotated copies (Penrose)
+recompute. RNG is mulberry32 seeded by the global seed and the face key; seed
+1 by default (deterministic snapshots), Reshuffle changes it. A full-canvas
+Penrose patch takes ~1 s to grow; pan/zoom reuses the cached result.
+`getIslimi` returns one item per face as `{ local, dx, dy }`: the cached
+growth plus a translation, never copied. `drawIslimi` builds one `Path2D`
+per colour per distinct face (`facePaths`, WeakMap) and stamps it with
+`setTransform`, so a redraw does not walk the points again (Vase on a dense
+4.8.8 patch has ~5 M points; merging them into one path per frame froze the
+page). SVG export expands the instances (`placedBatches`).
+
+**Styles** (`islimiStyle`, `ISLIMI_STYLES`), after the clip-art styles in
+Wong, Zongker & Salesin, "Computer-Generated Floral Ornament" (SIGGRAPH 1998).
+Each style keeps the same placement loop and swaps the elements and palette;
+a style may carry a `ground` (filled over each region when Fill → Regions is
+off) and a `straps` colour. Growth output is
+`{ strokes: [{pts, w0, w1, color}], shapes: [{pts, fill, stroke}], dots }`
+with colours as palette keys; strokes with `w0`/`w1` > 0 are drawn as tapered
+filled outlines.
+
+- `vine` — the original green vine, gold buds, rumi leaves.
+- `bamboo` (UI label *Spirals*, fig. 12) — equal-angle (logarithmic) spirals
+  in ivory, tapering from the outer end to a hairline; each child turns
+  opposite to its parent; every pocket down to a small floor gets its own
+  spiral (no leaves). **Filigree** (`islimiFiligree`, fig. 13) reverses the
+  taper so spirals thicken toward the centre.
+- `vase` (fig. 9) — white on a red ground: chrysanthemum rosettes (two rings
+  of narrow petals and a disc) on hairline stems, hairline tendril spirals,
+  and hook-and-teardrop fillers in leftover space.
+- `blossom` (fig. 10) — cream ground, dark straps: flowers alternate a blue
+  three-petal flower with an orange centre and a pink five-petal flower,
+  with narrow dark leaves and double-teardrop marks as fillers.
+
+Controls: Style, Filigree (Spirals only), Turns (`islimiTurns`, 0.5–3),
+Detail (`islimiDetail`, 0.15–0.8, lower is busier), Leaves, Straps (hide the
+Hankin lines), Reshuffle (`islimiSeed`). SVG export writes
+`<g id="islimi" data-style=…>` (one path per colour, dot circles) and the
+style ground in `<g id="fills">`.
 
 Tests: `setSlider` in `canvas.spec.js` assigns `el.value` directly, which
 React's value tracker swallows, so it does not change state (e.g.
@@ -421,6 +501,10 @@ All state lives in `App`. Key controls:
 | Per side | `perSideTheta`, `sideThetaDeg` | Separate θ per polygon class |
 | Guides | `showTilingGuide`, `showAmbo` | Tiling outlines on/off; midpoint (ambo) lines |
 | Regions | `regionFill` | Celtic and Edge arcs: two-colour faces |
+| Fill → Regions | `zellijFill` | Hankin / Islimi: colour every region between the straps by shape class |
+| Type → Islimi | `motifType = 'islimi'` | Arabesque vines in every region, straps on top |
+| Style / Filigree | `islimiStyle`, `islimiFiligree` | Islimi look: Vine, Spirals (+ reversed taper), Vase, Blossom |
+| Turns / Detail / Leaves / Straps / Reshuffle | `islimiTurns`, `islimiDetail`, `islimiLeaves`, `islimiStraps`, `islimiSeed` | Islimi controls |
 | Render | `cutPaper` | Lines, or the motif as one solid cut-paper region |
 | Width | `cutWidth` | Cut-paper strand width (fraction of reference edge length) |
 | Frame / Thickness / Ratio / Orient / Size | `cutFrameShape`, `cutFrameWidth`, `cutFrameRatio`, `cutFramePortrait`, `cutFrameSize` | Cut-paper frame: none, patch outline, rectangle (standard ratios) or circle |
@@ -476,6 +560,8 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 | `src/celtic.js` | Celtic knot motif: medial-graph pieces, weave trimming, breaklines, random/symmetric breaks |
 | `src/rosette.js` | Lee rosettes in regular 7+-gons: shoulder/petal construction, offset bands, polyline weave |
 | `src/edgeTruchet.js` | Edge-arc Truchet for any tiling: edge points, matchings, Bézier arcs, ribbons, weave |
+| `src/regions.js` | Planar face extraction from Hankin centrelines; zellij region classes and colours |
+| `src/islimi.js` | Islimi arabesque infill: spirals, stems, tendrils, leaves per region |
 | `src/cutPaper.js` | Cut-paper render: centreline network → one mitred region (planar faces + offset) |
 | `src/penrose.js` | Quasi-periodic tiling via de Bruijn multigrid |
 | `src/girih.js` | Periodic girih tilings (decagon / hexagon / bow tie) |

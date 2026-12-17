@@ -140,7 +140,7 @@ TILINGS.push(...TILINGS
 export default function App() {
   const canvasRef = useRef(null)
   const [tilingIndex, setTilingIndex] = useState(0)
-  const [motifType, setMotifType] = useState('hankin') // 'hankin' | 'rosette' | 'celtic' | 'truchet' | 'edge'
+  const [motifType, setMotifType] = useState('hankin') // 'hankin' | 'rosette' | 'celtic' | 'truchet' | 'edge' | 'islimi'
   const [showMotif, setShowMotif] = useState(true)
   const [thetaDeg, setThetaDeg] = useState(45)
   const [parquetDirection, setParquetDirection] = useState('none')
@@ -190,6 +190,14 @@ export default function App() {
   }), [cutFrameShape, cutFrameWidth, cutFrameRatio, cutFramePortrait, cutFrameSize])
   // Motif research quick wins
   const [starFill, setStarFill] = useState(false)           // Hankin: fill each tile's central star
+  const [zellijFill, setZellijFill] = useState(false)       // Hankin / islimi: colour every region by shape class
+  const [islimiTurns, setIslimiTurns] = useState(1.5)       // islimi: spiral turns
+  const [islimiDetail, setIslimiDetail] = useState(0.22)    // islimi: smallest side spiral, fraction of the main one
+  const [islimiLeaves, setIslimiLeaves] = useState(true)    // islimi: leaves in leftover pockets
+  const [islimiSeed, setIslimiSeed] = useState(1)           // islimi: random seed (fixed default → deterministic)
+  const [islimiStraps, setIslimiStraps] = useState(true)    // islimi: draw the Hankin straps over the vines
+  const [islimiStyle, setIslimiStyle] = useState('vine')     // islimi: 'vine' | 'bamboo' | 'vase' | 'blossom'
+  const [islimiFiligree, setIslimiFiligree] = useState(false) // islimi Spirals: reversed taper
   const [laceria, setLaceria] = useState(false)             // Hankin thick: inlaid centreline
   const [showTilingGuide, setShowTilingGuide] = useState(true)
   const [showAmbo, setShowAmbo] = useState(false)           // midpoint-to-midpoint guide lines
@@ -211,6 +219,7 @@ export default function App() {
   const isSquareTruchet = effectiveConfig === 'squareTruchet'
   const isCeltic        = motifType === 'celtic'
   const isEdgeTruchet   = motifType === 'edge'
+  const isIslimi        = motifType === 'islimi'
   const isRosette       = motifType === 'rosette'
 
   const thetaBySides = useMemo(() => {
@@ -389,6 +398,14 @@ export default function App() {
           cutWidth={cutWidth}
           cutFrame={cutFrame}
           starFill={starFill && !isRosette}
+          zellijFill={zellijFill}
+          islimiTurns={islimiTurns}
+          islimiDetail={islimiDetail}
+          islimiLeaves={islimiLeaves}
+          islimiSeed={islimiSeed}
+          islimiStraps={islimiStraps}
+          islimiStyle={islimiStyle}
+          islimiFiligree={islimiFiligree}
           laceria={laceria}
           hideTiling={!showTilingGuide}
           showAmbo={showAmbo}
@@ -509,6 +526,10 @@ export default function App() {
                         onClick={() => { setMotifType('edge'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
                         Edge arcs
                       </button>
+                      <button id="motif-islimi" className={motifType === 'islimi' ? 'active' : ''} title="Islimi (arabesque vines between the straps)"
+                        onClick={() => { setMotifType('islimi'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
+                        Islimi
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -581,6 +602,90 @@ export default function App() {
                           onClick={() => setRegionFill(v => !v)}
                           aria-label="Two-colour regions" title="Colour the faces between arcs in two colours">
                           <span className="toggle-knob" />
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {isIslimi && (
+                  <>
+                    <div className="prop-row">
+                      <span className="prop-label">Style</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          {[
+                            ['vine', 'Vine', 'Rumi vine: spirals, curled leaves, gold buds'],
+                            ['bamboo', 'Spirals', 'Bamboo spirals: tapered equal-angle spirals (Wong et al. fig. 12)'],
+                            ['vase', 'Vase', 'Chinese vase: white rosettes and hooks on red (Wong et al. fig. 9)'],
+                            ['blossom', 'Blossom', 'Flowers and leaves on a pale ground (Wong et al. fig. 10)'],
+                          ].map(([k, label, title]) => (
+                            <button key={k} id={`islimi-style-${k}`} title={title}
+                              className={islimiStyle === k ? 'active' : ''}
+                              onClick={() => setIslimiStyle(k)}>{label}</button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    {islimiStyle === 'bamboo' && (
+                      <div className="prop-row prop-row-sub">
+                        <span className="prop-label">Filigree</span>
+                        <div className="prop-control">
+                          <button id="islimi-filigree-toggle"
+                            className={`toggle-switch${islimiFiligree ? ' on' : ''}`}
+                            onClick={() => setIslimiFiligree(v => !v)}
+                            aria-label="Filigree" title="Reverse the stroke taper: thin outside, heavy at the centre">
+                            <span className="toggle-knob" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                    <div className="prop-row">
+                      <span className="prop-label">Turns</span>
+                      <div className="prop-control">
+                        <input id="islimi-turns-slider" type="range" min={0.5} max={3} step={0.25}
+                          title="How far each spiral coils"
+                          value={islimiTurns} onChange={e => setIslimiTurns(Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{islimiTurns.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Detail</span>
+                      <div className="prop-control">
+                        <input id="islimi-detail-slider" type="range" min={0.15} max={0.8} step={0.05}
+                          title="Smallest side spiral, as a fraction of the main one (lower = busier)"
+                          value={islimiDetail} onChange={e => setIslimiDetail(Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{islimiDetail.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Leaves</span>
+                      <div className="prop-control">
+                        <button id="islimi-leaves-toggle"
+                          className={`toggle-switch${islimiLeaves ? ' on' : ''}`}
+                          onClick={() => setIslimiLeaves(v => !v)}
+                          aria-label="Leaves" title="Rumi leaves in the leftover pockets">
+                          <span className="toggle-knob" />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Straps</span>
+                      <div className="prop-control">
+                        <button id="islimi-straps-toggle"
+                          className={`toggle-switch${islimiStraps ? ' on' : ''}`}
+                          onClick={() => setIslimiStraps(v => !v)}
+                          aria-label="Straps" title="Draw the Hankin straps over the vines">
+                          <span className="toggle-knob" />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Random</span>
+                      <div className="prop-control">
+                        <button id="islimi-reshuffle" className="action-btn"
+                          onClick={() => setIslimiSeed(s => (s * 1103515245 + 12345) % 2147483647 || 1)}>
+                          Reshuffle
                         </button>
                       </div>
                     </div>
@@ -1105,9 +1210,14 @@ export default function App() {
                       <span className="prop-label">Fill</span>
                       <div className="prop-control">
                         <div className="seg-ctrl">
-                          <button className={!starFill ? 'active' : ''} onClick={() => setStarFill(false)}>None</button>
-                          <button id="star-fill-on" className={starFill ? 'active' : ''} onClick={() => setStarFill(true)}
+                          <button className={!starFill && !zellijFill ? 'active' : ''}
+                            onClick={() => { setStarFill(false); setZellijFill(false) }}>None</button>
+                          <button id="star-fill-on" className={starFill ? 'active' : ''}
+                            onClick={() => { setStarFill(true); setZellijFill(false) }}
                             title="Fill each tile's central star">Stars</button>
+                          <button id="region-fill-on" className={zellijFill ? 'active' : ''}
+                            onClick={() => { setZellijFill(true); setStarFill(false) }}
+                            title="Zellij: colour every region between the straps by its shape">Regions</button>
                         </div>
                       </div>
                     </div>
