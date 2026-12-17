@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useMemo } from 'react'
 import StarryCanvas from './StarryCanvas'
 import AntwerpCanvas from './AntwerpCanvas'
 import TilingThumbnail from './TilingThumbnail'
@@ -12,13 +12,33 @@ const TILING_GROUPS = [
   { label: '3-Uniform',      prefix: '3-Uniform' },
   { label: 'Quasi-periodic', prefix: 'Quasi-periodic' },
   { label: 'Girih',          prefix: 'Girih' },
+  { label: 'Dual 1-Uniform (Laves)', prefix: 'Dual 1-Uniform' },
+  { label: 'Dual 2-Uniform', prefix: 'Dual 2-Uniform' },
+  { label: 'Dual 3-Uniform', prefix: 'Dual 3-Uniform' },
+  { label: 'Subdivision',    prefix: 'Subdivision' },
 ]
+
+// Bonner's pattern families (Islamic Geometric Patterns, 2017), named by the
+// angle at which two strands cross at an edge midpoint. In Starry θ is
+// measured from the edge's inward normal, so that crossing angle is 2θ:
+// acute 36°, median 72°, obtuse 108°. Two-point patterns split each
+// crossing into two points along the edge, which is the Inset control.
+const BONNER_PRESETS = [
+  { key: 'acute',  label: 'Acute',  theta: 18, delta: 0,    title: 'Acute: strands cross at 36°' },
+  { key: 'median', label: 'Median', theta: 36, delta: 0,    title: 'Median: strands cross at 72°' },
+  { key: 'obtuse', label: 'Obtuse', theta: 54, delta: 0,    title: 'Obtuse: strands cross at 108°' },
+  { key: 'two',    label: '2-point', theta: 36, delta: 0.4, title: 'Two-point: two crossings per edge' },
+]
+
+// Polygon class names for the per-side θ sliders.
+const SIDE_NAMES = { 3: 'Tri', 4: 'Quad', 5: 'Pent', 6: 'Hex', 7: 'Hept', 8: 'Oct', 9: '9-gon', 10: 'Dec', 12: 'Dodec' }
 
 function tilingShortLabel(label) {
   return label
-    .replace(/^\d+-Uniform:\s*/, '')
+    .replace(/^(Dual )?\d+-Uniform:\s*/, '')
     .replace(/^Quasi-periodic:\s*/, '')
     .replace(/^Girih:\s*/, '')
+    .replace(/^Subdivision:\s*/, '')
 }
 
 const TILINGS = [
@@ -74,12 +94,54 @@ const TILINGS = [
   { label: 'Girih: Decagons, Hexagons & Bowties',          config: 'girih-dhb' },
   { label: 'Girih: Rosette — radial, aperiodic',           config: 'girih-rosette' },
   { label: 'Girih: Wreath — radial, aperiodic',            config: 'girih-wreath' },
+  // ── Self-similar subdivision (substitution tilings, mixed scales) ────────
+  { label: 'Subdivision: Penrose — finer at centre',       config: 'sub-penrose-centre' },
+  { label: 'Subdivision: Penrose — finer at rim',          config: 'sub-penrose-rim' },
+  { label: 'Subdivision: Penrose — random depth',          config: 'sub-penrose-random' },
+  { label: 'Subdivision: Penrose — uniform',               config: 'sub-penrose-uniform' },
+  { label: 'Subdivision: Squares — finer at centre',       config: 'sub-square-centre' },
+  { label: 'Subdivision: Squares — random depth',          config: 'sub-square-random' },
+  { label: 'Subdivision: Triangles — finer at centre',     config: 'sub-triangle-centre' },
+  { label: 'Subdivision: Triangles — random depth',        config: 'sub-triangle-random' },
 ]
+
+// ── Duals ────────────────────────────────────────────────────────────────────
+// Each uniform tiling's dual joins the centres of adjacent tiles (src/dual.js).
+// The duals of 3⁶, 4⁴ and 6³ are 6³, 4⁴ and 3⁶, already in the list above, so
+// they are left out. The Archimedean duals are the Laves tilings; their faces
+// are named by the vertex figure they surround (V3.6.3.6 etc.). Appended after
+// the base list so existing tiling indices are unchanged.
+const SELF_LISTED_DUALS = new Set(['3/m30/r(h2)', '4/m45/r(h1)', '6/m30/r(h1)'])
+// Antwerp stops these two after the seed patch (ErrorTransformNoChange), so
+// their duals would be a handful of faces; leave them out until the base
+// configs are fixed.
+const BROKEN_BASES = new Set(['6-3-3/m30/r(v3)', '3-3-6/r60/r(v4)'])
+// Built directly from 6³ (see src/dual.js): the trihexagonal config above
+// hits the same antwerp error.
+const DUAL_CONFIG_OVERRIDES = { '6-3-6/m30/r(v4)': 'dual:rhombille' }
+const LAVES_NAMES = {
+  '6-3-6/m30/r(v4)':  'V(3.6)² — Rhombille',
+  '6-4-3/m30/r(c2)':  'V3.4.6.4 — Deltoidal Trihexagonal',
+  '12-6,4/m30/r(c2)': 'V4.6.12 — Kisrhombille',
+  '12-3/m30/r(h3)':   'V3.12² — Triakis Triangular',
+  '8-4/m90/r(h4)':    'V4.8² — Tetrakis Square',
+  '4-3/m90/r(h2)':    'V3³.4² — Prismatic Pentagonal',
+  '6-3-3/r60/r(h5)':  'V3⁴.6 — Floret Pentagonal',
+}
+TILINGS.push(...TILINGS
+  .filter(t => /^\d-Uniform:/.test(t.label) && !SELF_LISTED_DUALS.has(t.config) && !BROKEN_BASES.has(t.config))
+  .map(t => {
+    const [kind, name] = t.label.split(/:\s*/)
+    return {
+      label: `Dual ${kind}: ${LAVES_NAMES[t.config] ?? name}`,
+      config: DUAL_CONFIG_OVERRIDES[t.config] ?? `dual:${t.config}`,
+    }
+  }))
 
 export default function App() {
   const canvasRef = useRef(null)
   const [tilingIndex, setTilingIndex] = useState(0)
-  const [motifType, setMotifType] = useState('hankin') // 'hankin' | 'truchet'
+  const [motifType, setMotifType] = useState('hankin') // 'hankin' | 'rosette' | 'celtic' | 'truchet' | 'edge'
   const [showMotif, setShowMotif] = useState(true)
   const [thetaDeg, setThetaDeg] = useState(45)
   const [parquetDirection, setParquetDirection] = useState('none')
@@ -100,6 +162,42 @@ export default function App() {
   const [bandWidth, setBandWidth] = useState(0.2)
   const [skip, setSkip] = useState(0)
   const [truchetSpiral, setTruchetSpiral] = useState(0)  // 0 = rings, ±1 = spiral chirality
+  const [celticRibbon, setCelticRibbon] = useState(true)
+  const [celticWidth, setCelticWidth] = useState(0.18)
+  const [celticTension, setCelticTension] = useState(0.66)
+  const [celticGap, setCelticGap] = useState(0.04)
+  const [breakProb, setBreakProb] = useState(0.2)
+  const [breakSymmetric, setBreakSymmetric] = useState(true)
+  const breakSeedRef = useRef(1)
+  // Edge-arc Truchet ("Truchet (edge arcs)") — works on every tiling.
+  const [edgePoints, setEdgePoints] = useState(1)         // connection points per edge
+  const [edgeSeed, setEdgeSeed] = useState(1)             // fixed default → deterministic first render
+  const [edgeStyle, setEdgeStyle] = useState('line')      // 'line' | 'ribbon'
+  const [edgeWidth, setEdgeWidth] = useState(0.5)         // ribbon width, fraction of point spacing
+  const [subDepth, setSubDepth] = useState(2)           // subdivision: extra levels
+  const [edgeWeave, setEdgeWeave] = useState(false)       // allow crossings, woven over/under
+  const [rosetteQ, setRosetteQ] = useState(1)             // rosette petals: 0 = plain star, 1 = Lee rosette
+  // Cut-paper render: strands drawn as one solid region for paper cutting.
+  const [cutPaper, setCutPaper] = useState(false)
+  const [cutWidth, setCutWidth] = useState(0.1)          // strand width, fraction of edge length
+  const [cutFrameShape, setCutFrameShape] = useState('outline') // 'none' | 'outline' | 'rect' | 'circle'
+  const [cutFrameWidth, setCutFrameWidth] = useState(0.1)  // frame thickness, fraction of edge length
+  const [cutFrameRatio, setCutFrameRatio] = useState('5:4')
+  const [cutFramePortrait, setCutFramePortrait] = useState(true)
+  const [cutFrameSize, setCutFrameSize] = useState(0.9)    // fraction of the largest frame the patch covers
+  const cutFrame = useMemo(() => ({
+    shape: cutFrameShape, width: cutFrameWidth, ratio: cutFrameRatio,
+    portrait: cutFramePortrait, size: cutFrameSize,
+  }), [cutFrameShape, cutFrameWidth, cutFrameRatio, cutFramePortrait, cutFrameSize])
+  // Motif research quick wins
+  const [starFill, setStarFill] = useState(false)           // Hankin: fill each tile's central star
+  const [laceria, setLaceria] = useState(false)             // Hankin thick: inlaid centreline
+  const [showTilingGuide, setShowTilingGuide] = useState(true)
+  const [showAmbo, setShowAmbo] = useState(false)           // midpoint-to-midpoint guide lines
+  const [perSideTheta, setPerSideTheta] = useState(false)   // separate θ per polygon class
+  const [sideThetaDeg, setSideThetaDeg] = useState({})      // side count → degrees
+  const [sideCounts, setSideCounts] = useState([])          // side counts in the current tiling
+  const [regionFill, setRegionFill] = useState(false) // two-colour faces (Celtic, Edge arcs)
   const [activeTab, setActiveTab] = useState('motif')
   const [tilingScrolled, setTilingScrolled] = useState(false)
   const [selectedTileIdx, setSelectedTileIdx] = useState(-1)
@@ -112,6 +210,25 @@ export default function App() {
   const effectiveConfig = isAnyTruchet ? currentTiling.truchetConfig : currentTiling.config
   const isTruchet       = effectiveConfig === 'truchet'
   const isSquareTruchet = effectiveConfig === 'squareTruchet'
+  const isCeltic        = motifType === 'celtic'
+  const isEdgeTruchet   = motifType === 'edge'
+  const isRosette       = motifType === 'rosette'
+
+  const thetaBySides = useMemo(() => {
+    if (!perSideTheta || parquetDirection !== 'none') return null
+    const out = {}
+    for (const n of sideCounts) out[n] = (sideThetaDeg[n] ?? thetaDeg) * Math.PI / 180
+    return out
+  }, [perSideTheta, parquetDirection, sideCounts, sideThetaDeg, thetaDeg])
+
+  const maxEdgePoints = edgeWeave ? 6 : 20
+
+  function applyPreset(p) {
+    setParquetDirection('none')
+    setPerSideTheta(false)
+    setThetaDeg(p.theta)
+    setDelta(p.delta)
+  }
 
   function toggleTab(tab) {
     if (tab !== 'tiling') setTilingScrolled(false)
@@ -211,8 +328,10 @@ export default function App() {
   }, [isTruchet, selectedTileIdx, selectedTileMeta])
 
   useEffect(() => {
-    setRadius(0.15)
-    if (!TILINGS[tilingIndex].truchetConfig) setMotifType('hankin')
+    // Subdivision tilings are about the change of scale across the canvas,
+    // so they open showing the whole patch.
+    setRadius(TILINGS[tilingIndex].config.startsWith('sub-') ? 1 : 0.15)
+    if (!TILINGS[tilingIndex].truchetConfig) setMotifType(t => t === 'truchet' ? 'hankin' : t)
   }, [tilingIndex])
 
   // Scroll the selected tiling into view after the panel opens
@@ -257,6 +376,28 @@ export default function App() {
           ellipseMinorScale={ellipseMinorScale}
           skip={skip}
           truchetSpiral={truchetSpiral}
+          motifType={isAnyTruchet ? 'truchet' : motifType}
+          celticRibbon={celticRibbon}
+          celticWidth={celticWidth}
+          celticTension={celticTension}
+          celticGap={celticGap}
+          edgePoints={edgePoints}
+          edgeSeed={edgeSeed}
+          edgeStyle={edgeStyle}
+          edgeWidth={edgeWidth}
+          edgeWeave={edgeWeave}
+          cutPaper={cutPaper && !isAnyTruchet}
+          cutWidth={cutWidth}
+          cutFrame={cutFrame}
+          starFill={starFill && !isRosette}
+          laceria={laceria}
+          hideTiling={!showTilingGuide}
+          showAmbo={showAmbo}
+          thetaBySides={thetaBySides}
+          regionFill={regionFill}
+          onSideCounts={setSideCounts}
+          subDepth={subDepth}
+          rosetteQ={rosetteQ}
           onParquetParamChange={updates => {
             if (updates.linearAngle !== undefined) setLinearAngle(updates.linearAngle)
             if (updates.centerX !== undefined) setParquetCenterX(updates.centerX)
@@ -294,6 +435,17 @@ export default function App() {
                   <span className="prop-value">{Math.round(radius * 100)}%</span>
                 </div>
 
+                {currentTiling.config.startsWith('sub-') && (
+                  <div className="prop-row">
+                    <span className="prop-label">Depth</span>
+                    <div className="prop-control">
+                      <input id="sub-depth-slider" type="range" min={0} max={4} step={1}
+                        value={subDepth} onChange={e => setSubDepth(Number(e.target.value))} />
+                    </div>
+                    <span className="prop-value">{subDepth}</span>
+                  </div>
+                )}
+
                 <div className="prop-section" />
 
                 {TILING_GROUPS.map(group => {
@@ -327,22 +479,113 @@ export default function App() {
             {/* ── MOTIF TAB ─────────────────────────────────────────────── */}
             {activeTab === 'motif' && (
               <>
-                {hasTruchet && (
-                  <div className="prop-row">
-                    <span className="prop-label">Type</span>
-                    <div className="prop-control">
-                      <div className="seg-ctrl">
-                        <button className={motifType === 'hankin' ? 'active' : ''}
-                          onClick={() => { setMotifType('hankin'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
-                          Hankin
-                        </button>
+                <div className="prop-row">
+                  <span className="prop-label">Type</span>
+                  <div className="prop-control">
+                    <div className="seg-ctrl">
+                      <button className={motifType === 'hankin' ? 'active' : ''}
+                        onClick={() => { setMotifType('hankin'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
+                        Hankin
+                      </button>
+                      <button id="motif-rosette" className={motifType === 'rosette' ? 'active' : ''}
+                        title="Lee rosettes in regular tiles with 7+ sides; Hankin stars elsewhere"
+                        onClick={() => {
+                          setMotifType('rosette'); setSelectedTileIdx(-1); setSelectedTileMeta(null)
+                          const lee = canvasRef.current?.leeAngleDeg()
+                          if (lee) setThetaDeg(lee)
+                        }}>
+                        Rosette
+                      </button>
+                      <button className={motifType === 'celtic' ? 'active' : ''}
+                        onClick={() => { setMotifType('celtic'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
+                        Celtic
+                      </button>
+                      {hasTruchet && (
                         <button className={motifType === 'truchet' ? 'active' : ''}
                           onClick={() => { setMotifType('truchet'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
                           Truchet
                         </button>
-                      </div>
+                      )}
+                      <button className={motifType === 'edge' ? 'active' : ''} title="Truchet (edge arcs)"
+                        onClick={() => { setMotifType('edge'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
+                        Edge arcs
+                      </button>
                     </div>
                   </div>
+                </div>
+
+                {isRosette && (
+                  <>
+                    <div className="prop-row">
+                      <span className="prop-label">Petals</span>
+                      <div className="prop-control">
+                        <input id="rosette-q-slider" type="range" min={0} max={1} step={0.01}
+                          title="0 = plain star, 1 = Lee rosette with parallel-sided petals"
+                          value={rosetteQ} onChange={e => setRosetteQ(Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{rosetteQ.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Angle</span>
+                      <div className="prop-control">
+                        <button id="rosette-lee-angle" className="action-btn"
+                          title="Set the strap angle to Lee's classic rosette angle for the largest tile"
+                          onClick={() => { const lee = canvasRef.current?.leeAngleDeg(); if (lee) setThetaDeg(lee) }}>
+                          Classic
+                        </button>
+                      </div>
+                      <span className="prop-value">{thetaDeg}°</span>
+                    </div>
+                    <div className="empty-hint">Rosettes fill regular tiles with 7+ sides; other tiles keep Hankin stars</div>
+                    <div className="prop-section" />
+                  </>
+                )}
+
+                {isEdgeTruchet && (
+                  <>
+                    <div className="prop-row">
+                      <span className="prop-label">Points</span>
+                      <div className="prop-control">
+                        <input id="edge-points-slider" type="range" min={1} max={maxEdgePoints} step={1}
+                          title="Connection points per edge"
+                          value={Math.min(edgePoints, maxEdgePoints)}
+                          onChange={e => setEdgePoints(Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{Math.min(edgePoints, maxEdgePoints)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Paths</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          <button className={!edgeWeave ? 'active' : ''} onClick={() => setEdgeWeave(false)}
+                            title="Non-crossing matching inside each tile">Separate</button>
+                          <button className={edgeWeave ? 'active' : ''}
+                            onClick={() => { setEdgeWeave(true); setEdgePoints(k => Math.min(k, 6)) }}
+                            title="Any matching; crossings woven over/under (up to 6 points)">Woven</button>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Random</span>
+                      <div className="prop-control">
+                        <button className="action-btn"
+                          onClick={() => setEdgeSeed(s => (s * 1103515245 + 12345) % 2147483647 || 1)}>
+                          Reshuffle
+                        </button>
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Regions</span>
+                      <div className="prop-control">
+                        <button id="edge-regions-toggle"
+                          className={`toggle-switch${regionFill ? ' on' : ''}`}
+                          onClick={() => setRegionFill(v => !v)}
+                          aria-label="Two-colour regions" title="Colour the faces between arcs in two colours">
+                          <span className="toggle-knob" />
+                        </button>
+                      </div>
+                    </div>
+                  </>
                 )}
 
                 {isAnyTruchet && (
@@ -458,6 +701,7 @@ export default function App() {
                   <div className="empty-hint">Tap a tile on the canvas to edit it</div>
                 )
               ) : (
+                <>
                 <div className="prop-row">
                   <span className="prop-label">Visible</span>
                   <div className="prop-control">
@@ -470,6 +714,96 @@ export default function App() {
                     </button>
                   </div>
                 </div>
+
+                {isCeltic && (
+                  <>
+                    <div className="prop-row">
+                      <span className="prop-label">Strand</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          <button className={celticRibbon ? 'active' : ''} onClick={() => setCelticRibbon(true)}>Ribbon</button>
+                          <button className={!celticRibbon ? 'active' : ''} onClick={() => setCelticRibbon(false)}>Line</button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="prop-row">
+                      <span className="prop-label">Regions</span>
+                      <div className="prop-control">
+                        <button id="celtic-regions-toggle"
+                          className={`toggle-switch${regionFill ? ' on' : ''}`}
+                          onClick={() => setRegionFill(v => !v)}
+                          aria-label="Two-colour regions" title="Colour the faces between strands in two colours">
+                          <span className="toggle-knob" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {celticRibbon && (
+                      <div className="prop-row">
+                        <span className="prop-label">Width</span>
+                        <div className="prop-control">
+                          <input id="celtic-width-slider" type="range" min={0.05} max={0.4} step={0.01}
+                            value={celticWidth} onChange={e => setCelticWidth(Number(e.target.value))} />
+                        </div>
+                        <span className="prop-value">{celticWidth.toFixed(2)}</span>
+                      </div>
+                    )}
+
+                    <div className="prop-row">
+                      <span className="prop-label">Gap</span>
+                      <div className="prop-control">
+                        <input id="celtic-gap-slider" type="range" min={0} max={0.2} step={0.01}
+                          value={celticGap} onChange={e => setCelticGap(Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{celticGap.toFixed(2)}</span>
+                    </div>
+
+                    <div className="prop-row">
+                      <span className="prop-label">Tension</span>
+                      <div className="prop-control">
+                        <input id="celtic-tension-slider" type="range" min={0.2} max={1.2} step={0.02}
+                          value={celticTension} onChange={e => setCelticTension(Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{celticTension.toFixed(2)}</span>
+                    </div>
+
+                    <div className="prop-section" />
+
+                    <div className="prop-row">
+                      <span className="prop-label">Breaks</span>
+                      <div className="prop-control">
+                        <input id="celtic-break-slider" type="range" min={0.05} max={0.6} step={0.01}
+                          value={breakProb} onChange={e => setBreakProb(Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{Math.round(breakProb * 100)}%</span>
+                    </div>
+
+                    <div className="prop-row prop-row-sub">
+                      <span className="prop-label" />
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          <button id="celtic-random-breaks" onClick={() => {
+                            breakSeedRef.current += 1
+                            canvasRef.current?.randomizeCelticBreaks(breakProb, breakSymmetric, breakSeedRef.current)
+                          }}>Random</button>
+                          <button id="celtic-clear-breaks" onClick={() => canvasRef.current?.clearCelticBreaks()}>Clear</button>
+                        </div>
+                      </div>
+                      <label className="suppress-label">
+                        <input id="celtic-break-symmetric" type="checkbox" checked={breakSymmetric}
+                          onChange={e => setBreakSymmetric(e.target.checked)} />
+                        sym
+                      </label>
+                    </div>
+
+                    <div className="empty-hint">Tap a tile edge to toggle a break</div>
+                  </>
+                )}
+                {isEdgeTruchet && (
+                  <div className="empty-hint">Tap a tile to re-randomise its arcs (shift-click: undo)</div>
+                )}
+                </>
               )}
               </>
             )}
@@ -477,9 +811,50 @@ export default function App() {
             {/* ── STYLE TAB ─────────────────────────────────────────────── */}
             {activeTab === 'style' && (
               <>
-                {!isAnyTruchet && (
+                {isEdgeTruchet && (
                   <>
+                    <div className="prop-row">
+                      <span className="prop-label">Band</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          <button className={edgeStyle === 'line' ? 'active' : ''} onClick={() => setEdgeStyle('line')}>Line</button>
+                          <button className={edgeStyle === 'ribbon' ? 'active' : ''} onClick={() => setEdgeStyle('ribbon')}>Ribbon</button>
+                        </div>
+                      </div>
+                    </div>
+                    {edgeStyle === 'ribbon' && (
+                      <div className="prop-row prop-row-sub">
+                        <span className="prop-label">Width</span>
+                        <div className="prop-control">
+                          <input id="edge-width-slider" type="range" min={0.1} max={0.9} step={0.05}
+                            value={edgeWidth} onChange={e => setEdgeWidth(Number(e.target.value))} />
+                        </div>
+                        <span className="prop-value">{edgeWidth.toFixed(2)}</span>
+                      </div>
+                    )}
+                    <div className="prop-section" />
+                  </>
+                )}
+
+                {!isAnyTruchet && !isEdgeTruchet && (
+                  <>
+                    {!isCeltic && (
+                      <div className="prop-row">
+                        <span className="prop-label">Preset</span>
+                        <div className="prop-control">
+                          <div className="seg-ctrl bonner-presets">
+                            {BONNER_PRESETS.map(p => (
+                              <button key={p.key} id={`preset-${p.key}`} title={p.title}
+                                className={parquetDirection === 'none' && !perSideTheta && thetaDeg === p.theta && Math.abs(delta - p.delta) < 1e-9 ? 'active' : ''}
+                                onClick={() => applyPreset(p)}>{p.label}</button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
                     {parquetDirection === 'none' ? (
+                      <>
                       <div className="prop-row">
                         <span className="prop-label">Angle</span>
                         <div className="prop-control">
@@ -488,6 +863,34 @@ export default function App() {
                         </div>
                         <span className="prop-value">{thetaDeg}°</span>
                       </div>
+                      {!isCeltic && sideCounts.length > 1 && (
+                        <div className="prop-row prop-row-sub">
+                          <span className="prop-label">Per side</span>
+                          <div className="prop-control">
+                            <button id="per-side-toggle"
+                              className={`toggle-switch${perSideTheta ? ' on' : ''}`}
+                              onClick={() => setPerSideTheta(v => !v)}
+                              aria-label="Separate angle per polygon class"
+                              title="Separate angle per polygon class">
+                              <span className="toggle-knob" />
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                      {!isCeltic && perSideTheta && sideCounts.length > 1 && sideCounts.map(n => {
+                        const v = sideThetaDeg[n] ?? thetaDeg
+                        return (
+                          <div key={n} className="prop-row prop-row-sub">
+                            <span className="prop-label">{SIDE_NAMES[n] ?? `${n}-gon`}</span>
+                            <div className="prop-control">
+                              <input id={`theta-side-${n}`} type="range" min={10} max={80} step={1}
+                                value={v} onChange={e => setSideThetaDeg(m => ({ ...m, [n]: Number(e.target.value) }))} />
+                            </div>
+                            <span className="prop-value">{v}°</span>
+                          </div>
+                        )
+                      })}
+                      </>
                     ) : (
                       <>
                         <div className="prop-row">
@@ -640,6 +1043,7 @@ export default function App() {
 
                     <div className="prop-section" />
 
+                    {!isCeltic && (<>
                     <div className="prop-row">
                       <span className="prop-label">Inset</span>
                       <div className="prop-control">
@@ -682,6 +1086,144 @@ export default function App() {
                       </div>
                     )}
 
+                    {thick && (
+                      <div className="prop-row prop-row-sub">
+                        <span className="prop-label">Inlay</span>
+                        <div className="prop-control">
+                          <button id="laceria-toggle"
+                            className={`toggle-switch${laceria ? ' on' : ''}`}
+                            onClick={() => setLaceria(v => !v)}
+                            aria-label="Lacería centreline"
+                            title="Lacería: a gold centreline inlaid in each strap">
+                            <span className="toggle-knob" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {!isRosette && (
+                    <div className="prop-row">
+                      <span className="prop-label">Fill</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          <button className={!starFill ? 'active' : ''} onClick={() => setStarFill(false)}>None</button>
+                          <button id="star-fill-on" className={starFill ? 'active' : ''} onClick={() => setStarFill(true)}
+                            title="Fill each tile's central star">Stars</button>
+                        </div>
+                      </div>
+                    </div>
+                    )}
+
+                    <div className="prop-section" />
+                    </>)}
+                  </>
+                )}
+
+                {!isAnyTruchet && (
+                  <>
+                    <div className="prop-row">
+                      <span className="prop-label">Render</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          <button id="render-lines" className={!cutPaper ? 'active' : ''} onClick={() => setCutPaper(false)}>Lines</button>
+                          <button id="render-cut" className={cutPaper ? 'active' : ''} onClick={() => setCutPaper(true)}
+                            title="Draw the pattern as one solid region with mitred corners, for cutting from paper">Cut paper</button>
+                        </div>
+                      </div>
+                    </div>
+                    {cutPaper && (
+                      <>
+                        <div className="prop-row prop-row-sub">
+                          <span className="prop-label">Width</span>
+                          <div className="prop-control">
+                            <input id="cut-width-slider" type="range" min={0.02} max={0.5} step={0.01}
+                              value={cutWidth} onChange={e => setCutWidth(Number(e.target.value))} />
+                          </div>
+                          <span className="prop-value">{cutWidth.toFixed(2)}</span>
+                        </div>
+                        <div className="prop-row prop-row-sub">
+                          <span className="prop-label">Frame</span>
+                          <div className="prop-control">
+                            <div className="seg-ctrl">
+                              {[['none', 'None'], ['outline', 'Outline'], ['rect', 'Rect'], ['circle', 'Circle']].map(([v, label]) => (
+                                <button key={v} id={`cut-frame-${v}`} className={cutFrameShape === v ? 'active' : ''}
+                                  onClick={() => setCutFrameShape(v)}>{label}</button>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                        {cutFrameShape !== 'none' && (
+                          <div className="prop-row prop-row-sub">
+                            <span className="prop-label">Thickness</span>
+                            <div className="prop-control">
+                              <input id="cut-frame-width-slider" type="range" min={0.02} max={1.5} step={0.01}
+                                value={cutFrameWidth} onChange={e => setCutFrameWidth(Number(e.target.value))} />
+                            </div>
+                            <span className="prop-value">{Math.max(cutFrameWidth, cutWidth).toFixed(2)}</span>
+                          </div>
+                        )}
+                        {cutFrameShape === 'rect' && (
+                          <>
+                            <div className="prop-row prop-row-sub">
+                              <span className="prop-label">Ratio</span>
+                              <div className="prop-control">
+                                <select id="cut-frame-ratio" className="prop-select" value={cutFrameRatio}
+                                  onChange={e => setCutFrameRatio(e.target.value)}>
+                                  <option value="1:1">1:1 square</option>
+                                  <option value="5:4">4:5 (8×10)</option>
+                                  <option value="4:3">3:4</option>
+                                  <option value="7:5">5:7</option>
+                                  <option value="3:2">2:3 (4×6)</option>
+                                  <option value="14:11">11:14</option>
+                                  <option value="A">A-series (A4, A3…)</option>
+                                  <option value="16:9">9:16</option>
+                                </select>
+                              </div>
+                            </div>
+                            <div className="prop-row prop-row-sub">
+                              <span className="prop-label">Orient</span>
+                              <div className="prop-control">
+                                <div className="seg-ctrl">
+                                  <button id="cut-frame-portrait" className={cutFramePortrait ? 'active' : ''} onClick={() => setCutFramePortrait(true)}>Portrait</button>
+                                  <button id="cut-frame-landscape" className={!cutFramePortrait ? 'active' : ''} onClick={() => setCutFramePortrait(false)}>Landscape</button>
+                                </div>
+                              </div>
+                            </div>
+                          </>
+                        )}
+                        {(cutFrameShape === 'rect' || cutFrameShape === 'circle') && (
+                          <div className="prop-row prop-row-sub">
+                            <span className="prop-label">Size</span>
+                            <div className="prop-control">
+                              <input id="cut-frame-size-slider" type="range" min={0.3} max={1} step={0.01}
+                                value={cutFrameSize} onChange={e => setCutFrameSize(Number(e.target.value))} />
+                            </div>
+                            <span className="prop-value">{Math.round(cutFrameSize * 100)}%</span>
+                          </div>
+                        )}
+                      </>
+                    )}
+                    <div className="prop-section" />
+                  </>
+                )}
+
+                {!isAnyTruchet && (
+                  <>
+                    <div className="prop-row">
+                      <span className="prop-label">Guides</span>
+                      <div className="prop-control">
+                        <label className="suppress-label">
+                          <input id="guide-tiling" type="checkbox" checked={showTilingGuide}
+                            onChange={e => setShowTilingGuide(e.target.checked)} />
+                          tiling
+                        </label>
+                        <label className="suppress-label">
+                          <input id="guide-ambo" type="checkbox" checked={showAmbo}
+                            onChange={e => setShowAmbo(e.target.checked)} />
+                          midpoints
+                        </label>
+                      </div>
+                    </div>
                     <div className="prop-section" />
                   </>
                 )}

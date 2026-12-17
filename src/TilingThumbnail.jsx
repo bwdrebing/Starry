@@ -3,11 +3,14 @@ import toShapes from '@hhogg/antwerp/lib/cjs/toShapes'
 import { generateMultigrid } from './penrose'
 import { generateGirih } from './girih'
 import { getSubgrid } from './subgrid'
+import { generateDualTiling, DUAL_PREFIX } from './dual'
+import { generateSubdivision, SUB_COLORS } from './subdivide'
 import { generateTruchetTiling, drawTruchetShapes } from './truchet'
 
 const PALETTE = {
   3:  ['rgba(255,107, 87,0.25)', 'rgba(255,107, 87,0.85)'],
   4:  ['rgba( 72,149,239,0.25)', 'rgba( 72,149,239,0.85)'],
+  5:  ['rgba( 67,210,163,0.25)', 'rgba( 67,210,163,0.85)'],
   6:  ['rgba(167, 86,255,0.25)', 'rgba(167, 86,255,0.85)'],
   8:  ['rgba( 67,210,163,0.25)', 'rgba( 67,210,163,0.85)'],
   12: ['rgba(255,200, 55,0.25)', 'rgba(255,200, 55,0.85)'],
@@ -63,6 +66,7 @@ export default function TilingThumbnail({ configuration, size = 88 }) {
     }
 
     let shapes = []
+    let lineScale = 1
     if (configuration.startsWith('penrose')) {
       const sym = parseInt(configuration.slice(6)) || 5
       // The multigrid sizes its tiles for the full canvas, far too fine to
@@ -74,6 +78,21 @@ export default function TilingThumbnail({ configuration, size = 88 }) {
     } else if (configuration.startsWith('subgrid')) {
       // Same zoom-in as the multigrid thumbnails above.
       shapes = getSubgrid(size * 4, size * 4, parseInt(configuration.slice(7)) || 7)
+    } else if (configuration.startsWith(DUAL_PREFIX)) {
+      // Boundary vertices yield no dual face, so generate the base tiling a
+      // little larger than the thumbnail to keep its corners filled.
+      try {
+        shapes = generateDualTiling(toShapes, configuration, size * 1.6, size * 1.6, 32)
+      } catch {
+        ctx.restore()
+        return
+      }
+    } else if (configuration.startsWith('sub-')) {
+      // Generate at 3× and draw scaled down, so the minimum tile size guard
+      // does not cut the hierarchy short and the scale changes stay visible.
+      shapes = generateSubdivision(size * 3, size * 3, configuration, 2)
+      ctx.scale(1 / 3, 1 / 3)
+      lineScale = 3
     } else {
       try {
         const data = toShapes({ configuration, width: size, height: size, shapeSize: 32 })
@@ -91,6 +110,7 @@ export default function TilingThumbnail({ configuration, size = 88 }) {
       let [fill, stroke] = PALETTE[vertices.length] ?? DEFAULT_COLOR
       if (meta?.multigrid) [fill, stroke] = MULTIGRID_COLORS[meta.diff - 1] ?? DEFAULT_COLOR
       if (meta?.girih) [fill, stroke] = GIRIH_COLORS[meta.kind] ?? DEFAULT_COLOR
+      if (meta?.sub) [fill, stroke] = SUB_COLORS[meta.kind] ?? DEFAULT_COLOR
       if (meta?.subgrid) [fill, stroke] = SUBGRID_COLORS[meta.kind] ?? DEFAULT_COLOR
       ctx.beginPath()
       ctx.moveTo(vertices[0][0], vertices[0][1])
@@ -99,7 +119,7 @@ export default function TilingThumbnail({ configuration, size = 88 }) {
       ctx.fillStyle = fill
       ctx.fill()
       ctx.strokeStyle = stroke
-      ctx.lineWidth = 0.5
+      ctx.lineWidth = 0.5 * lineScale
       ctx.stroke()
     }
 

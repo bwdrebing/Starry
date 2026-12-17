@@ -29,6 +29,16 @@
   flex-direction: column;
 }
 
+/* Desktop: dock the drawer against the right edge of the page instead of
+   centring it, so the tiling in the middle of the screen stays uncovered. */
+@media (min-width: 900px) {
+  .drawer {
+    left: auto;
+    right: 1.5rem;
+    transform: none;
+  }
+}
+
 /* ── Collapsible panel ───────────────────────────────────────────────────── */
 
 .drawer-panel {
@@ -597,4 +607,20 @@
 
 .gallery-item.selected .gallery-item-label {
   color: rgba(200, 200, 255, 0.85);
+}
+
+/* ── Dropdown (cut-paper frame ratio) ────────────────────────────────────── */
+.prop-select {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 6px;
+  color: rgba(200, 200, 255, 0.95);
+  padding: 0.28rem 0.5rem;
+  font-size: 0.72rem;
+  font-family: Georgia, serif;
+  cursor: pointer;
+}
+.prop-select option {
+  background: #14142a;
+  color: #ddd;
 }

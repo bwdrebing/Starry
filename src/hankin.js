@@ -1,3 +1,5 @@
+import { computeRosetteSegments, wantsRosette } from './rosette'
+
 // Hankin "Polygons in Contact" algorithm.
 // Each edge emits two rays at ±θ from its inward normal; the left ray of edge i
 // pairs with the right ray of edge (i+1+skip)%n, converging at a star point.
@@ -13,18 +15,18 @@
 //   The band that is under at a crossing gets a gap cut over the span where it
 //   passes behind the other band's ribbon (plus an overlapGap margin).
 
-function rotate2D([x, y], a) {
+export function rotate2D([x, y], a) {
   const c = Math.cos(a), s = Math.sin(a)
   return [x * c - y * s, x * s + y * c]
 }
-function sub2D([ax, ay], [bx, by]) { return [ax - bx, ay - by] }
-function add2D([ax, ay], [bx, by]) { return [ax + bx, ay + by] }
-function scale2D([x, y], s) { return [x * s, y * s] }
-function norm2D([x, y]) { const l = Math.sqrt(x * x + y * y); return l ? [x / l, y / l] : [0, 0] }
-function dot2D([ax, ay], [bx, by]) { return ax * bx + ay * by }
-function cross2D([ax, ay], [bx, by]) { return ax * by - ay * bx }
+export function sub2D([ax, ay], [bx, by]) { return [ax - bx, ay - by] }
+export function add2D([ax, ay], [bx, by]) { return [ax + bx, ay + by] }
+export function scale2D([x, y], s) { return [x * s, y * s] }
+export function norm2D([x, y]) { const l = Math.sqrt(x * x + y * y); return l ? [x / l, y / l] : [0, 0] }
+export function dot2D([ax, ay], [bx, by]) { return ax * bx + ay * by }
+export function cross2D([ax, ay], [bx, by]) { return ax * by - ay * bx }
 
-function centroid(vertices) {
+export function centroid(vertices) {
   const n = vertices.length
   return [
     vertices.reduce((s, v) => s + v[0], 0) / n,
@@ -33,7 +35,7 @@ function centroid(vertices) {
 }
 
 // Returns [t, s, point] for the intersection of ray (o1+t*d1) and (o2+s*d2), or null.
-function rayIntersect(o1, d1, o2, d2) {
+export function rayIntersect(o1, d1, o2, d2) {
   const denom = cross2D(d1, d2)
   if (Math.abs(denom) < 1e-10) return null
   const diff = sub2D(o2, o1)
@@ -43,7 +45,7 @@ function rayIntersect(o1, d1, o2, d2) {
   return [t, s, add2D(o1, scale2D(d1, t))]
 }
 
-function pointInPolygon([px, py], vertices) {
+export function pointInPolygon([px, py], vertices) {
   const n = vertices.length
   let inside = false
   for (let i = 0, j = n - 1; i < n; j = i++) {
@@ -70,9 +72,36 @@ function rayExitPolygon(origin, dir, vertices) {
   return minT < Infinity ? [origin[0] + dir[0] * minT, origin[1] + dir[1] * minT] : null
 }
 
+// Mean edge length of a tiling: the length unit for band widths and weave
+// gaps. Using one length for the whole tiling keeps a ribbon the same width
+// all along its length even where edge lengths differ (dual tilings); on
+// tilings with a single edge length it equals that length, so output there is
+// unchanged. Memoised per shapes array.
+const refLenCache = new WeakMap()
+export function referenceEdgeLength(shapes) {
+  let r = refLenCache.get(shapes)
+  if (r !== undefined) return r
+  let sum = 0, count = 0
+  for (const shape of shapes) {
+    const v = shape[0]
+    if (!v || v.length < 3) continue
+    for (let i = 0; i < v.length; i++) {
+      const a = v[i], b = v[(i + 1) % v.length]
+      sum += Math.hypot(b[0] - a[0], b[1] - a[1])
+      count++
+    }
+  }
+  r = count ? sum / count : 1
+  refLenCache.set(shapes, r)
+  return r
+}
+
 // Returns per-edge ray objects for each band variant.
 // thick=false → one variant; thick=true → [bplus (outer), bminus (inner)].
-function makeEdgeRays(vertices, thetaAt, delta, thick = false, bandWidth = 0.2) {
+// Ray origins sit at delta·edgeLen/2 from the edge midpoint; thick bands are
+// offset from there by a width measured in `refLen` (the tiling's reference
+// edge length), not the edge's own length, so band width is constant.
+export function makeEdgeRays(vertices, thetaAt, delta, thick = false, bandWidth = 0.2, refLen = null) {
   const n = vertices.length
   // Inward normal from the winding (left of each edge for positive signed
   // area). Unlike a centroid test this is right for non-convex tiles too.
@@ -93,7 +122,7 @@ function makeEdgeRays(vertices, thetaAt, delta, thick = false, bandWidth = 0.2) 
       const normal = scale2D(rotate2D(edgeDir, Math.PI / 2), inSign)
 
       const edgeTheta = thetaAt(mid[0], mid[1])
-      const offset = deltaForEdge(edgeTheta) * edgeLen * 0.5
+      const offset = deltaForEdge(edgeTheta, edgeLen)
       const oLeft  = sub2D(mid, scale2D(edgeDir, offset))
       const oRight = add2D(mid, scale2D(edgeDir, offset))
 
@@ -105,14 +134,15 @@ function makeEdgeRays(vertices, thetaAt, delta, thick = false, bandWidth = 0.2) 
     return edges
   }
 
-  if (!thick) return [buildVariant(() => delta)]
+  if (!thick) return [buildVariant((et, L) => delta * L * 0.5)]
+  const band = (et, L) => Math.min(L, bandWidth * (refLen ?? L) / (2 * Math.cos(et)))
   return [
-    buildVariant(et => delta - Math.min(2, bandWidth / Math.cos(et))),
-    buildVariant(et => delta + Math.min(2, bandWidth / Math.cos(et))),
+    buildVariant((et, L) => delta * L * 0.5 - band(et, L)),
+    buildVariant((et, L) => delta * L * 0.5 + band(et, L)),
   ]
 }
 
-function ensureClockwise(vertices) {
+export function ensureClockwise(vertices) {
   let area = 0
   const n = vertices.length
   for (let i = 0; i < n; i++) {
@@ -141,7 +171,9 @@ function ensureClockwise(vertices) {
 //    reflex corner. Long convex runs (union lobes) are first pre-paired with
 //    the usual i → i+1+skip rule so Density applies to them. Rays left over
 //    pair with the next free ray as a fallback.
-function buildPairMap(vertices, skip, thetaAt, delta) {
+// Flat (180°) corners (subdivision tilings) are neither reflex nor real
+// corners; Density counts real corners only.
+export function buildPairMap(vertices, skip, thetaAt, delta) {
   const n = vertices.length
   let area = 0
   for (let i = 0; i < n; i++) {
@@ -151,11 +183,19 @@ function buildPairMap(vertices, skip, thetaAt, delta) {
   }
   const wind = area >= 0 ? 1 : -1
 
+  // Flat (180°) corners come from subdivision tilings, where a finer
+  // neighbour's vertex is inserted into a coarse tile's edge. They are neither
+  // reflex nor real corners, so the test is relative to the edge lengths and
+  // Density counts real corners only.
   const reflex = []
+  let corners = 0
   for (let i = 0; i < n; i++) {
     const p = vertices[(i - 1 + n) % n], v = vertices[i], q = vertices[(i + 1) % n]
-    const cr = (v[0] - p[0]) * (q[1] - v[1]) - (v[1] - p[1]) * (q[0] - v[0])
-    if (cr * wind < -1e-9) reflex.push(i)
+    const ux = v[0] - p[0], uy = v[1] - p[1], wx = q[0] - v[0], wy = q[1] - v[1]
+    const cr = ux * wy - uy * wx
+    const tol = 1e-7 * Math.hypot(ux, uy) * Math.hypot(wx, wy) + 1e-12
+    if (cr * wind < -tol) reflex.push(i)
+    if (Math.abs(cr) > tol || ux * wx + uy * wy < 0) corners++
   }
 
   const pairWith = new Array(n)
@@ -175,7 +215,7 @@ function buildPairMap(vertices, skip, thetaAt, delta) {
       chain.forEach((e, idx) => { pairWith[e] = chain[(idx + 1 + cs) % chain.length] })
     }
   } else {
-    const s = n > 6 ? skip : 0
+    const s = corners > 6 ? skip : 0
     for (let i = 0; i < n; i++) pairWith[i] = (i + 1 + s) % n
   }
   return pairWith
@@ -276,7 +316,7 @@ function inferPairMap(vertices, thetaAt, delta, reflex, skip = 0) {
 // Normal case: one t (crossing within c→d's extent).
 // Collinear case: two t values bracketing the overlap.
 // t is NOT clamped — caller clamps to [0,1].
-function bandCrossParam(a, b, c, d) {
+export function bandCrossParam(a, b, c, d) {
   const dab = [b[0] - a[0], b[1] - a[1]]
   const dcd = [d[0] - c[0], d[1] - c[1]]
   const denom = cross2D(dab, dcd)
@@ -299,7 +339,7 @@ function bandCrossParam(a, b, c, d) {
 }
 
 // Merges overlapping [a, b] intervals. Input need not be sorted.
-function mergeIntervals(intervals) {
+export function mergeIntervals(intervals) {
   if (intervals.length === 0) return []
   intervals.sort((a, b) => a[0] - b[0])
   const out = [[intervals[0][0], intervals[0][1]]]
@@ -312,7 +352,7 @@ function mergeIntervals(intervals) {
 }
 
 // Pushes all visible sub-segments of origin→end after removing the (pre-merged) gap intervals.
-function pushWithGaps(list, origin, end, gapIntervals) {
+export function pushWithGaps(list, origin, end, gapIntervals) {
   const dx = end[0] - origin[0], dy = end[1] - origin[1]
   if (dx * dx + dy * dy < 1e-12) return
   const lerp = t => [origin[0] + t * dx, origin[1] + t * dy]
@@ -325,7 +365,7 @@ function pushWithGaps(list, origin, end, gapIntervals) {
   if (prev < 1 - 1e-6) list.push([lerp(prev), lerp(1)])
 }
 
-function buildThetaAt(shapes, parquetDirection, parquetFunction, theta, thetaMin, thetaMax, time, speed,
+export function buildThetaAt(shapes, parquetDirection, parquetFunction, theta, thetaMin, thetaMax, time, speed,
                       linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1) {
   if (parquetDirection === 'none') return () => theta
 
@@ -398,12 +438,14 @@ function buildThetaAt(shapes, parquetDirection, parquetFunction, theta, thetaMin
 // Computes the motif segments for one tile. `vertices` must be in clockwise
 // winding. Plain segments are pushed into outOver; segments that had weave
 // gaps cut into them are pushed into outUnder (drawn first).
-function computeTileSegments(vertices, thetaAt, delta, thick, overlap, overlapGap, bandWidth, skip, outUnder, outOver) {
+// With `outCenter` (lacería mode, thick only) each band's centreline is also
+// pushed there, with the same weave gaps cut where the band passes under.
+function computeTileSegments(vertices, thetaAt, delta, thick, overlap, overlapGap, bandWidth, skip, outUnder, outOver, refLen = null, outCenter = null) {
   const n = vertices.length
 
   const pairWith = buildPairMap(vertices, skip, thetaAt, delta)
 
-  const allEdgeRays = makeEdgeRays(vertices, thetaAt, delta, thick, bandWidth)
+  const allEdgeRays = makeEdgeRays(vertices, thetaAt, delta, thick, bandWidth, refLen)
 
   // Star point for each pair i (shared by all band variants of that pair)
   const starPts = allEdgeRays.map(edges =>
@@ -436,11 +478,28 @@ function computeTileSegments(vertices, thetaAt, delta, thick, overlap, overlapGa
     return Math.sqrt((vb[0] - va[0]) ** 2 + (vb[1] - va[1]) ** 2)
   })
 
+  // Lacería centrelines: the thin-mode rays, one per band.
+  const centerSegs = (outCenter && thick) ? (() => {
+    const [cEdges] = makeEdgeRays(vertices, thetaAt, delta, false)
+    const segs = []
+    for (let i = 0; i < n; i++) {
+      const j = pairWith[i]
+      const rayA = cEdges[i].left, rayB = cEdges[j].right
+      const pt = rayIntersect(rayA.origin, rayA.dir, rayB.origin, rayB.dir)?.[2]
+      const end = pt && pointInPolygon(pt, vertices)
+        ? pt
+        : [(rayA.origin[0] + rayB.origin[0]) / 2, (rayA.origin[1] + rayB.origin[1]) / 2]
+      segs.push({ origin: rayA.origin, end }, { origin: rayB.origin, end })   // + band, − band
+    }
+    return segs
+  })() : null
+
   // No weave: push all segments flat
   if (!overlap || !thick) {
     for (const strand of strands) {
       for (const seg of strand.segs) outOver.push([seg.origin, seg.end])
     }
+    if (centerSegs) for (const seg of centerSegs) outCenter.push([seg.origin, seg.end])
     return
   }
 
@@ -504,19 +563,42 @@ function computeTileSegments(vertices, thetaAt, delta, thick, overlap, overlapGa
   // When both bands claim the same state (non-alternating geometry), the
   // + band wins over the − band; between same-sign bands the first wins.
   const gaps = bands.map(b => b.segs.map(() => []))
+  const centerGaps = bands.map(() => [])
   for (const c of crossings) {
     let aOver
     if (c.aOver !== c.bOver) aOver = c.aOver
     else if (bands[c.a].plus !== bands[c.b].plus) aOver = bands[c.a].plus
     else aOver = true
     const underIdx = aOver ? c.b : c.a
+    if (centerSegs) {
+      // Bands are listed as (+, −) per strand, matching centerSegs' order.
+      const cs = centerSegs[underIdx]
+      const over = bands[aOver ? c.a : c.b]
+      const ts = over.segs.flatMap(sb => bandCrossParam(cs.origin, cs.end, sb.origin, sb.end))
+        .filter(t => t > -1e-4 && t < 1 + 1e-4)
+      // Near the shared edge the over ribbon can cover the centreline's own
+      // start (or end), so only one boundary crossing lies on the segment;
+      // extend the gap to that end when it sits inside the over ribbon.
+      if (over.segs.length === 2) {
+        const [s0, s1] = over.segs
+        const quad = [s0.origin, s0.end, s1.end, s1.origin]
+        const at = t => [cs.origin[0] + (cs.end[0] - cs.origin[0]) * t, cs.origin[1] + (cs.end[1] - cs.origin[1]) * t]
+        if (ts.length && pointInPolygon(at(1e-3), quad)) ts.push(0)
+        if (ts.length && pointInPolygon(at(1 - 1e-3), quad)) ts.push(1)
+      }
+      const sl = Math.hypot(cs.end[0] - cs.origin[0], cs.end[1] - cs.origin[1])
+      if (ts.length && sl > 1e-8) {
+        const extraG = (overlapGap * (refLen ?? bands[underIdx].edgeLen)) / sl
+        centerGaps[underIdx].push([Math.min(...ts) - extraG, Math.max(...ts) + extraG])
+      }
+    }
     const tsUnder  = aOver ? c.tsOnB : c.tsOnA
     const under = bands[underIdx]
     tsUnder.forEach((ts, si2) => {
       if (ts.length === 0) return
       const seg = under.segs[si2]
       const sl = Math.sqrt((seg.end[0] - seg.origin[0]) ** 2 + (seg.end[1] - seg.origin[1]) ** 2)
-      const extraG = sl > 1e-8 ? (overlapGap * under.edgeLen) / sl : 0
+      const extraG = sl > 1e-8 ? (overlapGap * (refLen ?? under.edgeLen)) / sl : 0
       // One contiguous gap: entry to exit through the over band's ribbon
       gaps[underIdx][si2].push([Math.min(...ts) - extraG, Math.max(...ts) + extraG])
     })
@@ -531,6 +613,17 @@ function computeTileSegments(vertices, thetaAt, delta, thick, overlap, overlapGa
       else pushWithGaps(outUnder, seg.origin, seg.end, mergeIntervals(intervals))
     })
   }
+  if (centerSegs) {
+    centerSegs.forEach((seg, bi) =>
+      pushWithGaps(outCenter, seg.origin, seg.end, mergeIntervals(centerGaps[bi])))
+  }
+}
+
+// Per-polygon-class angle override: tiles whose side count has an entry in
+// `thetaBySides` (radians) use that constant angle instead of thetaAt.
+function tileThetaAt(thetaAt, n, thetaBySides) {
+  const t = thetaBySides?.[n]
+  return t === undefined ? thetaAt : () => t
 }
 
 // ── Motif caching ────────────────────────────────────────────────────────────
@@ -572,44 +665,121 @@ function stampSegments(out, segs, c, s, ox, oy) {
   }
 }
 
-export function getHankinSegments(shapes, theta = Math.PI / 4, delta = 0, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, parquetDirection = 'none', thetaMin = theta, thetaMax = theta, parquetFunction = 'wave-ltr', time = 0, speed = 1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, skip = 0) {
+export function getHankinSegments(shapes, theta = Math.PI / 4, delta = 0, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, parquetDirection = 'none', thetaMin = theta, thetaMax = theta, parquetFunction = 'wave-ltr', time = 0, speed = 1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, skip = 0, extra = {}) {
+  const { thetaBySides = null, center = false, rosetteQ = null } = extra
   const allUnder = [], allOver = []
+  const allCenter = center ? [] : null
 
   const thetaAt = buildThetaAt(shapes, parquetDirection, parquetFunction, theta, thetaMin, thetaMax, time, speed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale)
 
   // With spatially varying θ a tile's motif depends on its position, so
   // congruent tiles cannot share results and the cache is bypassed.
   const cacheable = parquetDirection === 'none'
+  const refLen = referenceEdgeLength(shapes)
   if (cacheable) {
-    const params = `${theta}|${delta}|${thick}|${overlap}|${overlapGap}|${bandWidth}|${skip}`
+    const params = `${theta}|${delta}|${thick}|${overlap}|${overlapGap}|${bandWidth}|${skip}|${refLen}|${center}|${JSON.stringify(thetaBySides)}|${rosetteQ}`
     if (motifCache.params !== params) {
       motifCache.params = params
       motifCache.map.clear()
     }
   }
 
+  // Rosette motif: regular tiles with 7+ sides get a Lee rosette, falling
+  // back to the Hankin star when its geometry degenerates.
+  const tile = (verts, ta, under, over, centerOut) => {
+    if (rosetteQ !== null && wantsRosette(verts) &&
+        computeRosetteSegments(verts, ta, delta, thick, overlap, overlapGap, bandWidth, skip, rosetteQ, under, over, refLen, centerOut)) return
+    computeTileSegments(verts, ta, delta, thick, overlap, overlapGap, bandWidth, skip, under, over, refLen, centerOut)
+  }
+
   for (const shape of shapes) {
     const raw = shape[0]
     if (!raw || raw.length < 3) continue
     const vertices = ensureClockwise(raw)
+    const ta = tileThetaAt(thetaAt, vertices.length, thetaBySides)
 
     if (!cacheable) {
-      computeTileSegments(vertices, thetaAt, delta, thick, overlap, overlapGap, bandWidth, skip, allUnder, allOver)
+      tile(vertices, ta, allUnder, allOver, allCenter)
       continue
     }
 
     const { canon, key, ox, oy, c, s } = canonicalize(vertices)
     let entry = motifCache.map.get(key)
     if (!entry) {
-      entry = { under: [], over: [] }
-      computeTileSegments(canon, thetaAt, delta, thick, overlap, overlapGap, bandWidth, skip, entry.under, entry.over)
+      entry = { under: [], over: [], center: center ? [] : null }
+      tile(canon, ta, entry.under, entry.over, entry.center)
       if (motifCache.map.size < MOTIF_CACHE_MAX) motifCache.map.set(key, entry)
     }
     stampSegments(allUnder, entry.under, c, s, ox, oy)
     stampSegments(allOver, entry.over, c, s, ox, oy)
+    if (center) stampSegments(allCenter, entry.center, c, s, ox, oy)
   }
 
-  return { underSegs: allUnder, overSegs: allOver }
+  return { underSegs: allUnder, overSegs: allOver, centerSegs: allCenter ?? [] }
+}
+
+// ── Star-only fill ───────────────────────────────────────────────────────────
+// Returns, per tile, the closed outline(s) of its central star: the thin-mode
+// motif lines followed strand by strand (ray origin → star point → partner's
+// ray origin, then on along the partner edge's own left ray). With Density 0
+// this is the star 2n-gon; with skip > 0 the chain is a {n/(1+skip)} star
+// polygon (possibly several cycles), which the nonzero fill rule fills
+// solid. Where two consecutive rays cross before reaching the edge (Inset
+// > 0) the outline is cut at the crossing, so only the star itself is filled.
+// Result: [{ pts: [[x, y]...][], shape }] in world coordinates.
+function segCross(p1, p2, p3, p4) {
+  const d1 = sub2D(p2, p1), d2 = sub2D(p4, p3)
+  const den = cross2D(d1, d2)
+  if (Math.abs(den) < 1e-10) return null
+  const w = sub2D(p3, p1)
+  const t = cross2D(w, d2) / den, u = cross2D(w, d1) / den
+  if (t <= 1e-6 || t >= 1 - 1e-6 || u <= 1e-6 || u >= 1 - 1e-6) return null
+  return add2D(p1, scale2D(d1, t))
+}
+
+export function getStarPolygons(shapes, theta = Math.PI / 4, delta = 0, parquetDirection = 'none', thetaMin = theta, thetaMax = theta, parquetFunction = 'wave-ltr', time = 0, speed = 1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, skip = 0, extra = {}) {
+  const { thetaBySides = null } = extra
+  const thetaAt = buildThetaAt(shapes, parquetDirection, parquetFunction, theta, thetaMin, thetaMax, time, speed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale)
+  const out = []
+  for (const shape of shapes) {
+    const raw = shape[0]
+    if (!raw || raw.length < 3) continue
+    const vertices = ensureClockwise(raw)
+    const n = vertices.length
+    const pairWith = buildPairMap(vertices, skip, tileThetaAt(thetaAt, n, thetaBySides), delta)
+    const [edges] = makeEdgeRays(vertices, tileThetaAt(thetaAt, n, thetaBySides), delta, false)
+    const star = Array.from({ length: n }, (_, i) => {
+      const rayA = edges[i].left, rayB = edges[pairWith[i]].right
+      const pt = rayIntersect(rayA.origin, rayA.dir, rayB.origin, rayB.dir)?.[2]
+      return pt && pointInPolygon(pt, vertices)
+        ? pt
+        : [(rayA.origin[0] + rayB.origin[0]) / 2, (rayA.origin[1] + rayB.origin[1]) / 2]
+    })
+    const seen = new Array(n).fill(false)
+    const loops = []
+    for (let s0 = 0; s0 < n; s0++) {
+      if (seen[s0]) continue
+      // Chain of V's: [left origin of e, star of e, right origin of pairWith[e]]
+      const vs = []
+      for (let e = s0; !seen[e]; e = pairWith[e]) {
+        seen[e] = true
+        vs.push([edges[e].left.origin, star[e], edges[pairWith[e]].right.origin])
+      }
+      const pts = []
+      for (let k = 0; k < vs.length; k++) {
+        const cur = vs[k], next = vs[(k + 1) % vs.length]
+        // The V's second ray (star → right origin) and the next V's first
+        // ray (left origin → star) both reach the same edge; if they cross
+        // first, cut the outline there.
+        const x = segCross(cur[1], cur[2], next[0], next[1])
+        if (x) pts.push(cur[1], x)
+        else pts.push(cur[1], cur[2], next[0])
+      }
+      if (pts.length >= 3) loops.push(pts)
+    }
+    if (loops.length) out.push({ loops, shape })
+  }
+  return out
 }
 
 // Semi-transparent palette for region fills; assigned in encounter order so same-shape
@@ -734,7 +904,7 @@ function drawHankinRegions(ctx, shapes, thetaAt, delta, bandWidth, skip) {
   ctx.restore()
 }
 
-export function drawHankin(ctx, shapes, theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, parquetDirection = 'none', thetaMin = theta, thetaMax = theta, parquetFunction = 'wave-ltr', time = 0, speed = 1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, skip = 0) {
+export function drawHankin(ctx, shapes, theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, parquetDirection = 'none', thetaMin = theta, thetaMax = theta, parquetFunction = 'wave-ltr', time = 0, speed = 1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, skip = 0, extra = {}) {
   // Compute thetaAt once when in debug mode; reused by both region fills and ray visualisation.
   const thetaAt = debug
     ? buildThetaAt(shapes, parquetDirection, parquetFunction, theta, thetaMin, thetaMax, time, speed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale)
@@ -743,13 +913,22 @@ export function drawHankin(ctx, shapes, theta = Math.PI / 4, delta = 0, debug = 
   // Region fills drawn first so they sit behind the motif lines
   if (debug) drawHankinRegions(ctx, shapes, thetaAt, delta, bandWidth, skip)
 
-  const { underSegs, overSegs } = getHankinSegments(shapes, theta, delta, thick, overlap, overlapGap, bandWidth, parquetDirection, thetaMin, thetaMax, parquetFunction, time, speed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale, skip)
+  const { underSegs, overSegs, centerSegs } = getHankinSegments(shapes, theta, delta, thick, overlap, overlapGap, bandWidth, parquetDirection, thetaMin, thetaMax, parquetFunction, time, speed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale, skip, extra)
 
   for (const [p1, p2] of underSegs) {
     ctx.beginPath(); ctx.moveTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]); ctx.stroke()
   }
   for (const [p1, p2] of overSegs) {
     ctx.beginPath(); ctx.moveTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]); ctx.stroke()
+  }
+  if (centerSegs.length) {
+    // Lacería: the inlaid centreline in a second colour.
+    ctx.save()
+    ctx.strokeStyle = extra.centerColor ?? 'rgba(255,196,80,0.95)'
+    ctx.beginPath()
+    for (const [p1, p2] of centerSegs) { ctx.moveTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]) }
+    ctx.stroke()
+    ctx.restore()
   }
 
   if (debug) {
@@ -763,8 +942,8 @@ export function drawHankin(ctx, shapes, theta = Math.PI / 4, delta = 0, debug = 
       const vertices = ensureClockwise(raw)
       const n = vertices.length
 
-      const pairWith = buildPairMap(vertices, skip, thetaAt, delta)
-      const allEdgeRays = makeEdgeRays(vertices, thetaAt, delta, thick, bandWidth)
+      const pairWith = buildPairMap(vertices, skip, tileThetaAt(thetaAt, n, extra.thetaBySides), delta)
+      const allEdgeRays = makeEdgeRays(vertices, tileThetaAt(thetaAt, n, extra.thetaBySides), delta, thick, bandWidth, referenceEdgeLength(shapes))
       for (let di = 0; di < allEdgeRays.length; di++) {
         const edges = allEdgeRays[di]
         for (let i = 0; i < n; i++) {

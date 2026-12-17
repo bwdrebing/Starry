@@ -38,6 +38,17 @@ Two tiling systems are supported:
 - Shields are placed per rhombus, corners in order of increasing angle, each kept only if it stays inside its rhombus and overlaps no 14-gon or earlier shield. What remains of each rhombus is, in 7-fold, one of two shapes (all edges a, all angles multiples of π/7): an S-shaped 10-gon, kept as an **interstice** tile, or a 12-gon (angles 3,6,9,6,3,8,3,6,9,6,3,8 in π/7, recognised by `splitInterstice` from its angle signature). The 12-gon is split into two **bow ties** — each end v3…v7 (and v9…v1) closed by reflecting its notch vertex v5 (v11) across the line through the midpoints of v3v4 & v6v7 (v9v10 & v0v1) — plus a middle equilateral 8-gon interstice.
 - Meta `{ subgrid: true, kind: 'rosette' | 'union' | 'shield' | 'bowtie' | 'interstice' }`. Tiles scale with min(W, H) only, so `getSubgrid` generates once per symmetry at a reference size and rescales (~1 s cold).
 
+**Dual tilings** (`src/dual.js`)
+- Menu groups *Dual 1-Uniform (Laves)*, *Dual 2-Uniform*, *Dual 3-Uniform* are generated in `App.jsx` from the uniform entries; config strings are `dual:<antwerp config>`.
+- `dualShapes(shapes)` puts a vertex at each tile's centre and emits one face per fully surrounded vertex of the base tiling (centres of the tiles meeting there, in angular order). Boundary vertices give no face. Meta is `{ dual: true, degree }`.
+- Duals of 3⁶ / 4⁴ / 6³ are already in the list and are left out. The trihexagonal and two 3-uniform base configs fail in antwerp (`ErrorTransformNoChange`, only the seed patch is produced): the rhombille (`dual:rhombille`) is built directly by splitting each hexagon of 6³ into three rhombi, and the two 3-uniform duals are omitted (`BROKEN_BASES`).
+**Subdivision tilings** (`src/subdivide.js`)
+- Self-similar substitution tilings with **mixed depth**: some tiles are replaced by smaller copies of the same tiling, others are left coarse. Config strings are `sub-<rule>-<mode>`.
+- Rules: `penrose` (Robinson half-rhombs, λ = φ; two halves of the same kind and level sharing their BC side merge back into a P3 rhomb, unpaired halves stay as triangles), `square` (quadtree, λ = 2), `triangle` (equilateral into four, λ = 2).
+- Modes decide how deep each tile goes: `uniform`, `centre` (finer towards the middle), `rim` (finer outward), `random` (seeded coin per tile and level). The App's **Depth** slider (`subDepth`, 0–4) is the number of extra levels above the base level, which is chosen so the coarsest tiles are about a quarter of the smaller canvas side. A minimum-edge guard stops subdivision below a few pixels. Penrose halves decide at their BC midpoint, which they share with their partner, so rhombs split whole.
+- **Conforming pass** (`conformTiling`): mixed depths create T-junctions, and every motif assumes edge-to-edge tilings. Each vertex lying strictly inside another tile's edge is inserted into that tile's outline as a flat (180°) corner (meta gets `conformed: true`), so every edge is shared by exactly two tiles again. Motif code treats flat corners specially in two places: `buildPairMap` uses a length-relative reflex test and Density counts only real corners, and Edge arcs runs its curve-inside check on tiles with flat corners.
+- Tile meta is `{ sub: true, kind, level }` with kind `thick` / `thin` / `thickHalf` / `thinHalf` / `square` / `triangle`, coloured from `SUB_COLORS`. Subdivision tilings open at Scale 100 %.
+
 ### 2. Hankin Motif (`src/hankin.js`)
 
 The core algorithm. For every polygon in the tiling:
@@ -59,6 +70,8 @@ When `thick=true`, `makeEdgeRays()` produces **two band variants** per polygon:
 - `bminus` — inner band (`delta + bandWidth/cos(θ)`)
 
 The band offsets are evaluated at each edge's **midpoint** (shared between adjacent tiles), so both tiles compute the same offset and the band lines are continuous across tile boundaries.
+
+Band widths are measured in one **reference length** per tiling, `referenceEdgeLength(shapes)` (the mean edge length, memoised per shapes array), not in each edge's own length. On tilings with one edge length this is that length, so output is unchanged; on duals with mixed edge lengths it keeps a band the same width along its whole length. The band offset is capped at the edge length. Celtic ribbon width, gap and break inset, and Edge-arc ribbon width, weave gap and stub dots, use the same reference length (Edge arcs: `refLen/(k+1)` per point spacing, narrowed only where an edge is too short).
 
 #### Painters algorithm / overlap (`getHankinSegments`)
 
@@ -121,21 +134,275 @@ not a disc but a ramping radius, so occluders carry their wedge (`a1`, `a2`)
 alongside their outermost ring index (`occluderRadius`). Ring mode keeps the
 original analytic path untouched, so its output is unchanged.
 
-### 5. Rendering (`src/AntwerpCanvas.jsx`)
+### 5. Celtic knot motif (`src/celtic.js`)
+
+Motif → Type → Celtic, available on **every** tiling. It is the medial-graph
+construction (Mercat; Cromwell; Kaplan & Cohen, "Computer Generated Celtic
+Design"):
+
+- **Crossings** sit at the midpoint of every interior tile edge.
+- **Pieces** — inside each tile, consecutive edge midpoints are joined around
+  each corner by a cubic Bézier leaving midpoint *i* along the Hankin left-ray
+  direction (θ from the inward normal, leaning toward the corner) and arriving
+  at midpoint *i+1* along the reversed right-ray direction. The left ray of an
+  edge continued through the midpoint *is* the neighbour tile's left ray of
+  that edge, so pieces join smoothly into strands that cross at 2θ (90° at the
+  default θ = 45°). Control arms are `tension` × the distance to where the two
+  tangent lines meet (2/3 reproduces the quadratic); parallel or diverging
+  tangents fall back to a third of the chord, so squares at 45° give straight
+  pieces — the classic diagonal plait. θ follows the Style-tab Angle and
+  parquet Variation like Hankin (sampled at each edge midpoint).
+- **Pairing** reuses `buildPairMap(vertices, 0)`: convex tiles pair edge *i*
+  with *i+1*; the girih bow tie is split into two lobes closed across the
+  waist. Density (skip) is ignored — skipped pairings would cross inside tiles.
+- **Weave** — all tiles are wound the same way (`ensureClockwise`) and every
+  piece starts at one crossing and ends at another; the piece that *starts* at
+  a crossing is over, the one that *ends* there is under. Following a strand
+  this alternates over/under with no global search (the medial graph is
+  4-regular). In ribbon mode each piece is drawn as its two offset boundary
+  lines; an under piece's lines are trimmed (walk back from the end, then
+  bisect) where they come within `width·L/2 + gap·L` of the over strand's
+  centreline, i.e. the over ribbon plus a `gap` margin. Line mode trims the
+  centreline at `gap·L` alone. Gap is its own control (0–0.2, default 0.04):
+  at 0 the under outline ends exactly on the over outline in ribbon mode, and
+  the lines run through each other in line mode.
+- **Bulge cap** — at obtuse corners the tangents lean into the tile's middle
+  and the piece bows inward; in narrow tiles (Penrose thin rhombs) the two
+  obtuse-corner pieces would cross mid-tile, a crossing the weave cannot see.
+  Each piece may bow at most halfway to the tile's nearest other chord (less
+  half the ribbon), so arms are shortened just enough. With this, strand
+  centrelines cross only at edge midpoints on every tiling tested.
+- **Breaklines** — a broken edge has no crossing: the two pieces on each side
+  end at a point inset from the midpoint along the inward normal with tangent
+  parallel to the edge, so they join smoothly. The inset is
+  `max(0.2, 0.85·width)·L`, capped so the point stays on its side of both
+  corner bisectors (otherwise at 36° corners the two break points swap sides
+  and their pieces cross). Edges with only one tile in the visible patch are
+  always breaks, so every strand is a closed loop.
+- **Edge identity** — `edgeKey(a, b)` is the edge midpoint quantised to a
+  0.5 px grid with an odd offset; both tiles sharing an edge agree on it. User
+  breaks are a `Set` of keys held in `AntwerpCanvas` (`celticBreaksRef`),
+  cleared when the tiling changes; they survive Scale changes because keys are
+  world coordinates.
+- **Editing** — with Celtic active, clicking/tapping a tile edge
+  (`nearestEdge`) toggles a break; user-set breaks are marked by a faint gold
+  line. **Random** replaces the set with each interior edge broken with the
+  Breaks probability; with **sym**, `detectSymmetry` finds the largest
+  rotation order (12…2) and a mirror axis about the origin under which the edge
+  midpoints are invariant, and each edge's coin flip is keyed on its orbit
+  (radius + folded angle), so the breaks share the patch's symmetry. The seed
+  starts at 1 and increments per press, so the first press after a page load is
+  deterministic (the snapshot test relies on this).
+- Pieces are rebuilt every draw (no motif cache): breaks vary per edge, and a
+  full-canvas Penrose patch takes ~150 ms; the default 15 % scale is a few ms.
+- **SVG export** writes one `<path>` polyline per boundary line / centreline
+  (`getCelticPaths`).
+
+### 6. Truchet (edge arcs) (`src/edgeTruchet.js`)
+
+A second, generalised Truchet motif (Motif → Type → **Edge arcs**, shown as
+"Truchet (edge arcs)" in its tooltip) that works on **every** tiling: Archimedean,
+2-/3-uniform, quasi-periodic and girih. Instead of arcs around tile vertices it
+joins points on tile edges, so strands flow from tile to tile.
+
+- **Connection points** — `edgePoints(vertices, k)` places k points on each edge
+  at `t = j/(k+1)`. The set is symmetric under `t → 1−t`, so the neighbouring tile
+  (which walks the shared edge the other way) produces the identical points. Each
+  point carries its edge's inward normal and its spacing `edgeLen/(k+1)`. Points
+  are listed in boundary order around the tile (winding-independent: the normal
+  is flipped by the sign of the tile's signed area).
+- **Matching** — a seeded random perfect matching of the tile's points. Default
+  (*Separate*) is a **non-crossing** matching, drawn uniformly at random by the
+  recursive construction (pair point 0 with an odd offset j, weighted by Catalan
+  numbers of the two sides, recurse). *Woven* uses an unrestricted matching and
+  weaves the crossings (below).
+- **Odd point counts** (k odd on an odd-sided tile, e.g. k = 1 on triangles or
+  pentagons) — one seeded point becomes a **terminal stub**: a short straight run
+  along its inward normal, halfway to the centroid, ending in a dot (a rounded cap
+  for ribbons). The neighbour still meets the stub perpendicularly at the edge,
+  so the strand ends cleanly instead of leaving a gap. Requiring even `k·n` was
+  rejected because it would forbid k = 1 (the most legible setting) on every
+  tiling with triangles.
+- **Curves** — `arcBezier(a, b)`: a cubic whose control points sit along each
+  endpoint's inward normal, so every curve meets its edge at 90° and continues
+  G1-smoothly into the neighbouring tile's curve. Handle length is the
+  circular-arc value for the chord `c` and turning angle φ between the two
+  normals: `h = (4/3)·tan(φ/4)·c/(2 sin(φ/2))` — `c/3` (straight / gentle S) for
+  opposite parallel edges, `2c/3` (semicircular U-turn) for two points on the
+  same edge.
+- **Non-convex tiles** (the girih bow tie) — matchings are re-drawn (seeded, up to
+  80 tries) until no curve leaves the tile, so no strand cuts across the
+  concave notch.
+- **Ribbons** — with Band → Ribbon each curve is drawn as two offset lines at
+  ±`hw(t)` along the curve normal, where the half-width is
+  `width · spacing / 2` at each end (lerped in between). Both tiles sharing an
+  edge compute the same width there, so ribbon edges also join exactly.
+- **Weave** — crossings between curves within a tile are found on 40-sample
+  polylines; along each strand a curve is *over* at its even-numbered crossings
+  (ties go to the earlier curve). The under strand is cut wherever it passes
+  through the over strand's footprint (ribbon half-width + a small margin),
+  with gap ends refined by bisection (`visibleRuns`). Over/under is decided per
+  tile, so it does not alternate globally along a strand that crosses several
+  tiles.
+- **Randomness & editing** — the per-tile RNG is seeded from the global seed, the
+  tile's quantised centroid and its *variant*. Motif → Reshuffle changes the
+  global seed (default 1, so first renders and snapshot tests are deterministic).
+  Clicking/tapping a tile bumps its variant (re-randomising its matching);
+  shift-click steps back. Variants live in a `WeakMap` keyed by the shape array
+  (`bumpEdgeTruchetVariant`) — Antwerp shapes carry a frozen number in their meta
+  slot, so nothing can be written there. They reset when the tiling changes.
+- **Caching** — geometry is cached per shape (WeakMap) keyed on
+  `k|seed|style|width|weave|variant`, so pan/zoom never recompute it.
+- **Export** — `getEdgeTruchetSVG` emits plain Béziers as `C` path commands,
+  ribbons / gapped strands as polylines and stub dots as `<circle>`s.
+
+The canvas takes `motifType` (`'hankin'` | `'rosette'` | `'celtic'` | `'truchet'` | `'edge'`) and `edgePoints`,
+`edgeSeed`, `edgeStyle` (`'line'` | `'ribbon'`), `edgeWidth`, `edgeWeave`. The
+vertex Truchet (`truchet` / `squareTruchet` configs) is untouched; Hankin
+output is unchanged (parquet handles are hidden while Edge arcs is active).
+
+### 6b. Lee rosettes (`src/rosette.js`)
+
+Motif → Type → **Rosette**: a central star ringed by parallel-sided petals
+(A. J. Lee, "Islamic Star Patterns", Muqarnas 4; the Rosette figure in Kaplan's
+Taprats), built from the Hankin edge rays so straps leave every edge midpoint at
+θ and continue straight into the neighbouring tile's lines.
+
+- **Where** — regular polygons with at least 7 sides (`wantsRosette`: equal
+  edges and circumradii within 1 %), e.g. octagons, dodecagons, girih decagons.
+  Every other tile keeps its Hankin star. Degenerate geometry (shoulder outside
+  the tile, inner lines that miss their partner) falls back to Hankin per tile.
+- **Construction** — each ray runs from its Hankin origin to the shoulder K on
+  the bisector of the corner angle between the edge and the radial (Lee's
+  shoulder), bends to run parallel to the inward radial through its edge
+  midpoint, and ends where it meets the right ray of edge *i+s*. The petal's
+  tip is the edge midpoint. Reach `s = floor((n−1)/3) + Density`, capped at
+  `floor((n−1)/2)` (`rosetteReach`).
+- **Petals (q)** — `rosetteQ` 0–1 blends the bend at K: 0 keeps the ray straight
+  (a plain {n/s} star, identical to Hankin at Density s−1), 1 is the full rosette.
+- **Classic angle** — picking Rosette, or the *Classic* button, sets θ to
+  `90° − 180°/n` for the largest rosette tile (`leeClassicTheta`; 67.5° on 4.8.8,
+  72° on girih decagons, 75° on dodecagons). Any θ still gives parallel petals.
+- **Thick bands** — each boundary line is the centre polyline offset by the
+  Hankin band half-width with mitred joins, starting at the Hankin band ray
+  origins so bands join the neighbours. `weavePolylineBands` alternates
+  over/under like the Hankin weave, but groups ribbon hits by centre-line
+  crossing, since a bent strap can cross the same partner twice.
+- **Plumbing** — `getHankinSegments`/`drawHankin` take `rosetteQ` in their
+  `extra` options (`null` = plain Hankin); it is part of the motif-cache key, so rosettes are
+  cached per congruent tile like Hankin. SVG export, per-side θ and the lacería
+  centreline (gapped under crossings) go through the same path. Star fill
+  follows Hankin geometry, so its control is hidden while Rosette is active.
+
+### 7. Motif extras (quick wins from the Dec 2026 motif research)
+
+### 7. Cut-paper render (`src/cutPaper.js`)
+
+Style → Render → **Cut paper** draws the motif as one solid region, for cutting
+the pattern out of paper: every point within `cutWidth·refLen/2` of a motif
+centreline (Hankin as thin lines, Celtic and Edge arcs as un-gapped
+centrelines, or the tile edges when the motif is off), with mitred corners.
+Not offered for the vertex Truchet tilings.
+
+**Frame** (`cutFrame` prop: `{ shape, width, ratio, portrait, size }`):
+*None*, *Outline* (the patch outline, edges used by one tile), *Rect* or
+*Circle*. Thickness is the total width of the frame band (fraction of refLen,
+never thinner than a strand). The frame is a line in the network placed
+`thickness − strand/2` inside the frame's outer edge; `buildCutRegion`'s
+`outerHalfWidth` grows the outermost walk (the most negative area) by that
+much, so the outline lands exactly on the outer edge, mitred. Rect and Circle
+are centred on the origin and sized from `patchInradius` (distance to the
+nearest boundary edge) × Size, so tiles cover the whole frame; motif lines are
+clipped to the frame line (`clipToConvex`, Cyrus–Beck) and join it. Rect ratios
+(`FRAME_RATIOS`) are standard print sizes (1:1, 4:5, 3:4, 5:7, 2:3, 11:14,
+A-series 1:√2, 9:16), long side : short side, with a portrait/landscape toggle.
+
+- `buildCutRegion(polylines, halfWidth, { eps })` nodes the centrelines into a
+  planar graph (grid-bucketed pairwise splits at crossings, T-junctions and
+  collinear overlaps; vertices snapped within `eps`), traces every face with
+  the turn-left walk, and offsets each walk by `halfWidth` to its left:
+  bounded faces (CCW) shrink into holes, each piece's outer walk (CW) grows
+  into its outline.
+- Joins are mitres (offset-line intersections). A mitre on the outside of a
+  turn longer than 4 × halfWidth is bevelled (SVG's default miter limit); a
+  dead-end strand gets a butt end. Offset edges that run backwards are dropped
+  and the walk recomputed, so faces narrower than the strand close up.
+- Holes stay CCW and outlines CW, so the contours fill with the **nonzero**
+  rule, which stays correct where separate pieces' outlines overlap.
+- Canvas preview fills the contours in a paper colour; SVG export writes one
+  `<path id="cut-region" fill-rule="nonzero">`. The result is cached on the
+  shapes array plus every input (`cutRevRef` covers edge-arc tile variants).
+  A 90 k-segment network takes ~1.5 s, so large patches lag while sliding.
+
+### 8. Motif extras (quick wins from the Dec 2026 motif research)
+
+- **Bonner presets** (Style → Preset, Hankin only) — one click sets θ and Inset
+  for Bonner's families, named by the angle two strands cross at an edge
+  midpoint. That angle is 2θ with Starry's θ (from the inward normal): Acute
+  θ = 18° (36°), Median 36° (72°), Obtuse 54° (108°), 2-point θ = 36° with
+  Inset 0.4. A preset also turns off parquet and per-side θ.
+- **Star-only fill** (Style → Fill → Stars) — `getStarPolygons()` in
+  `hankin.js` follows each strand chain (left-ray origin → star point →
+  partner's right-ray origin → that edge's left ray …), giving the star
+  2n-gon at Density 0 and a {n/(1+skip)} star polygon (filled nonzero) at
+  higher Density. Where two consecutive rays cross before the edge (Inset > 0)
+  the outline is cut at the crossing. Filled with the tile's palette colour.
+- **Lacería** (Style → Band Thick → Inlay) — `getHankinSegments(..., extra)`
+  with `extra.center` also returns `centerSegs`: each band's thin-mode
+  centreline, gapped where the band passes under (crossings with the over
+  band's boundary lines; when the over ribbon covers the centreline's start,
+  the gap runs to that end). Drawn last in gold.
+- **Per-side θ** (Style → Per side, parquet off, tilings with ≥ 2 polygon
+  classes) — `extra.thetaBySides` maps side count → θ; `tileThetaAt()`
+  substitutes a constant per tile. Part of the motif-cache key. Adjacent tiles
+  with different θ meet with a kink at the shared edge (as in Bonner's
+  hand-built patterns).
+- **Guides** (Style → Guides) — hide the faint tiling outlines (and the gold
+  Celtic break marks with them); draw dashed
+  midpoint-to-midpoint (ambo) polygons in every tile.
+- **Edge arcs Points** is a 1–20 slider (Woven caps at 6: the weave's
+  crossing search is quadratic in curves per tile).
+- **Two-colour Celtic regions** (Motif → Regions) — the medial faces are
+  tile-centre faces and vertex faces; strands always separate one kind from
+  the other, and breaks only merge vertex faces, so colouring by kind is a
+  proper 2-colouring. `getCelticRegions()` traces each tile's centre face
+  along its piece centrelines (one loop per bow-tie lobe); the canvas fills
+  every tile with the vertex colour, then the centre faces over it.
+
+- **Two-colour Edge-arc regions** (Motif → Regions, shared `regionFill`
+  state) — `getEdgeTruchetRegions()`: each curve plus the boundary stretch
+  between its endpoints closes a loop, and the loops are filled even-odd over
+  a base tile fill, so colour toggles across every curve (crossings in Woven
+  mode included). The corner face at tiling vertex v gets colour g(v), with
+  g(a) xor g(b) = k mod 2 along each edge (BFS over the vertex graph), which
+  makes neighbouring tiles agree. Odd k on non-bipartite tilings and terminal
+  stubs leave small seams.
+
+SVG export writes star fills / Celtic / Edge-arc regions in a `<g id="fills">` group and
+lacería centrelines in `<g id="centre">`.
+
+Tests: `setSlider` in `canvas.spec.js` assigns `el.value` directly, which
+React's value tracker swallows, so it does not change state (e.g.
+`default-tiling-theta-30.png` equals `default-tiling.png`). New tests use
+`setRange`, which goes through the native setter.
+
+### 9. Rendering (`src/AntwerpCanvas.jsx`)
 
 - `AntwerpCanvas` is a `forwardRef` component that owns the `<canvas>` element.
+- The controls drawer (`.drawer` in `App.css`) is centred at the bottom on narrow screens and docked to the bottom-right at widths ≥ 900 px.
 - A `requestAnimationFrame` loop calls `drawHankin()` every frame when animated.
 - All mutable props are mirrored into refs so the rAF callback always sees current values without re-subscribing.
 - Polygon colours are looked up by side-count (triangles, squares, hexagons, etc.) from `PALETTE`; quasi-periodic rhombuses are coloured by the angular-step difference between the two multigrid families that produced them.
 - **Export SVG** calls `getHankinSegments()` to collect all segment data and serialises it directly to an SVG `<path>` string.
 
-### 6. UI (`src/App.jsx`)
+### 10. UI (`src/App.jsx`)
 
 All state lives in `App`. Key controls:
 
 | Control | State | Effect |
 |---|---|---|
 | Pattern | `tilingIndex` | Selects Archimedean or quasi-periodic config |
+| Depth | `subDepth` | Subdivision tilings: extra subdivision levels (0–4) |
 | Radius | `radius` | Scales how much of the canvas the tiling fills |
 | Motif | `showMotif` | Toggles Hankin overlay |
 | Angle (θ) | `thetaDeg` | Ray angle in degrees (10–80°) |
@@ -143,8 +410,28 @@ All state lives in `App`. Key controls:
 | Delta | `delta` | Along-edge offset of ray origins (0–0.9) |
 | Thick | `thick` | Enables double-band mode; forces `overlap=true` |
 | Width | `bandWidth` | Half-width of thick bands (0.01–0.5) |
-| Type | `motifType` | Hankin motif or Truchet arcs (triangular / square tilings only) |
+| Type | `motifType` | Hankin, Rosette, Celtic knot, Truchet arcs (triangular / square tilings only) or Edge arcs (all tilings) |
+| Petals / Classic | `rosetteQ`, `thetaDeg` | Rosette: star (0) to Lee rosette (1); Classic sets θ to Lee's angle |
 | Arcs | `truchetSpiral` | Truchet arcs as rings (`0`) or spirals (`±1` for chirality) |
+| Type → Celtic | `motifType = 'celtic'` | Celtic knot motif on any tiling |
+| Strand | `celticRibbon` | Celtic outlined ribbon or single line |
+| Width | `celticWidth` | Celtic ribbon width (fraction of edge length); ribbon mode only |
+| Gap | `celticGap` | Celtic clearance where a strand passes under (fraction of edge length; 0 = touching) |
+| Tension | `celticTension` | Celtic Bézier arm length (0.66 ≈ quadratic) |
+| Breaks / Random / Clear / sym | `breakProb`, `breakSymmetric` | Random breaklines, optionally symmetric; click an edge to toggle one |
+| Points | `edgePoints` | Edge arcs: connection points per edge (1–20; 6 when Woven) |
+| Paths | `edgeWeave` | Edge arcs: non-crossing (*Separate*) or crossing + woven |
+| Reshuffle | `edgeSeed` | Edge arcs: new global random seed |
+| Band / Width | `edgeStyle` / `edgeWidth` | Edge arcs: single lines or outlined ribbons (width as fraction of point spacing) |
+| Preset | `thetaDeg`, `delta` | Bonner acute / median / obtuse / two-point |
+| Fill | `starFill` | Hankin: fill each tile's central star |
+| Inlay | `laceria` | Hankin thick: gold lacería centreline |
+| Per side | `perSideTheta`, `sideThetaDeg` | Separate θ per polygon class |
+| Guides | `showTilingGuide`, `showAmbo` | Tiling outlines on/off; midpoint (ambo) lines |
+| Regions | `regionFill` | Celtic and Edge arcs: two-colour faces |
+| Render | `cutPaper` | Lines, or the motif as one solid cut-paper region |
+| Width | `cutWidth` | Cut-paper strand width (fraction of reference edge length) |
+| Frame / Thickness / Ratio / Orient / Size | `cutFrameShape`, `cutFrameWidth`, `cutFrameRatio`, `cutFramePortrait`, `cutFrameSize` | Cut-paper frame: none, patch outline, rectangle (standard ratios) or circle |
 
 `overlap` is always set equal to `thick` (`overlap={thick}` in JSX), so overlap rendering is inseparable from thick mode in the current UI.
 
@@ -194,9 +481,15 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 | `src/truchet.js` | Triangular Truchet tiling, arc drawing and tile editing |
 | `src/squareTruchet.js` | Square Truchet tiling, arc drawing and tile editing |
 | `src/spiral.js` | Spiral Truchet arcs: polyline sampling and spiral-boundary occlusion |
+| `src/celtic.js` | Celtic knot motif: medial-graph pieces, weave trimming, breaklines, random/symmetric breaks |
+| `src/rosette.js` | Lee rosettes in regular 7+-gons: shoulder/petal construction, offset bands, polyline weave |
+| `src/edgeTruchet.js` | Edge-arc Truchet for any tiling: edge points, matchings, Bézier arcs, ribbons, weave |
+| `src/cutPaper.js` | Cut-paper render: centreline network → one mitred region (planar faces + offset) |
 | `src/penrose.js` | Quasi-periodic tiling via de Bruijn multigrid |
 | `src/girih.js` | Periodic girih tilings (decagon / hexagon / bow tie) |
 | `src/subgrid.js` | 7-fold sub-grid: 14-gons, unions, shields, interstices over the rhombus tiling |
+| `src/dual.js` | Dual tilings of the uniform tilings (Laves and k-uniform duals) |
+| `src/subdivide.js` | Self-similar subdivision tilings (Penrose, square, triangle) with mixed depth, plus the T-junction conforming pass |
 | `src/AntwerpCanvas.jsx` | Canvas component, rAF loop, Antwerp tiling, SVG export |
 | `src/App.jsx` | Root component, all UI controls and state |
 | `src/StarryCanvas.jsx` | Decorative starfield background canvas |

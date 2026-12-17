@@ -34,6 +34,17 @@ async function setSlider(page, id, value) {
   await page.waitForTimeout(80)
 }
 
+// Like setSlider, but sets the value through the native setter so React's
+// value tracker sees a change and fires onChange. (Assigning el.value
+// directly updates the tracker too, so React ignores the event.)
+async function setRange(page, id, value) {
+  await page.locator(id).evaluate((el, v) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, String(v))
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+  }, value)
+  await page.waitForTimeout(80)
+}
+
 // Open a drawer tab by index: 0=Tiling, 1=Motif, 2=Style.
 // If the tab is already active this is a no-op (clicking it again would close it).
 async function openTab(page, idx) {
@@ -295,5 +306,647 @@ test.describe('truchet spirals', () => {
     expect(spiral.hash).not.toBe(rings.hash)
     expect(spiral.count).toBeGreaterThan(rings.count * 0.5)
     expect(spiral.count).toBeLessThan(rings.count * 1.5)
+  })
+})
+
+// ── Celtic knot motif ───────────────────────────────────────────────────────
+//
+// The medial-graph knot (src/celtic.js): crossings at every interior edge
+// midpoint, alternating over/under, breaklines turning strands back.
+async function selectTiling(page, title) {
+  await openTab(page, 0) // Tiling tab
+  await page.locator(`.tiling-thumb-item[title="${title}"]`).click()
+  await waitForRender(page)
+}
+
+async function celticMotif(page) {
+  await openTab(page, 1) // Motif tab
+  await page.locator('.seg-ctrl button', { hasText: /^Celtic$/ }).click()
+  await page.waitForTimeout(120)
+}
+
+test.describe('celtic knot', () => {
+  test('square — celtic ribbon plait', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4⁴ — Square')
+    await celticMotif(page)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('celtic-square-ribbon.png')
+  })
+
+  test('square — celtic single line', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4⁴ — Square')
+    await celticMotif(page)
+    await page.locator('.prop-row').filter({ hasText: 'Strand' }).getByText('Line', { exact: true }).click()
+    await page.waitForTimeout(80)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('celtic-square-line.png')
+  })
+
+  // Gap 0: the under strand's outlines end exactly on the over strand's outline.
+  test('square — celtic ribbon, gap 0', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4⁴ — Square')
+    await celticMotif(page)
+    await page.locator('#celtic-gap-slider').fill('0')
+    await page.waitForTimeout(80)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('celtic-square-ribbon-gap-0.png')
+  })
+
+  // Clicking a tile edge toggles a breakline; clicking it again restores it.
+  test('square — click an edge to toggle a break', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4⁴ — Square')
+    await celticMotif(page)
+    const before = await canvasSnapshot(page)
+    const box = await page.locator(CANVAS).boundingBox()
+    const at = { x: box.width / 2, y: box.height / 2 + 24 }
+    await page.locator(CANVAS).click({ position: at })
+    await page.waitForTimeout(80)
+    const broken = await canvasSnapshot(page)
+    expect(broken.equals(before)).toBe(false)
+    expect(broken).toMatchSnapshot('celtic-square-click-break.png')
+    await page.locator(CANVAS).click({ position: at })
+    await page.waitForTimeout(80)
+    expect((await canvasSnapshot(page)).equals(before)).toBe(true)
+  })
+
+  // The break seed starts at a fixed value per page load, so the first
+  // "Random" press is deterministic.
+  test('square — symmetric random breaks', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4⁴ — Square')
+    await celticMotif(page)
+    await page.locator('#celtic-random-breaks').click()
+    await page.waitForTimeout(80)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('celtic-square-random-sym.png')
+  })
+
+  test('truncated square — celtic ribbon', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await celticMotif(page)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('celtic-488-ribbon.png')
+  })
+
+  test('penrose 5-fold — celtic ribbon', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Quasi-periodic: 5-fold (Penrose P3)')
+    await celticMotif(page)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('celtic-penrose5-ribbon.png')
+  })
+
+  // Girih includes the non-convex bow tie, whose lobes are knotted separately.
+  test('girih decagons-hexagons-bowties — celtic ribbon', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Girih: Decagons, Hexagons & Bowties')
+    await page.locator('#radius-slider').fill('0.5')
+    await page.waitForTimeout(80)
+    await celticMotif(page)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('celtic-girih-dhb-ribbon.png')
+  })
+
+  test('celtic — SVG export contains the knot', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await celticMotif(page)
+    await openTab(page, 2) // Style tab
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByText('Export SVG').click(),
+    ])
+    const fs = await import('fs')
+    const svg = fs.readFileSync(await download.path(), 'utf8')
+    expect(svg.startsWith('<svg')).toBe(true)
+    expect((svg.match(/<path d="M /g) ?? []).length).toBeGreaterThan(20)
+  })
+})
+
+// ── Dual tilings ────────────────────────────────────────────────────────────
+//
+// Duals of the uniform tilings (src/dual.js): one face per interior vertex of
+// the base tiling, through the centres of the tiles that meet there.
+test.describe('dual tilings', () => {
+  test('rhombille (dual of trihexagonal) — default state', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Dual 1-Uniform: V(3.6)² — Rhombille')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('dual-rhombille-default.png')
+  })
+
+  test('floret pentagonal (dual of snub hexagonal) — default state', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Dual 1-Uniform: V3⁴.6 — Floret Pentagonal')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('dual-floret-default.png')
+  })
+
+  test('kisrhombille — celtic ribbon', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Dual 1-Uniform: V4.6.12 — Kisrhombille')
+    await celticMotif(page)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('dual-kisrhombille-celtic.png')
+  })
+
+  // Two edge lengths: bands keep one width (measured in the tiling's mean
+  // edge length) instead of narrowing on the short edges.
+  test('floret pentagonal — thick bands keep one width', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Dual 1-Uniform: V3⁴.6 — Floret Pentagonal')
+    await openTab(page, 2) // Style tab
+    await page.getByRole('button', { name: 'Thick', exact: true }).click()
+    await page.waitForTimeout(120)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('dual-floret-thick.png')
+  })
+
+  test('dual of a 2-uniform tiling — default state', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Dual 2-Uniform: 3⁶; 3².6²')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('dual-2u-3-6-default.png')
+  })
+
+  // Duals of 3⁶ / 4⁴ / 6³ are 6³ / 4⁴ / 3⁶, already listed, so none is added;
+  // two 3-uniform bases that antwerp can't generate are also skipped.
+  test('self-listed duals are left out of the menu', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await openTab(page, 0)
+    const titles = await page.locator('.tiling-thumb-item').evaluateAll(els => els.map(e => e.title))
+    const duals = titles.filter(t => t.startsWith('Dual '))
+    expect(duals.length).toBe(titles.filter(t => /^\d-Uniform:/.test(t)).length - 5)
+    expect(duals.some(t => /Triangular$|Square$|Hexagonal$/.test(t) && !/Triakis|Tetrakis/.test(t))).toBe(false)
+  })
+})
+
+// ── Truchet (edge arcs) ─────────────────────────────────────────────────────
+//
+// The edge-arc Truchet motif is seeded (default seed 1), so unlike the vertex
+// Truchet tilings above its output is deterministic and pixel baselines work.
+async function edgeArcs(page, { tiling, points = '1', paths = 'Separate', band = 'Line' } = {}) {
+  if (tiling) {
+    await openTab(page, 0) // Tiling tab
+    await page.locator(`.tiling-thumb-item[title="${tiling}"]`).click()
+    await waitForRender(page)
+  }
+  await openTab(page, 1) // Motif tab
+  await page.locator('.seg-ctrl button', { hasText: 'Edge arcs' }).click()
+  await page.locator('.prop-row').filter({ hasText: 'Paths' }).getByText(paths, { exact: true }).click()
+  await setRange(page, '#edge-points-slider', Number(points))
+  await openTab(page, 2) // Style tab
+  await page.locator('.prop-row').filter({ hasText: 'Band' }).getByText(band, { exact: true }).click()
+  await page.waitForTimeout(120)
+}
+
+test.describe('edge-arc truchet', () => {
+  test('triangular — 1 point per edge, terminal stubs', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await edgeArcs(page)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('edge-truchet-triangular-k1.png')
+  })
+
+  test('4.8.8 — 1 point per edge, lines', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await edgeArcs(page, { tiling: '1-Uniform: 4.8² — Truncated Square' })
+    expect(await canvasSnapshot(page)).toMatchSnapshot('edge-truchet-488-k1.png')
+  })
+
+  test('hexagonal — 2 points per edge, ribbons', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await edgeArcs(page, { tiling: '1-Uniform: 6³ — Hexagonal', points: '2', band: 'Ribbon' })
+    expect(await canvasSnapshot(page)).toMatchSnapshot('edge-truchet-hex-k2-ribbon.png')
+  })
+
+  test('2-uniform — 2 points per edge, woven lines', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await edgeArcs(page, { tiling: '2-Uniform: 3.4.6.4; 3².4.3.4', points: '2', paths: 'Woven' })
+    expect(await canvasSnapshot(page)).toMatchSnapshot('edge-truchet-2u-k2-woven.png')
+  })
+
+  test('penrose 5-fold — 2 points per edge, lines', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await edgeArcs(page, { tiling: 'Quasi-periodic: 5-fold (Penrose P3)', points: '2' })
+    expect(await canvasSnapshot(page)).toMatchSnapshot('edge-truchet-penrose5-k2.png')
+  })
+
+  test('girih decagons-hexagons-bowties — woven ribbons', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await edgeArcs(page, { tiling: 'Girih: Decagons, Hexagons & Bowties', paths: 'Woven', band: 'Ribbon' })
+    expect(await canvasSnapshot(page)).toMatchSnapshot('edge-truchet-girih-dhb-woven-ribbon.png')
+  })
+
+  test('reshuffle and tile clicks re-randomise; shift-click undoes', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await edgeArcs(page, { tiling: '1-Uniform: 4.8² — Truncated Square' })
+    const base = await canvasInk(page)
+
+    // Click a tile near the centre (the origin itself is a tile vertex).
+    const box = await page.locator(CANVAS).boundingBox()
+    const cx = box.x + box.width / 2 + 13, cy = box.y + box.height / 2 + 9
+    // A square has only two non-crossing matchings, so a re-roll can repeat:
+    // click until the drawing changes (deterministic for the fixed seed).
+    let clicks = 0, clicked = base
+    while (clicked.hash === base.hash && clicks < 6) {
+      await page.mouse.click(cx, cy)
+      await page.waitForTimeout(80)
+      clicked = await canvasInk(page)
+      clicks++
+    }
+    expect(clicked.hash).not.toBe(base.hash)
+
+    await page.keyboard.down('Shift')
+    for (let i = 0; i < clicks; i++) await page.mouse.click(cx, cy)
+    await page.keyboard.up('Shift')
+    await page.waitForTimeout(80)
+    expect((await canvasInk(page)).hash).toBe(base.hash)
+
+    await openTab(page, 1) // Motif tab
+    await page.getByRole('button', { name: 'Reshuffle' }).click()
+    await page.waitForTimeout(80)
+    expect((await canvasInk(page)).hash).not.toBe(base.hash)
+  })
+
+  test('SVG export contains the Bézier arcs', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await edgeArcs(page, { tiling: '1-Uniform: 6³ — Hexagonal' })
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('.export-btn').click(),
+    ])
+    const fs = await import('fs')
+    const svg = fs.readFileSync(await download.path(), 'utf8')
+    expect(svg).toMatch(/<path d="M [-\d.]+,[-\d.]+ C /)
+  })
+})
+
+// ── Motif research quick wins ───────────────────────────────────────────────
+//
+// Bonner presets, star-only fill, lacería centreline, guide layers, per-side
+// θ, the wider edge-arc Points range and two-colour Celtic regions.
+test.describe('motif quick wins', () => {
+  test('4.8.8 — Bonner obtuse preset', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await openTab(page, 2) // Style tab
+    await page.locator('#preset-obtuse').click()
+    await page.waitForTimeout(80)
+    await expect(page.locator('#theta-slider')).toHaveValue('54')
+    await expect(page.locator('#preset-obtuse')).toHaveClass(/active/)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('quick-488-preset-obtuse.png')
+  })
+
+  test('4.8.8 — Bonner two-point preset sets the inset', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await openTab(page, 2)
+    await page.locator('#preset-two').click()
+    await page.waitForTimeout(80)
+    await expect(page.locator('#delta-slider')).toHaveValue('0.4')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('quick-488-preset-two-point.png')
+  })
+
+  test('4.6.12 — star-only fill', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.6.12 — Truncated Trihexagonal')
+    await openTab(page, 2)
+    await page.locator('#star-fill-on').click()
+    await page.waitForTimeout(80)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('quick-4612-star-fill.png')
+  })
+
+  test('girih decagons-bowties — star fill at density 2 with inset', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Girih: Decagons & Bowties')
+    await openTab(page, 2)
+    await page.locator('#preset-median').click()
+    await page.locator('.prop-row').filter({ hasText: 'Density' }).getByText('2', { exact: true }).click()
+    await setRange(page, '#delta-slider', 0.2)
+    await page.locator('#star-fill-on').click()
+    await page.waitForTimeout(80)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('quick-girih-db-star-fill-density-2.png')
+  })
+
+  test('4.8.8 — thick lacería straps', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await openTab(page, 2)
+    await page.locator('.prop-row').filter({ hasText: 'Band' }).getByText('Thick', { exact: true }).click()
+    await page.locator('#laceria-toggle').click()
+    await page.waitForTimeout(80)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('quick-488-laceria.png')
+  })
+
+  test('hexagonal — guides: tiling hidden, midpoints shown', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 6³ — Hexagonal')
+    await openTab(page, 2)
+    await page.locator('#guide-tiling').uncheck()
+    await page.locator('#guide-ambo').check()
+    await page.waitForTimeout(80)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('quick-hex-guides.png')
+  })
+
+  test('4.6.12 — separate angle per side count', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.6.12 — Truncated Trihexagonal')
+    await openTab(page, 2)
+    await page.locator('#per-side-toggle').click()
+    await setRange(page, '#theta-side-12', 66)
+    await setRange(page, '#theta-side-4', 30)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('quick-4612-theta-per-side.png')
+  })
+
+  test('hexagonal — edge arcs with 12 points per edge', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await edgeArcs(page, { tiling: '1-Uniform: 6³ — Hexagonal', points: '12' })
+    expect(await canvasSnapshot(page)).toMatchSnapshot('quick-hex-edge-arcs-k12.png')
+  })
+
+  test('4.8.8 — two-colour celtic regions', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await celticMotif(page)
+    await page.locator('#celtic-regions-toggle').click()
+    await page.locator('#celtic-random-breaks').click()
+    await page.waitForTimeout(80)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('quick-488-celtic-regions.png')
+  })
+
+  test('square — celtic breaks with tiling guide off hides break marks', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4⁴ — Square')
+    await celticMotif(page)
+    await page.locator('#celtic-random-breaks').click()
+    await openTab(page, 2)
+    await page.locator('#guide-tiling').uncheck()
+    await page.waitForTimeout(80)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('quick-celtic-square-breaks-no-guides.png')
+  })
+
+  test('4.8.8 — edge arcs two-colour regions, 2 points woven', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await edgeArcs(page, { tiling: '1-Uniform: 4.8² — Truncated Square', points: '2', paths: 'Woven' })
+    await openTab(page, 1)
+    await page.locator('#edge-regions-toggle').click()
+    await page.waitForTimeout(80)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('quick-488-edge-regions-woven.png')
+  })
+
+  test('square — edge arcs two-colour regions, 1 point', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await edgeArcs(page, { tiling: '1-Uniform: 4⁴ — Square', points: '1' })
+    await openTab(page, 1)
+    await page.locator('#edge-regions-toggle').click()
+    await page.waitForTimeout(80)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('quick-square-edge-regions-k1.png')
+  })
+
+  test('SVG export includes star fills and lacería centrelines', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await openTab(page, 2)
+    await page.locator('#star-fill-on').click()
+    await page.locator('.prop-row').filter({ hasText: 'Band' }).getByText('Thick', { exact: true }).click()
+    await page.locator('#laceria-toggle').click()
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('.export-btn').click(),
+    ])
+    const fs = await import('fs')
+    const svg = fs.readFileSync(await download.path(), 'utf8')
+    expect(svg).toContain('<g id="fills"')
+    expect(svg).toContain('<g id="centre"')
+  })
+})
+
+// ── Self-similar subdivision tilings ────────────────────────────────────────
+//
+// Substitution tilings with mixed depth (src/subdivide.js). Coarse tiles meet
+// finer ones at T-junctions; conformTiling inserts the hanging vertices as
+// flat corners so every motif sees an edge-to-edge tiling.
+test.describe('subdivision', () => {
+  test('penrose finer at centre — hankin default', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Subdivision: Penrose — finer at centre')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('sub-penrose-centre-hankin.png')
+  })
+
+  test('penrose finer at centre — thick woven hankin', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Subdivision: Penrose — finer at centre')
+    await openTab(page, 2) // Style tab
+    await page.locator('.prop-row').filter({ hasText: 'Band' }).getByText('Thick').click()
+    await page.waitForTimeout(200)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('sub-penrose-centre-thick.png')
+  })
+
+  test('penrose random depth — celtic ribbon', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Subdivision: Penrose — random depth')
+    await celticMotif(page)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('sub-penrose-random-celtic.png')
+  })
+
+  test('squares finer at centre — depth 3, edge arcs', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Subdivision: Squares — finer at centre')
+    await setSlider(page, '#sub-depth-slider', 3)
+    await waitForRender(page)
+    await edgeArcs(page, { points: '2', band: 'Ribbon' })
+    expect(await canvasSnapshot(page)).toMatchSnapshot('sub-square-centre-edge-arcs.png')
+  })
+
+  test('triangles finer at centre — hankin', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Subdivision: Triangles — finer at centre')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('sub-triangle-centre-hankin.png')
+  })
+})
+
+// ── Lee rosettes ────────────────────────────────────────────────────────────
+//
+// Motif → Type → Rosette (src/rosette.js): regular tiles with 7+ sides get a
+// Lee rosette, every other tile keeps its Hankin star. Picking Rosette sets θ
+// to Lee's classic angle for the largest such tile.
+async function rosetteMotif(page) {
+  await openTab(page, 1) // Motif tab
+  await page.locator('#motif-rosette').click()
+  await page.waitForTimeout(150)
+}
+
+// Sets a range input through the native value setter so React sees the change.
+async function setRosetteQ(page, value) {
+  await page.locator('#rosette-q-slider').evaluate((el, v) => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
+    set.call(el, String(v))
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+  }, value)
+  await page.waitForTimeout(120)
+}
+
+test.describe('lee rosettes', () => {
+  test('truncated square — rosette at the classic angle', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await rosetteMotif(page)
+    await expect(page.locator('.prop-row').filter({ hasText: 'Classic' }).locator('.prop-value')).toHaveText('67.5°')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('rosette-488.png')
+  })
+
+  test('truncated square — thick woven rosette', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await rosetteMotif(page)
+    await openTab(page, 2) // Style tab
+    await page.locator('.prop-row').filter({ hasText: 'Band' }).getByText('Thick').click()
+    await page.waitForTimeout(200)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('rosette-488-thick.png')
+  })
+
+  test('truncated trihexagonal — rosette, petals 0.5', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.6.12 — Truncated Trihexagonal')
+    await rosetteMotif(page)
+    await setRosetteQ(page, 0.5)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('rosette-4612-petals-half.png')
+  })
+
+  test('girih decagons-bowties — rosette', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Girih: Decagons & Bowties')
+    await rosetteMotif(page)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('rosette-girih-db.png')
+  })
+
+  test('rosette changes the SVG export', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    const exportSvg = async () => {
+      await openTab(page, 2) // Style tab
+      const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        page.getByText('Export SVG').click(),
+      ])
+      const fs = await import('fs')
+      return fs.readFileSync(await download.path(), 'utf8')
+    }
+    const hankin = await exportSvg()
+    await rosetteMotif(page)
+    const rosette = await exportSvg()
+    const count = svg => (svg.match(/<path d="M /g) ?? []).length
+    // Each octagon gains a shoulder bend per strap: more segments than Hankin
+    expect(count(rosette)).toBeGreaterThan(count(hankin))
+  })
+})
+
+// ── Cut-paper render ────────────────────────────────────────────────────────
+//
+// Style → Render → Cut paper draws the motif's centrelines as one solid region
+// (src/cutPaper.js): strands of a set width with mitred corners, framed by the
+// patch outline.
+async function cutPaper(page) {
+  await openTab(page, 2) // Style tab
+  await page.locator('#render-cut').click()
+  await page.waitForTimeout(150)
+}
+
+test.describe('cut paper', () => {
+  test('hankin default — cut paper', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await cutPaper(page)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('cut-paper-hankin-default.png')
+  })
+
+  test('square celtic — cut paper, no frame', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4⁴ — Square')
+    await celticMotif(page)
+    await cutPaper(page)
+    await page.locator('#cut-frame-none').click()
+    await page.waitForTimeout(150)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('cut-paper-celtic-square-noborder.png')
+  })
+
+  test('penrose — rectangular A-series frame, landscape, thick', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Quasi-periodic: 5-fold (Penrose P3)')
+    await cutPaper(page)
+    await page.locator('#cut-frame-rect').click()
+    await page.locator('#cut-frame-ratio').selectOption('A')
+    await page.locator('#cut-frame-landscape').click()
+    await page.locator('#cut-frame-width-slider').evaluate(el => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, '0.6')
+      el.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await page.waitForTimeout(150)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('cut-paper-penrose-rect-a-landscape.png')
+  })
+
+  test('penrose — circle frame', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Quasi-periodic: 5-fold (Penrose P3)')
+    await cutPaper(page)
+    await page.locator('#cut-frame-circle').click()
+    await page.waitForTimeout(150)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('cut-paper-penrose-circle.png')
+  })
+
+  test('svg export is a single filled path', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await cutPaper(page)
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('.export-btn').click(),
+    ])
+    const fs = await import('fs')
+    const svg = fs.readFileSync(await download.path(), 'utf8')
+    const paths = svg.match(/<path /g) ?? []
+    expect(paths.length).toBe(1)
+    expect(svg).toContain('fill-rule="nonzero"')
+    expect(svg).not.toContain('stroke="#000"')
   })
 })
