@@ -140,7 +140,7 @@ TILINGS.push(...TILINGS
 export default function App() {
   const canvasRef = useRef(null)
   const [tilingIndex, setTilingIndex] = useState(0)
-  const [motifType, setMotifType] = useState('hankin') // 'hankin' | 'celtic' | 'truchet' | 'edge'
+  const [motifType, setMotifType] = useState('hankin') // 'hankin' | 'rosette' | 'celtic' | 'truchet' | 'edge'
   const [showMotif, setShowMotif] = useState(true)
   const [thetaDeg, setThetaDeg] = useState(45)
   const [parquetDirection, setParquetDirection] = useState('none')
@@ -175,6 +175,7 @@ export default function App() {
   const [edgeWidth, setEdgeWidth] = useState(0.5)         // ribbon width, fraction of point spacing
   const [subDepth, setSubDepth] = useState(2)           // subdivision: extra levels
   const [edgeWeave, setEdgeWeave] = useState(false)       // allow crossings, woven over/under
+  const [rosetteQ, setRosetteQ] = useState(1)             // rosette petals: 0 = plain star, 1 = Lee rosette
   // Cut-paper render: strands drawn as one solid region for paper cutting.
   const [cutPaper, setCutPaper] = useState(false)
   const [cutWidth, setCutWidth] = useState(0.1)          // strand width, fraction of edge length
@@ -210,6 +211,7 @@ export default function App() {
   const isSquareTruchet = effectiveConfig === 'squareTruchet'
   const isCeltic        = motifType === 'celtic'
   const isEdgeTruchet   = motifType === 'edge'
+  const isRosette       = motifType === 'rosette'
 
   const thetaBySides = useMemo(() => {
     if (!perSideTheta || parquetDirection !== 'none') return null
@@ -386,7 +388,7 @@ export default function App() {
           cutPaper={cutPaper && !isAnyTruchet}
           cutWidth={cutWidth}
           cutFrame={cutFrame}
-          starFill={starFill}
+          starFill={starFill && !isRosette}
           laceria={laceria}
           hideTiling={!showTilingGuide}
           showAmbo={showAmbo}
@@ -394,6 +396,7 @@ export default function App() {
           regionFill={regionFill}
           onSideCounts={setSideCounts}
           subDepth={subDepth}
+          rosetteQ={rosetteQ}
           onParquetParamChange={updates => {
             if (updates.linearAngle !== undefined) setLinearAngle(updates.linearAngle)
             if (updates.centerX !== undefined) setParquetCenterX(updates.centerX)
@@ -483,6 +486,15 @@ export default function App() {
                         onClick={() => { setMotifType('hankin'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
                         Hankin
                       </button>
+                      <button id="motif-rosette" className={motifType === 'rosette' ? 'active' : ''}
+                        title="Lee rosettes in regular tiles with 7+ sides; Hankin stars elsewhere"
+                        onClick={() => {
+                          setMotifType('rosette'); setSelectedTileIdx(-1); setSelectedTileMeta(null)
+                          const lee = canvasRef.current?.leeAngleDeg()
+                          if (lee) setThetaDeg(lee)
+                        }}>
+                        Rosette
+                      </button>
                       <button className={motifType === 'celtic' ? 'active' : ''}
                         onClick={() => { setMotifType('celtic'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
                         Celtic
@@ -500,6 +512,33 @@ export default function App() {
                     </div>
                   </div>
                 </div>
+
+                {isRosette && (
+                  <>
+                    <div className="prop-row">
+                      <span className="prop-label">Petals</span>
+                      <div className="prop-control">
+                        <input id="rosette-q-slider" type="range" min={0} max={1} step={0.01}
+                          title="0 = plain star, 1 = Lee rosette with parallel-sided petals"
+                          value={rosetteQ} onChange={e => setRosetteQ(Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{rosetteQ.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Angle</span>
+                      <div className="prop-control">
+                        <button id="rosette-lee-angle" className="action-btn"
+                          title="Set the strap angle to Lee's classic rosette angle for the largest tile"
+                          onClick={() => { const lee = canvasRef.current?.leeAngleDeg(); if (lee) setThetaDeg(lee) }}>
+                          Classic
+                        </button>
+                      </div>
+                      <span className="prop-value">{thetaDeg}°</span>
+                    </div>
+                    <div className="empty-hint">Rosettes fill regular tiles with 7+ sides; other tiles keep Hankin stars</div>
+                    <div className="prop-section" />
+                  </>
+                )}
 
                 {isEdgeTruchet && (
                   <>
@@ -1061,6 +1100,7 @@ export default function App() {
                       </div>
                     )}
 
+                    {!isRosette && (
                     <div className="prop-row">
                       <span className="prop-label">Fill</span>
                       <div className="prop-control">
@@ -1071,6 +1111,7 @@ export default function App() {
                         </div>
                       </div>
                     </div>
+                    )}
 
                     <div className="prop-section" />
                     </>)}

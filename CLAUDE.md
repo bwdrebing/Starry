@@ -246,10 +246,45 @@ joins points on tile edges, so strands flow from tile to tile.
 - **Export** — `getEdgeTruchetSVG` emits plain Béziers as `C` path commands,
   ribbons / gapped strands as polylines and stub dots as `<circle>`s.
 
-The canvas takes `motifType` (`'hankin'` | `'celtic'` | `'truchet'` | `'edge'`) and `edgePoints`,
+The canvas takes `motifType` (`'hankin'` | `'rosette'` | `'celtic'` | `'truchet'` | `'edge'`) and `edgePoints`,
 `edgeSeed`, `edgeStyle` (`'line'` | `'ribbon'`), `edgeWidth`, `edgeWeave`. The
 vertex Truchet (`truchet` / `squareTruchet` configs) is untouched; Hankin
 output is unchanged (parquet handles are hidden while Edge arcs is active).
+
+### 6b. Lee rosettes (`src/rosette.js`)
+
+Motif → Type → **Rosette**: a central star ringed by parallel-sided petals
+(A. J. Lee, "Islamic Star Patterns", Muqarnas 4; the Rosette figure in Kaplan's
+Taprats), built from the Hankin edge rays so straps leave every edge midpoint at
+θ and continue straight into the neighbouring tile's lines.
+
+- **Where** — regular polygons with at least 7 sides (`wantsRosette`: equal
+  edges and circumradii within 1 %), e.g. octagons, dodecagons, girih decagons.
+  Every other tile keeps its Hankin star. Degenerate geometry (shoulder outside
+  the tile, inner lines that miss their partner) falls back to Hankin per tile.
+- **Construction** — each ray runs from its Hankin origin to the shoulder K on
+  the bisector of the corner angle between the edge and the radial (Lee's
+  shoulder), bends to run parallel to the inward radial through its edge
+  midpoint, and ends where it meets the right ray of edge *i+s*. The petal's
+  tip is the edge midpoint. Reach `s = floor((n−1)/3) + Density`, capped at
+  `floor((n−1)/2)` (`rosetteReach`).
+- **Petals (q)** — `rosetteQ` 0–1 blends the bend at K: 0 keeps the ray straight
+  (a plain {n/s} star, identical to Hankin at Density s−1), 1 is the full rosette.
+- **Classic angle** — picking Rosette, or the *Classic* button, sets θ to
+  `90° − 180°/n` for the largest rosette tile (`leeClassicTheta`; 67.5° on 4.8.8,
+  72° on girih decagons, 75° on dodecagons). Any θ still gives parallel petals.
+- **Thick bands** — each boundary line is the centre polyline offset by the
+  Hankin band half-width with mitred joins, starting at the Hankin band ray
+  origins so bands join the neighbours. `weavePolylineBands` alternates
+  over/under like the Hankin weave, but groups ribbon hits by centre-line
+  crossing, since a bent strap can cross the same partner twice.
+- **Plumbing** — `getHankinSegments`/`drawHankin` take `rosetteQ` in their
+  `extra` options (`null` = plain Hankin); it is part of the motif-cache key, so rosettes are
+  cached per congruent tile like Hankin. SVG export, per-side θ and the lacería
+  centreline (gapped under crossings) go through the same path. Star fill
+  follows Hankin geometry, so its control is hidden while Rosette is active.
+
+### 7. Motif extras (quick wins from the Dec 2026 motif research)
 
 ### 7. Cut-paper render (`src/cutPaper.js`)
 
@@ -365,7 +400,8 @@ All state lives in `App`. Key controls:
 | Delta | `delta` | Along-edge offset of ray origins (0–0.9) |
 | Thick | `thick` | Enables double-band mode; forces `overlap=true` |
 | Width | `bandWidth` | Half-width of thick bands (0.01–0.5) |
-| Type | `motifType` | Hankin, Celtic knot, Truchet arcs (triangular / square tilings only) or Edge arcs (all tilings) |
+| Type | `motifType` | Hankin, Rosette, Celtic knot, Truchet arcs (triangular / square tilings only) or Edge arcs (all tilings) |
+| Petals / Classic | `rosetteQ`, `thetaDeg` | Rosette: star (0) to Lee rosette (1); Classic sets θ to Lee's angle |
 | Arcs | `truchetSpiral` | Truchet arcs as rings (`0`) or spirals (`±1` for chirality) |
 | Type → Celtic | `motifType = 'celtic'` | Celtic knot motif on any tiling |
 | Strand | `celticRibbon` | Celtic outlined ribbon or single line |
@@ -436,6 +472,7 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 | `src/squareTruchet.js` | Square Truchet tiling, arc drawing and tile editing |
 | `src/spiral.js` | Spiral Truchet arcs: polyline sampling and spiral-boundary occlusion |
 | `src/celtic.js` | Celtic knot motif: medial-graph pieces, weave trimming, breaklines, random/symmetric breaks |
+| `src/rosette.js` | Lee rosettes in regular 7+-gons: shoulder/petal construction, offset bands, polyline weave |
 | `src/edgeTruchet.js` | Edge-arc Truchet for any tiling: edge points, matchings, Bézier arcs, ribbons, weave |
 | `src/cutPaper.js` | Cut-paper render: centreline network → one mitred region (planar faces + offset) |
 | `src/penrose.js` | Quasi-periodic tiling via de Bruijn multigrid |
