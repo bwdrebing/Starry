@@ -183,6 +183,8 @@ export default function App() {
   const [islimiLeaves, setIslimiLeaves] = useState(true)    // islimi: leaves in leftover pockets
   const [islimiSeed, setIslimiSeed] = useState(1)           // islimi: random seed (fixed default → deterministic)
   const [islimiStraps, setIslimiStraps] = useState(true)    // islimi: draw the Hankin straps over the vines
+  const [islimiStyle, setIslimiStyle] = useState('vine')     // islimi: 'vine' | 'bamboo' | 'vase' | 'blossom'
+  const [islimiFiligree, setIslimiFiligree] = useState(false) // islimi Spirals: reversed taper
   const [laceria, setLaceria] = useState(false)             // Hankin thick: inlaid centreline
   const [showTilingGuide, setShowTilingGuide] = useState(true)
   const [showAmbo, setShowAmbo] = useState(false)           // midpoint-to-midpoint guide lines
@@ -385,6 +387,8 @@ export default function App() {
           islimiLeaves={islimiLeaves}
           islimiSeed={islimiSeed}
           islimiStraps={islimiStraps}
+          islimiStyle={islimiStyle}
+          islimiFiligree={islimiFiligree}
           laceria={laceria}
           hideTiling={!showTilingGuide}
           showAmbo={showAmbo}
@@ -552,6 +556,36 @@ export default function App() {
 
                 {isIslimi && (
                   <>
+                    <div className="prop-row">
+                      <span className="prop-label">Style</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          {[
+                            ['vine', 'Vine', 'Rumi vine: spirals, curled leaves, gold buds'],
+                            ['bamboo', 'Spirals', 'Bamboo spirals: tapered equal-angle spirals (Wong et al. fig. 12)'],
+                            ['vase', 'Vase', 'Chinese vase: white rosettes and hooks on red (Wong et al. fig. 9)'],
+                            ['blossom', 'Blossom', 'Flowers and leaves on a pale ground (Wong et al. fig. 10)'],
+                          ].map(([k, label, title]) => (
+                            <button key={k} id={`islimi-style-${k}`} title={title}
+                              className={islimiStyle === k ? 'active' : ''}
+                              onClick={() => setIslimiStyle(k)}>{label}</button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    {islimiStyle === 'bamboo' && (
+                      <div className="prop-row prop-row-sub">
+                        <span className="prop-label">Filigree</span>
+                        <div className="prop-control">
+                          <button id="islimi-filigree-toggle"
+                            className={`toggle-switch${islimiFiligree ? ' on' : ''}`}
+                            onClick={() => setIslimiFiligree(v => !v)}
+                            aria-label="Filigree" title="Reverse the stroke taper: thin outside, heavy at the centre">
+                            <span className="toggle-knob" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
                     <div className="prop-row">
                       <span className="prop-label">Turns</span>
                       <div className="prop-control">

@@ -8,7 +8,7 @@ import { generateDualTiling, DUAL_PREFIX } from './dual'
 import { generateSubdivision, SUB_COLORS } from './subdivide'
 import { drawEdgeTruchet, getEdgeTruchetSVG, getEdgeTruchetRegions, bumpEdgeTruchetVariant } from './edgeTruchet'
 import { getHankinRegions, regionColor } from './regions'
-import { getIslimi, drawIslimi, islimiSVG } from './islimi'
+import { getIslimi, drawIslimi, islimiSVG, ISLIMI_STYLES } from './islimi'
 import { generateTruchetTiling, drawTruchetShapes, getTruchetPaths, VERTEX_COLORS,
          subdivideTruchetShapes, canMergeTruchetShapes, mergeTruchetShapes } from './truchet'
 import { generateSquareTruchetTiling, drawSquareTruchetShapes, getSquareTruchetPaths,
@@ -98,7 +98,7 @@ function pointInPoly(px, py, pts) {
   return inside
 }
 
-const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSize = 48, mode = 'tiling', theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, showMotif = true, parquetDirection = 'none', thetaMin = Math.PI / 4, thetaMax = Math.PI / 4, radius = 1, parquetFunction = 'wave-ltr', animSpeed = 1, onTileClick = null, selectedTileIdx = -1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, onParquetParamChange = null, skip = 0, truchetSpiral = 0, motifType = 'hankin', celticRibbon = true, celticWidth = 0.18, celticTension = 0.66, celticGap = 0.04, edgePoints = 1, edgeSeed = 1, edgeStyle = 'line', edgeWidth = 0.5, edgeWeave = false, subDepth = 2, starFill = false, laceria = false, hideTiling = false, showAmbo = false, thetaBySides = null, regionFill = false, onSideCounts = null, zellijFill = false, islimiTurns = 1.5, islimiDetail = 0.22, islimiLeaves = true, islimiSeed = 1, islimiStraps = true }, ref) {
+const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSize = 48, mode = 'tiling', theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, showMotif = true, parquetDirection = 'none', thetaMin = Math.PI / 4, thetaMax = Math.PI / 4, radius = 1, parquetFunction = 'wave-ltr', animSpeed = 1, onTileClick = null, selectedTileIdx = -1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, onParquetParamChange = null, skip = 0, truchetSpiral = 0, motifType = 'hankin', celticRibbon = true, celticWidth = 0.18, celticTension = 0.66, celticGap = 0.04, edgePoints = 1, edgeSeed = 1, edgeStyle = 'line', edgeWidth = 0.5, edgeWeave = false, subDepth = 2, starFill = false, laceria = false, hideTiling = false, showAmbo = false, thetaBySides = null, regionFill = false, onSideCounts = null, zellijFill = false, islimiTurns = 1.5, islimiDetail = 0.22, islimiLeaves = true, islimiSeed = 1, islimiStraps = true, islimiStyle = 'vine', islimiFiligree = false }, ref) {
   const canvasRef = useRef(null)
   const allShapesRef = useRef([])
   const shapesRef = useRef([])
@@ -141,7 +141,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
   const extrasRef = useRef({ starFill, laceria, hideTiling, showAmbo, thetaBySides, regionFill })
   const onSideCountsRef = useRef(onSideCounts)
   // Zellij region fill and islimi vines.
-  const islimiRef = useRef({ zellijFill, turns: islimiTurns, detail: islimiDetail, leaves: islimiLeaves, seed: islimiSeed, straps: islimiStraps })
+  const islimiRef = useRef({ zellijFill, turns: islimiTurns, detail: islimiDetail, leaves: islimiLeaves, seed: islimiSeed, straps: islimiStraps, style: islimiStyle, filigree: islimiFiligree })
   const boundsRef = useRef({ minX: -200, maxX: 200, minY: -200, maxY: 200, maxR: 200 })
   const isTruchetRef        = useRef(false)
   const selectedTileIdxRef  = useRef(-1)
@@ -217,6 +217,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     const io = islimiRef.current
     return getIslimi(shapes, hankinArgs(time, speed), {
       seed: io.seed, turns: io.turns, detail: io.detail, leaves: io.leaves,
+      style: io.style, filigree: io.filigree,
       thick: thickRef.current, bandWidth: bandWidthRef.current,
     })
   }, [hankinArgs])
@@ -431,9 +432,20 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
         drawEdgeTruchet(ctx, shapesRef.current, edgeOptsRef.current)
       } else if (showMotifRef.current && motifTypeRef.current === 'islimi') {
         // Islimi vines in every region, then (optionally) the straps over them.
-        drawIslimi(ctx, islimiFor(shapesRef.current, performance.now() / 1000, animSpeedRef.current), 1.5 / scale)
+        const isl = islimiFor(shapesRef.current, performance.now() / 1000, animSpeedRef.current)
+        const st = ISLIMI_STYLES[isl.style]
+        if (st.ground && !io.zellijFill) {
+          // The style's ground colour (e.g. the red of the Chinese vase) in every region.
+          ctx.save()
+          ctx.fillStyle = st.ground
+          ctx.beginPath()
+          for (const f of isl.regions.faces) polyPath(ctx, f.pts)
+          ctx.fill()
+          ctx.restore()
+        }
+        drawIslimi(ctx, isl, 1.5 / scale)
         if (io.straps) {
-          ctx.strokeStyle = 'rgba(255,255,255,0.85)'
+          ctx.strokeStyle = st.straps ?? 'rgba(255,255,255,0.85)'
           ctx.lineWidth = 1.5 / scale
           drawHankin(ctx, shapesRef.current, thetaRef.current, deltaRef.current, debugRef.current, thickRef.current, overlapRef.current, overlapGapRef.current, bandWidthRef.current, parquetDirectionRef.current, thetaMinRef.current, thetaMaxRef.current, parquetFunctionRef.current, performance.now() / 1000, animSpeedRef.current, linearAngleRef.current, centerXRef.current, centerYRef.current, ellipseAngleRef.current, ellipseMajorScaleRef.current, ellipseMinorScaleRef.current, skipRef.current, hankinExtra())
         }
@@ -563,10 +575,10 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     edgeOptsRef.current = { k: edgePoints, seed: edgeSeed, style: edgeStyle, width: edgeWidth, weave: edgeWeave }
     extrasRef.current = { starFill, laceria, hideTiling, showAmbo, thetaBySides, regionFill }
     onSideCountsRef.current = onSideCounts
-    islimiRef.current = { zellijFill, turns: islimiTurns, detail: islimiDetail, leaves: islimiLeaves, seed: islimiSeed, straps: islimiStraps }
+    islimiRef.current = { zellijFill, turns: islimiTurns, detail: islimiDetail, leaves: islimiLeaves, seed: islimiSeed, straps: islimiStraps, style: islimiStyle, filigree: islimiFiligree }
     applyRadius()
     draw()
-  }, [zellijFill, islimiTurns, islimiDetail, islimiLeaves, islimiSeed, islimiStraps, starFill, laceria, hideTiling, showAmbo, thetaBySides, regionFill, onSideCounts, mode, theta, delta, debug, thick, overlap, overlapGap, bandWidth, showMotif, parquetDirection, thetaMin, thetaMax, radius, parquetFunction, animSpeed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale, onParquetParamChange, skip, truchetSpiral, motifType, celticRibbon, celticWidth, celticTension, celticGap, edgePoints, edgeSeed, edgeStyle, edgeWidth, edgeWeave, applyRadius, draw])
+  }, [islimiStyle, islimiFiligree, zellijFill, islimiTurns, islimiDetail, islimiLeaves, islimiSeed, islimiStraps, starFill, laceria, hideTiling, showAmbo, thetaBySides, regionFill, onSideCounts, mode, theta, delta, debug, thick, overlap, overlapGap, bandWidth, showMotif, parquetDirection, thetaMin, thetaMax, radius, parquetFunction, animSpeed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale, onParquetParamChange, skip, truchetSpiral, motifType, celticRibbon, celticWidth, celticTension, celticGap, edgePoints, edgeSeed, edgeStyle, edgeWidth, edgeWeave, applyRadius, draw])
 
   // Animation loop for time-based function mode
   useEffect(() => {
@@ -1012,7 +1024,14 @@ ${overPaths}
 ${centerSegs.map(s => `    <path d="${segPath(s)}"/>`).join('\n')}
   </g>` : ''}`
         if (!showStraps) motifContent = ''
-        if (isIslimi) motifContent = islimiSVG(islimiFor(shapes, 0, 1), 1.5 / scale) + motifContent
+        if (isIslimi) {
+          const isl = islimiFor(shapes, 0, 1)
+          const ground = ISLIMI_STYLES[isl.style].ground
+          if (ground && !islimiRef.current.zellijFill) {
+            fillContent = `\n    <path d="${loopsToSVG(isl.regions.faces.map(f => f.pts))}" fill="${ground}"/>` + fillContent
+          }
+          motifContent = islimiSVG(isl, 1.5 / scale) + motifContent
+        }
       }
 
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">

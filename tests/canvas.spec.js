@@ -784,6 +784,33 @@ test.describe('regions and islimi', () => {
     expect(await canvasSnapshot(page)).toMatchSnapshot('islimi-girih-db-density-2.png')
   })
 
+  for (const [style, tiling, file] of [
+    ['bamboo', 'Girih: Decagons & Bowties', 'islimi-girih-db-spirals.png'],
+    ['vase', '1-Uniform: 4.8² — Truncated Square', 'islimi-488-vase.png'],
+    ['blossom', '1-Uniform: 4.6.12 — Truncated Trihexagonal', 'islimi-4612-blossom.png'],
+  ]) {
+    test(`islimi style ${style}`, async ({ page }) => {
+      await page.goto('/')
+      await waitForRender(page)
+      await selectTiling(page, tiling)
+      await islimiMotif(page)
+      await page.locator(`#islimi-style-${style}`).click()
+      await page.waitForTimeout(400)
+      expect(await canvasSnapshot(page)).toMatchSnapshot(file)
+    })
+  }
+
+  test('penrose — islimi spirals with filigree', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Quasi-periodic: 5-fold (Penrose P3)')
+    await islimiMotif(page)
+    await page.locator('#islimi-style-bamboo').click()
+    await page.locator('#islimi-filigree-toggle').click()
+    await page.waitForTimeout(400)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('islimi-penrose-filigree.png')
+  })
+
   test('SVG export includes islimi vines and zellij fills', async ({ page }) => {
     await page.goto('/')
     await waitForRender(page)

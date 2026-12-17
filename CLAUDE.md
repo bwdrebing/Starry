@@ -343,10 +343,40 @@ per **translation**-normalised face outline (`faceKey`, quantised at
 recompute. RNG is mulberry32 seeded by the global seed and the face key; seed
 1 by default (deterministic snapshots), Reshuffle changes it. A full-canvas
 Penrose patch takes ~1 s to grow; pan/zoom reuses the cached result.
-Controls: Turns (`islimiTurns`, 0.5–3), Detail (`islimiDetail`, 0.15–0.8,
-lower is busier), Leaves, Straps (hide the Hankin lines), Reshuffle
-(`islimiSeed`). SVG export writes `<g id="islimi">` (leaf path, stem path,
-bud circles).
+`getIslimi` returns one item per face as `{ local, dx, dy }`: the cached
+growth plus a translation, never copied. `drawIslimi` builds one `Path2D`
+per colour per distinct face (`facePaths`, WeakMap) and stamps it with
+`setTransform`, so a redraw does not walk the points again (Vase on a dense
+4.8.8 patch has ~5 M points; merging them into one path per frame froze the
+page). SVG export expands the instances (`placedBatches`).
+
+**Styles** (`islimiStyle`, `ISLIMI_STYLES`), after the clip-art styles in
+Wong, Zongker & Salesin, "Computer-Generated Floral Ornament" (SIGGRAPH 1998).
+Each style keeps the same placement loop and swaps the elements and palette;
+a style may carry a `ground` (filled over each region when Fill → Regions is
+off) and a `straps` colour. Growth output is
+`{ strokes: [{pts, w0, w1, color}], shapes: [{pts, fill, stroke}], dots }`
+with colours as palette keys; strokes with `w0`/`w1` > 0 are drawn as tapered
+filled outlines.
+
+- `vine` — the original green vine, gold buds, rumi leaves.
+- `bamboo` (UI label *Spirals*, fig. 12) — equal-angle (logarithmic) spirals
+  in ivory, tapering from the outer end to a hairline; each child turns
+  opposite to its parent; every pocket down to a small floor gets its own
+  spiral (no leaves). **Filigree** (`islimiFiligree`, fig. 13) reverses the
+  taper so spirals thicken toward the centre.
+- `vase` (fig. 9) — white on a red ground: chrysanthemum rosettes (two rings
+  of narrow petals and a disc) on hairline stems, hairline tendril spirals,
+  and hook-and-teardrop fillers in leftover space.
+- `blossom` (fig. 10) — cream ground, dark straps: flowers alternate a blue
+  three-petal flower with an orange centre and a pink five-petal flower,
+  with narrow dark leaves and double-teardrop marks as fillers.
+
+Controls: Style, Filigree (Spirals only), Turns (`islimiTurns`, 0.5–3),
+Detail (`islimiDetail`, 0.15–0.8, lower is busier), Leaves, Straps (hide the
+Hankin lines), Reshuffle (`islimiSeed`). SVG export writes
+`<g id="islimi" data-style=…>` (one path per colour, dot circles) and the
+style ground in `<g id="fills">`.
 
 Tests: `setSlider` in `canvas.spec.js` assigns `el.value` directly, which
 React's value tracker swallows, so it does not change state (e.g.
@@ -397,6 +427,7 @@ All state lives in `App`. Key controls:
 | Regions | `regionFill` | Celtic and Edge arcs: two-colour faces |
 | Fill → Regions | `zellijFill` | Hankin / Islimi: colour every region between the straps by shape class |
 | Type → Islimi | `motifType = 'islimi'` | Arabesque vines in every region, straps on top |
+| Style / Filigree | `islimiStyle`, `islimiFiligree` | Islimi look: Vine, Spirals (+ reversed taper), Vase, Blossom |
 | Turns / Detail / Leaves / Straps / Reshuffle | `islimiTurns`, `islimiDetail`, `islimiLeaves`, `islimiStraps`, `islimiSeed` | Islimi controls |
 
 `overlap` is always set equal to `thick` (`overlap={thick}` in JSX), so overlap rendering is inseparable from thick mode in the current UI.
