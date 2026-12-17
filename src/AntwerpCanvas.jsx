@@ -11,7 +11,7 @@ import { generateDualTiling, DUAL_PREFIX } from './dual'
 import { generateSubdivision, SUB_COLORS } from './subdivide'
 import { drawEdgeTruchet, getEdgeTruchetSVG, getEdgeTruchetGeometry, getEdgeTruchetRegions, bumpEdgeTruchetVariant } from './edgeTruchet'
 import { getHankinRegions, regionColor, facesFromSegments, patchBoundary } from './regions'
-import { dropHoledFaces, echoRings, guillocheRosettes, strapRuns, bandPattern, strapFacets, faceBevel, strapColor, rimColor, finishLineColor } from './ornaments'
+import { dropHoledFaces, echoRings, strapRuns, strapFacets, faceBevel, strapColor, rimColor, finishLineColor } from './ornaments'
 import { getIslimi, drawIslimi, islimiSVG } from './islimi'
 import { generateTruchetTiling, drawTruchetShapes, getTruchetPaths, VERTEX_COLORS,
          subdivideTruchetShapes, canMergeTruchetShapes, mergeTruchetShapes } from './truchet'
@@ -31,8 +31,6 @@ const PALETTE = {
 // ratio = FRAME_RATIOS key; size = fraction of the largest frame the patch covers.
 export const DEFAULT_ORNAMENT = {
   echo: false, echoCount: 3, echoSpacing: 0.1,
-  guilloche: false, guiLoops: 1, guiLines: 4, guiSwing: 0.6,
-  band: 'none',      // 'none' | 'key' | 'scroll'
   finish: 'flat',    // 'flat' | 'bevel' | 'gilt'
 }
 
@@ -353,7 +351,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     return thickRef.current ? bandWidthRef.current * R / 2 : 0
   }, [])
 
-  // Ornament layers (echo rings, guilloché, band patterns, finish facets) for
+  // Ornament layers (echo rings, finish facets) for
   // the current motif, cached so pan/zoom reuse them.
   const getOrnaments = useCallback((time, speed) => {
     const shapes = shapesRef.current
@@ -361,8 +359,8 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     const mt = motifTypeRef.current
     const hankinLike = mt === 'hankin' || mt === 'rosette' || mt === 'islimi'
     const finished = orn.finish !== 'flat'
-    const wantFaces = orn.echo || orn.guilloche || finished
-    const wantStraps = hankinLike && thickRef.current && overlapRef.current && (orn.band !== 'none' || finished)
+    const wantFaces = orn.echo || finished
+    const wantStraps = hankinLike && thickRef.current && overlapRef.current && finished
     if (!showMotifRef.current || (!wantFaces && !wantStraps)) return null
     const animated = parquetDirectionRef.current === 'fn' && mt !== 'edge'
     const key = JSON.stringify([
@@ -376,7 +374,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     const R = referenceEdgeLength(shapes)
     const eps = R * 1e-3
     const hw = strandHalfWidth(shapes)
-    const value = { echo: [], guilloche: [], band: [], straps: [], rims: [], refLen: R }
+    const value = { echo: [], straps: [], rims: [], refLen: R }
     if (wantFaces) {
       let faces
       if (hankinLike) {
@@ -390,9 +388,6 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
       }
       const clear = hw + 0.03 * R
       if (orn.echo) value.echo = echoRings(faces, { count: orn.echoCount, spacing: orn.echoSpacing * R, start: clear, eps })
-      if (orn.guilloche) value.guilloche = guillocheRosettes(faces, {
-        loops: orn.guiLoops, lines: orn.guiLines, swing: orn.guiSwing, inset: clear, minR: 0.06 * R, eps,
-      })
       if (finished) value.rims = faceBevel(faces, { width: 0.07 * R, start: hw, eps })
     }
     if (wantStraps) {
@@ -400,7 +395,6 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
       args[args.length - 1] = { ...args[args.length - 1], center: true }
       const { centerSegs } = getHankinSegments(shapes, ...args)
       const runs = strapRuns(centerSegs, eps)
-      if (orn.band !== 'none') value.band = bandPattern(runs, hw, orn.band)
       if (finished) value.straps = strapFacets(runs, hw, eps)
     }
     ornCacheRef.current = { shapes, key, value }
@@ -573,7 +567,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
         ctx.restore()
       }
 
-      // Ornament layers inside the faces: bevelled rims, echo rings, guilloché.
+      // Ornament layers inside the faces: bevelled rims, echo rings.
       const orn = ornamentRef.current
       const ornData = getOrnaments(performance.now() / 1000, animSpeedRef.current)
       if (ornData) {
@@ -590,19 +584,12 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
           for (const pts of ornData.echo) polyline(ctx, pts)
           ctx.stroke()
         }
-        if (ornData.guilloche.length) {
-          ctx.strokeStyle = orn.finish === 'gilt' ? 'rgba(240,200,110,0.75)' : 'rgba(160,205,255,0.6)'
-          ctx.lineWidth = 0.75 / scale
-          ctx.beginPath()
-          for (const pts of ornData.guilloche) polyline(ctx, pts)
-          ctx.stroke()
-        }
         ctx.restore()
       }
       const strapLine = orn.finish === 'flat' ? 'rgba(255,255,255,0.85)'
         : thickRef.current ? finishLineColor(orn.finish)
         : orn.finish === 'gilt' ? 'rgba(236,190,90,0.95)' : 'rgba(236,228,208,0.95)'
-      // Bevel / gilt straps under the Hankin outlines, band patterns over them.
+      // Bevel / gilt straps under the Hankin outlines.
       const drawStrapsUnder = () => {
         if (!ornData?.straps.length) return
         const R = ornData.refLen
@@ -622,18 +609,6 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
           ctx.lineWidth = 0.6 / scale
           ctx.stroke()
         }
-      }
-      const drawBandsOver = () => {
-        if (!ornData?.band.length) return
-        ctx.save()
-        ctx.strokeStyle = orn.finish === 'flat' ? 'rgba(255,214,120,0.9)' : finishLineColor(orn.finish)
-        ctx.lineWidth = 1.1 / scale
-        ctx.lineJoin = 'miter'
-        ctx.lineCap = 'butt'
-        ctx.beginPath()
-        for (const pts of ornData.band) polyline(ctx, pts)
-        ctx.stroke()
-        ctx.restore()
       }
 
       if (showMotifRef.current && motifTypeRef.current === 'celtic') {
@@ -690,7 +665,6 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
           ctx.strokeStyle = strapLine
           ctx.lineWidth = 1.5 / scale
           drawHankin(ctx, shapesRef.current, thetaRef.current, deltaRef.current, debugRef.current, thickRef.current, overlapRef.current, overlapGapRef.current, bandWidthRef.current, parquetDirectionRef.current, thetaMinRef.current, thetaMaxRef.current, parquetFunctionRef.current, performance.now() / 1000, animSpeedRef.current, linearAngleRef.current, centerXRef.current, centerYRef.current, ellipseAngleRef.current, ellipseMajorScaleRef.current, ellipseMinorScaleRef.current, skipRef.current, hankinExtra())
-          drawBandsOver()
         }
       } else if (showMotifRef.current) {
         // Hankin straps
@@ -698,7 +672,6 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
         ctx.strokeStyle = strapLine
         ctx.lineWidth = 1.5 / scale
         drawHankin(ctx, shapesRef.current, thetaRef.current, deltaRef.current, debugRef.current, thickRef.current, overlapRef.current, overlapGapRef.current, bandWidthRef.current, parquetDirectionRef.current, thetaMinRef.current, thetaMaxRef.current, parquetFunctionRef.current, performance.now() / 1000, animSpeedRef.current, linearAngleRef.current, centerXRef.current, centerYRef.current, ellipseAngleRef.current, ellipseMajorScaleRef.current, ellipseMinorScaleRef.current, skipRef.current, hankinExtra())
-        drawBandsOver()
       }
     }
 
@@ -1301,7 +1274,7 @@ ${centerSegs.map(s => `    <path d="${segPath(s)}"/>`).join('\n')}
       }
 
       // Ornament layers: rims and finished straps under the motif lines,
-      // echo / guilloché / band patterns over them.
+      // echo rings over them.
       let finishContent = '', ornamentContent = ''
       const ornData = !isTruchetSVG ? getOrnaments(0, 1) : null
       if (ornData) {
@@ -1321,9 +1294,7 @@ ${centerSegs.map(s => `    <path d="${segPath(s)}"/>`).join('\n')}
   <g id="${id}" fill="none" stroke="${colour}" stroke-width="${px(width / scale)}">
 ${list.map(pts => `    <path d="${lineD(pts)}"/>`).join('\n')}
   </g>` : ''
-        ornamentContent = group('echo', ornData.echo, '#6b6250', 1) +
-          group('guilloche', ornData.guilloche, '#3d6d9e', 0.75) +
-          group('fret', ornData.band, '#9a6b1c', 1.1)
+        ornamentContent = group('echo', ornData.echo, '#6b6250', 1)
       }
 
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">

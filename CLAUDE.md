@@ -423,11 +423,12 @@ bud circles).
 
 ### 7b. Ornament layers (`src/ornaments.js`)
 
-Ornament ideas 2–5 from the "Starry ornament ideas" doc, as layers on top of
+Echo rings and the bevel / gilt finish from the "Starry ornament ideas" doc
+(guilloché rosettes and Greek key / scroll frets were tried and dropped as not
+working aesthetically), as layers on top of
 any motif (Style tab, hidden for the vertex Truchet tilings and in Cut paper).
 `getOrnaments(time, speed)` in AntwerpCanvas builds them from the `ornament`
-prop (`{ echo, echoCount, echoSpacing, guilloche, guiLoops, guiLines,
-guiSwing, band, finish }`, `DEFAULT_ORNAMENT`), cached on the shapes array
+prop (`{ echo, echoCount, echoSpacing, finish }`, `DEFAULT_ORNAMENT`), cached on the shapes array
 plus every input.
 
 - **Faces** — Hankin / Rosette / Islimi use `getHankinRegions` (regions.js).
@@ -442,22 +443,10 @@ plus every input.
   line, intersect neighbours, drop edges that run backwards, repeat; null once
   collapsed or if any corner is closer than `d` to the outline. Rings at
   `start + k·spacing`, k = 1…Rings, until the face is used up.
-- **Guilloché** — per face, `incircle` (grid search + local refine; the
-  centroid wins for symmetric faces) and the point count (`faceTipCount`:
-  convex corners turning by more than ~20°, so sampled curves don't count).
-  Curve `z(t) = A·e^{it} + B·e^{i(1−m)t}`, m = points × Loops, A + B = 0.88 ×
-  free radius, B/A = Swing; Lines copies rotated by `(j/Lines)·2π/m`; the first
-  loop points at the corner furthest from the centre.
-- **Frets** (Fret → Key / Scroll, thick Hankin-like straps only) — straps are
-  the lacería centrelines (`extra.center`, gapped where a band passes under);
-  `strapRuns` joins collinear runs that meet end to end (several straps can
-  meet at one edge midpoint, so only straight-through pairs join). Each run
-  gets whole units centred in it, keeping one half-width clear at each end and
-  28 % of the half-width at each side. Key: the simple Greek key, period 4g ×
-  3g. Scroll: interleaved Archimedean double spirals (1.25 turns, in along one
-  arm, out along its point reflection, smooth S through the centre) joined by
-  cubic S-curves.
-- **Finish** (Flat / Bevel / Gilt) — `strapFacets` splits each run into two
+- **Finish** (Flat / Bevel / Gilt) — straps are the lacería centrelines
+  (`extra.center`, gapped where a band passes under); `strapRuns` joins
+  collinear runs that meet end to end (several straps can meet at one edge
+  midpoint, so only straight-through pairs join). `strapFacets` splits each run into two
   half-strips (centreline to each side) shaded by their outward normal against
   a light from the upper left. Run ends are cut along the mitre bisector at a
   shared endpoint (a bend), along the over strap's direction at an under-gap
@@ -469,8 +458,7 @@ plus every input.
   diagonal sheen across the canvas; strap outlines turn dark. Thin bands and
   Celtic / Edge-arc strands only get recoloured lines and the face rims.
 - SVG export: `<g id="finish">` (rims and strap facets, flat colours, gilt at
-  each facet's midpoint), then the motif, then `<g id="echo">`,
-  `<g id="guilloche">`, `<g id="fret">` polylines.
+  each facet's midpoint), then the motif, then `<g id="echo">` polylines.
 
 Tests: `setSlider` in `canvas.spec.js` assigns `el.value` directly, which
 React's value tracker swallows, so it does not change state (e.g.
@@ -527,8 +515,6 @@ All state lives in `App`. Key controls:
 | Type → Islimi | `motifType = 'islimi'` | Arabesque vines in every region, straps on top |
 | Turns / Detail / Leaves / Straps / Reshuffle | `islimiTurns`, `islimiDetail`, `islimiLeaves`, `islimiStraps`, `islimiSeed` | Islimi controls |
 | Echo / Rings / Spacing | `ornEcho`, `ornEchoCount`, `ornEchoSpacing` | Nested inset outlines in every face |
-| Guilloché / Loops / Lines / Swing | `ornGuilloche`, `ornGuiLoops`, `ornGuiLines`, `ornGuiSwing` | Spirograph rosette per face, loops = face points × Loops |
-| Fret | `ornBand` | Thick Hankin-like straps: none, Greek key or running scroll |
 | Finish | `ornFinish` | Flat, bevel (carved stone) or gilt (gold leaf) straps and recessed face rims |
 
 `overlap` is always set equal to `thick` (`overlap={thick}` in JSX), so overlap rendering is inseparable from thick mode in the current UI.
@@ -585,7 +571,7 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 | `src/cutPaper.js` | Cut-paper render: centreline network → one mitred region (planar faces + offset) |
 | `src/regions.js` | Planar face extraction from Hankin centrelines; zellij region classes and colours |
 | `src/islimi.js` | Islimi arabesque infill: spirals, stems, tendrils, leaves per region |
-| `src/ornaments.js` | Ornament layers: echo rings, guilloché rosettes, Greek key / scroll frets, bevel and gilt finish |
+| `src/ornaments.js` | Ornament layers: echo rings, bevel and gilt finish |
 | `src/penrose.js` | Quasi-periodic tiling via de Bruijn multigrid |
 | `src/girih.js` | Periodic girih tilings (decagon / hexagon / bow tie) |
 | `src/dual.js` | Dual tilings of the uniform tilings (Laves and k-uniform duals) |

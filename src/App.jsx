@@ -188,21 +188,15 @@ export default function App() {
     shape: cutFrameShape, width: cutFrameWidth, ratio: cutFrameRatio,
     portrait: cutFramePortrait, size: cutFrameSize,
   }), [cutFrameShape, cutFrameWidth, cutFrameRatio, cutFramePortrait, cutFrameSize])
-  // Ornament layers (ornament ideas 2–5): echo rings, guilloché, band patterns, finish.
+  // Ornament layers: echo rings and strap / face finish.
   const [ornEcho, setOrnEcho] = useState(false)
   const [ornEchoCount, setOrnEchoCount] = useState(3)
   const [ornEchoSpacing, setOrnEchoSpacing] = useState(0.1)    // fraction of edge length
-  const [ornGuilloche, setOrnGuilloche] = useState(false)
-  const [ornGuiLoops, setOrnGuiLoops] = useState(1)           // loops per star point
-  const [ornGuiLines, setOrnGuiLines] = useState(4)           // phase-shifted copies
-  const [ornGuiSwing, setOrnGuiSwing] = useState(0.6)        // loop depth
-  const [ornBand, setOrnBand] = useState('none')              // 'none' | 'key' | 'scroll'
   const [ornFinish, setOrnFinish] = useState('flat')          // 'flat' | 'bevel' | 'gilt'
   const ornament = useMemo(() => ({
     echo: ornEcho, echoCount: ornEchoCount, echoSpacing: ornEchoSpacing,
-    guilloche: ornGuilloche, guiLoops: ornGuiLoops, guiLines: ornGuiLines, guiSwing: ornGuiSwing,
-    band: ornBand, finish: ornFinish,
-  }), [ornEcho, ornEchoCount, ornEchoSpacing, ornGuilloche, ornGuiLoops, ornGuiLines, ornGuiSwing, ornBand, ornFinish])
+    finish: ornFinish,
+  }), [ornEcho, ornEchoCount, ornEchoSpacing, ornFinish])
   // Motif research quick wins
   const [starFill, setStarFill] = useState(false)           // Hankin: fill each tile's central star
   const [zellijFill, setZellijFill] = useState(false)       // Hankin / islimi: colour every region by shape class
@@ -1242,60 +1236,6 @@ export default function App() {
                         <span className="prop-value">{ornEchoSpacing.toFixed(3)}</span>
                       </div>
                     </>)}
-
-                    <div className="prop-row">
-                      <span className="prop-label">Guilloché</span>
-                      <div className="prop-control">
-                        <button id="orn-guilloche-toggle"
-                          className={`toggle-switch${ornGuilloche ? ' on' : ''}`}
-                          onClick={() => setOrnGuilloche(v => !v)}
-                          aria-label="Guilloché rosettes"
-                          title="Guilloché: spirograph rosettes centred in every region, one loop set per point">
-                          <span className="toggle-knob" />
-                        </button>
-                      </div>
-                    </div>
-                    {ornGuilloche && (<>
-                      <div className="prop-row prop-row-sub">
-                        <span className="prop-label">Loops</span>
-                        <div className="prop-control">
-                          <input id="orn-gui-loops" type="range" min={1} max={6} step={1}
-                            value={ornGuiLoops} onChange={e => setOrnGuiLoops(Number(e.target.value))} />
-                        </div>
-                        <span className="prop-value">{ornGuiLoops}×</span>
-                      </div>
-                      <div className="prop-row prop-row-sub">
-                        <span className="prop-label">Lines</span>
-                        <div className="prop-control">
-                          <input id="orn-gui-lines" type="range" min={1} max={12} step={1}
-                            value={ornGuiLines} onChange={e => setOrnGuiLines(Number(e.target.value))} />
-                        </div>
-                        <span className="prop-value">{ornGuiLines}</span>
-                      </div>
-                      <div className="prop-row prop-row-sub">
-                        <span className="prop-label">Swing</span>
-                        <div className="prop-control">
-                          <input id="orn-gui-swing" type="range" min={0.05} max={1} step={0.01}
-                            value={ornGuiSwing} onChange={e => setOrnGuiSwing(Number(e.target.value))} />
-                        </div>
-                        <span className="prop-value">{ornGuiSwing.toFixed(2)}</span>
-                      </div>
-                    </>)}
-
-                    {!isCeltic && !isEdgeTruchet && thick && (
-                      <div className="prop-row">
-                        <span className="prop-label">Fret</span>
-                        <div className="prop-control">
-                          <div className="seg-ctrl">
-                            {[['none', 'None'], ['key', 'Key'], ['scroll', 'Scroll']].map(([v, label]) => (
-                              <button key={v} id={`orn-band-${v}`} className={ornBand === v ? 'active' : ''}
-                                title={v === 'key' ? 'Greek key fret down every strap' : v === 'scroll' ? 'Running scroll (Vitruvian wave) down every strap' : 'Plain straps'}
-                                onClick={() => setOrnBand(v)}>{label}</button>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-                    )}
 
                     <div className="prop-row">
                       <span className="prop-label">Finish</span>

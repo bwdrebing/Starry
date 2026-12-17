@@ -1,9 +1,7 @@
-// Ornament layers that sit on top of an existing motif (ornament ideas 2–5):
+// Ornament layers that sit on top of an existing motif (from the ornament
+// ideas doc):
 //
 //   • Echo rings      — nested inset copies of every face outline.
-//   • Guilloché       — spirograph rosettes centred in every face, with as many
-//                       lobes as the face has points.
-//   • Band patterns   — Greek key or running scroll stamped down thick straps.
 //   • Finish          — bevel / gilt lighting on straps and face rims.
 //
 // Faces come from regions.js (the planar faces between strand centrelines);
@@ -183,112 +181,11 @@ export function echoRings(faces, { count = 3, spacing = 10, start = 0, eps = 1e-
   return out
 }
 
-// ── Guilloché rosettes ──────────────────────────────────────────────────────
-
-// Largest inscribed circle, approximately (grid search, then local refine).
-export function incircle(pts) {
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
-  for (const [x, y] of pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y) }
-  const score = p => insidePoly(p, pts) ? boundaryDist(p, pts) : -1
-  let best = null, bestR = -1
-  const N = 10
-  for (let i = 0; i <= N; i++) {
-    for (let j = 0; j <= N; j++) {
-      const p = [x0 + (x1 - x0) * (i + 0.5) / (N + 1), y0 + (y1 - y0) * (j + 0.5) / (N + 1)]
-      const r = score(p)
-      if (r > bestR) { bestR = r; best = p }
-    }
-  }
-  // The centroid wins for symmetric faces (stars, regular polygons).
-  let cx = 0, cy = 0
-  for (const [x, y] of pts) { cx += x; cy += y }
-  const c = [cx / pts.length, cy / pts.length]
-  const rc = score(c)
-  if (rc >= bestR * 0.999) { best = c; bestR = rc }
-  if (!best || bestR <= 0) return null
-  let step = Math.max(x1 - x0, y1 - y0) / (N + 1) / 2
-  for (let it = 0; it < 24 && step > 1e-6; it++) {
-    let moved = false
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-      const q = [best[0] + dx * step, best[1] + dy * step]
-      const r = score(q)
-      if (r > bestR + 1e-9) { best = q; bestR = r; moved = true }
-    }
-    if (!moved) step /= 2
-  }
-  return { c: best, r: bestR }
-}
-
-// Points of a face: its sharp convex corners (the tips of a star), or every
-// corner of a convex face. Corners turning by less than ~20° are curve
-// samples (Celtic and edge-arc faces), not points.
-function faceTipCount(p) {
-  let convex = 0, sharp = 0
-  for (let i = 0; i < p.length; i++) {
-    const a = p[(i - 1 + p.length) % p.length], b = p[i], c = p[(i + 1) % p.length]
-    const u = unit(sub(b, a)), v = unit(sub(c, b))
-    const turn = Math.atan2(crs(u, v), dot(u, v))
-    if (Math.abs(turn) < 0.35) continue
-    sharp++
-    if (turn > 0) convex++
-  }
-  if (convex >= 3) return convex
-  if (sharp >= 3) return sharp
-  return 6
-}
-
-function faceTips(p, c) {
-  // Direction reference: the corner furthest from the centre.
-  let far = p[0], fd = -1
-  for (const t of p) { const d = len(sub(t, c)); if (d > fd) { fd = d; far = t } }
-  return { count: faceTipCount(p), far }
-}
-
-// One closed guilloché curve: z(t) = A·e^{it} + B·e^{i(1−m)t}, which has m-fold
-// symmetry and m loops, outer radius A + B, rotated so a loop points at `rot`.
-function guillocheCurve(c, R, m, swing, rot, samplesPerLobe = 14) {
-  const A = R / (1 + swing), B = R * swing / (1 + swing)
-  const q = 1 - m
-  const n = Math.max(48, m * samplesPerLobe)
-  const pts = []
-  for (let i = 0; i <= n; i++) {
-    const t = (i / n) * 2 * Math.PI
-    const x = A * Math.cos(t) + B * Math.cos(q * t)
-    const y = A * Math.sin(t) + B * Math.sin(q * t)
-    const cr = Math.cos(rot), sr = Math.sin(rot)
-    pts.push([c[0] + x * cr - y * sr, c[1] + x * sr + y * cr])
-  }
-  return pts
-}
-
-// Guilloché rosettes, one per face big enough to hold one. `loops` multiplies
-// the face's point count, `lines` is the number of phase-shifted copies and
-// `swing` the depth of the loops (B / A).
-export function guillocheRosettes(faces, { loops = 2, lines = 5, swing = 0.45, inset = 0, fill = 0.88, minR = 4, eps = 1e-3 } = {}) {
-  const out = []
-  for (const f of faces) {
-    const p = cleanFace(f.pts, eps)
-    if (!p) continue
-    const ic = incircle(p)
-    if (!ic) continue
-    const R = (ic.r - inset) * fill
-    if (R < minR) continue
-    const { count, far } = faceTips(p, ic.c)
-    const m = Math.max(3, Math.min(count, 24) * loops)
-    // Point the first loop at the corner furthest from the centre.
-    const rot0 = Math.atan2(far[1] - ic.c[1], far[0] - ic.c[0])
-    for (let j = 0; j < lines; j++) {
-      out.push(guillocheCurve(ic.c, R, m, swing, rot0 + (j / lines) * (2 * Math.PI / m)))
-    }
-  }
-  return out
-}
-
 // ── Strap runs ──────────────────────────────────────────────────────────────
 
 // Centreline runs of the thick straps: the lacería segments, which are cut
 // where a strap passes under another. Collinear runs that touch end to end
-// (a strap crossing a tile edge) are joined, so patterns run across edges.
+// (a strap crossing a tile edge) are joined into one.
 export function strapRuns(centerSegs, eps) {
   const runs = centerSegs
     .map(([a, b]) => [a, b])
@@ -329,96 +226,6 @@ export function strapRuns(centerSegs, eps) {
     }
   }
   return runs
-}
-
-// ── Band patterns (Greek key, running scroll) ───────────────────────────────
-
-// Local (s, n) → world for a run from p with unit direction d.
-function framer(p, d) {
-  const nrm = [-d[1], d[0]]
-  return ([s, n]) => [p[0] + d[0] * s + nrm[0] * n, p[1] + d[1] * s + nrm[1] * n]
-}
-
-// Simple Greek key: per period (4g wide, 3g tall) the line rises, runs along
-// the top, drops to 1g, turns back to 1g, drops to the base and runs on.
-function keyPolyline(N, g, hh) {
-  const pts = []
-  const Y = y => -hh + y * g
-  for (let k = 0; k < N; k++) {
-    const x = 4 * g * k
-    pts.push([x, Y(0)], [x, Y(3)], [x + 3 * g, Y(3)], [x + 3 * g, Y(1)], [x + g, Y(1)], [x + g, Y(0)])
-  }
-  pts.push([4 * g * N, Y(0)], [4 * g * N, Y(3)])
-  return pts
-}
-
-// Running scroll: a chain of interleaved double spirals (in along one arm,
-// out along the other), each joined to the next by an S-curve.
-function scrollPolyline(N, P, R, turns = 1.25) {
-  const pts = []
-  const Phi = 2 * Math.PI * turns
-  const beta = Phi - Math.PI / 2
-  const steps = Math.ceil(28 * turns)
-  for (let k = 0; k < N; k++) {
-    const cs = P * (k + 0.5)
-    // In-arm: outer bottom → centre (counter-clockwise).
-    for (let i = 0; i <= steps; i++) {
-      const phi = Phi * (1 - i / steps)
-      const r = R * phi / Phi, a = -phi + beta
-      pts.push([cs + r * Math.cos(a), r * Math.sin(a)])
-    }
-    // Out-arm: the point reflection, centre → outer top (clockwise).
-    for (let i = 1; i <= steps; i++) {
-      const phi = Phi * (i / steps)
-      const r = R * phi / Phi, a = -phi + beta + Math.PI
-      pts.push([cs + r * Math.cos(a), r * Math.sin(a)])
-    }
-    if (k === N - 1) break
-    // S-curve from this top to the next bottom.
-    const T = [cs, R], B = [cs + P, -R]
-    const c1 = [cs + P * 0.55, R], c2 = [cs + P * 0.45, -R]
-    for (let i = 1; i < 12; i++) {
-      const t = i / 12, u = 1 - t
-      pts.push([
-        u * u * u * T[0] + 3 * u * u * t * c1[0] + 3 * u * t * t * c2[0] + t * t * t * B[0],
-        u * u * u * T[1] + 3 * u * u * t * c1[1] + 3 * u * t * t * c2[1] + t * t * t * B[1],
-      ])
-    }
-  }
-  return pts
-}
-
-// Polylines of a band pattern stamped down every strap run. `halfWidth` is
-// the strap's half-width; the pattern keeps `margin` of it clear on each side.
-export function bandPattern(runs, halfWidth, style, { margin = 0.28 } = {}) {
-  const out = []
-  const hh = halfWidth * (1 - margin)
-  if (hh <= 0) return out
-  for (const [p, q] of runs) {
-    const L = len(sub(q, p))
-    const usable = L - 2 * halfWidth   // keep clear of crossings and bends
-    if (usable <= 0) continue
-    const d = unit(sub(q, p))
-    let local, span
-    if (style === 'key') {
-      const g = 2 * hh / 3
-      const N = Math.floor((usable - g * 0.01) / (4 * g))
-      if (N < 1) continue
-      span = 4 * g * N
-      local = keyPolyline(N, g, hh)
-    } else {
-      const R = hh
-      const P = 2.3 * R
-      const N = Math.floor((usable - 2 * R) / P) + 1
-      if (N < 1 || usable < 2 * R) continue
-      span = P * N
-      local = scrollPolyline(N, P, R)
-    }
-    const s0 = (L - span) / 2
-    const toWorld = framer(p, d)
-    out.push(local.map(([s, n]) => toWorld([s + s0, n])))
-  }
-  return out
 }
 
 // ── Finish: bevel and gilt ──────────────────────────────────────────────────
