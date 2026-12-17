@@ -7,6 +7,7 @@ import { buildCutRegion, boundaryEdges, tileEdges, contoursToPath, fillContours,
 import { wantsRosette, leeClassicTheta } from './rosette'
 import { generateMultigrid } from './penrose'
 import { generateGirih } from './girih'
+import { getSubgrid } from './subgrid'
 import { generateDualTiling, DUAL_PREFIX } from './dual'
 import { generateSubdivision, SUB_COLORS } from './subdivide'
 import { drawKufic, getKuficSVG, getKuficCutInput, KUFIC_INK } from './kufic'
@@ -49,11 +50,21 @@ const GIRIH_COLORS = {
   rhombus: ['rgba(167,  86,255,0.22)', 'rgba(167,  86,255,0.85)'], // purple
 }
 
+// Sub-grid tiles (quasi-periodic rhombi refined into 2n-gons etc.) by kind.
+const SUBGRID_COLORS = {
+  rosette:    ['rgba(255,195, 40,0.24)', 'rgba(255,195, 40,0.90)'],  // gold
+  union:      ['rgba(255,120, 40,0.22)', 'rgba(255,140, 50,0.85)'],  // amber
+  shield:     ['rgba( 72,149,239,0.22)', 'rgba( 72,149,239,0.85)'],  // blue
+  bowtie:     ['rgba(220,  70, 60,0.22)', 'rgba(230,  90, 75,0.85)'],  // red
+  interstice: ['rgba( 67,210,163,0.22)', 'rgba( 67,210,163,0.85)'],  // teal
+}
+
 // Base [fill, stroke] colours of a tile, as the tiling view colours it.
 function tileColors(vertices, meta) {
   let c = PALETTE[vertices.length] ?? DEFAULT_COLOR
   if (meta?.multigrid) c = MULTIGRID_COLORS[meta.diff - 1] ?? DEFAULT_COLOR
   if (meta?.girih) c = GIRIH_COLORS[meta.kind] ?? DEFAULT_COLOR
+  if (meta?.subgrid) c = SUBGRID_COLORS[meta.kind] ?? DEFAULT_COLOR
   return c
 }
 
@@ -397,6 +408,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
         if (meta?.multigrid) [fill, stroke] = MULTIGRID_COLORS[meta.diff - 1] ?? DEFAULT_COLOR
         if (meta?.girih) [fill, stroke] = GIRIH_COLORS[meta.kind] ?? DEFAULT_COLOR
         if (meta?.sub) [fill, stroke] = SUB_COLORS[meta.kind] ?? DEFAULT_COLOR
+        if (meta?.subgrid) [fill, stroke] = SUBGRID_COLORS[meta.kind] ?? DEFAULT_COLOR
         ctx.beginPath()
         ctx.moveTo(vertices[0][0], vertices[0][1])
         for (let i = 1; i < vertices.length; i++) ctx.lineTo(vertices[i][0], vertices[i][1])
@@ -705,6 +717,8 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
       allShapesRef.current = generateMultigrid(W, H, sym)
     } else if (configuration.startsWith('girih-')) {
       allShapesRef.current = generateGirih(W, H, configuration.slice(6))
+    } else if (configuration.startsWith('subgrid')) {
+      allShapesRef.current = getSubgrid(W, H, parseInt(configuration.slice(7)) || 7)
     } else if (configuration.startsWith(DUAL_PREFIX)) {
       try {
         allShapesRef.current = generateDualTiling(toShapes, configuration, W, H, shapeSize)

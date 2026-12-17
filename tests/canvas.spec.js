@@ -188,6 +188,31 @@ test.describe('canvas rendering', () => {
     expect(await canvasSnapshot(page)).toMatchSnapshot('penrose5-default.png')
   })
 
+  // ── 7-fold sub-grid (14-gons, unions, shields) ───────────────────────────
+
+  test('7-fold sub-grid — default state', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await openTab(page, 0) // Tiling tab
+    await page.locator('.tiling-thumb-item[title="Quasi-periodic: 7-fold sub-grid (14-gons)"]').click()
+    await waitForRender(page)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('subgrid7-default.png')
+  })
+
+  // Density must reach the 14-gon unions (pre-paired lobes), not just lone 14-gons.
+  test('7-fold sub-grid — theta 51°, density 2', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await openTab(page, 0) // Tiling tab
+    await page.locator('.tiling-thumb-item[title="Quasi-periodic: 7-fold sub-grid (14-gons)"]').click()
+    await waitForRender(page)
+    await openTab(page, 2) // Style tab
+    await setSlider(page, '#theta-slider', 51)   // ≈ 14-s3
+    await page.locator('.prop-row').filter({ hasText: 'Density' }).getByText('2', { exact: true }).click()
+    await page.waitForTimeout(80)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('subgrid7-theta-51-density-2.png')
+  })
+
   // ── Girih ─────────────────────────────────────────────────────────────────
 
   test('girih decagons-hexagons-bowties — default state', async ({ page }) => {
