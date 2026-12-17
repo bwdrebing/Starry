@@ -286,6 +286,46 @@ Taprats), built from the Hankin edge rays so straps leave every edge midpoint at
 
 ### 7. Motif extras (quick wins from the Dec 2026 motif research)
 
+### 7. Cut-paper render (`src/cutPaper.js`)
+
+Style → Render → **Cut paper** draws the motif as one solid region, for cutting
+the pattern out of paper: every point within `cutWidth·refLen/2` of a motif
+centreline (Hankin as thin lines, Celtic and Edge arcs as un-gapped
+centrelines, or the tile edges when the motif is off), with mitred corners.
+Not offered for the vertex Truchet tilings.
+
+**Frame** (`cutFrame` prop: `{ shape, width, ratio, portrait, size }`):
+*None*, *Outline* (the patch outline, edges used by one tile), *Rect* or
+*Circle*. Thickness is the total width of the frame band (fraction of refLen,
+never thinner than a strand). The frame is a line in the network placed
+`thickness − strand/2` inside the frame's outer edge; `buildCutRegion`'s
+`outerHalfWidth` grows the outermost walk (the most negative area) by that
+much, so the outline lands exactly on the outer edge, mitred. Rect and Circle
+are centred on the origin and sized from `patchInradius` (distance to the
+nearest boundary edge) × Size, so tiles cover the whole frame; motif lines are
+clipped to the frame line (`clipToConvex`, Cyrus–Beck) and join it. Rect ratios
+(`FRAME_RATIOS`) are standard print sizes (1:1, 4:5, 3:4, 5:7, 2:3, 11:14,
+A-series 1:√2, 9:16), long side : short side, with a portrait/landscape toggle.
+
+- `buildCutRegion(polylines, halfWidth, { eps })` nodes the centrelines into a
+  planar graph (grid-bucketed pairwise splits at crossings, T-junctions and
+  collinear overlaps; vertices snapped within `eps`), traces every face with
+  the turn-left walk, and offsets each walk by `halfWidth` to its left:
+  bounded faces (CCW) shrink into holes, each piece's outer walk (CW) grows
+  into its outline.
+- Joins are mitres (offset-line intersections). A mitre on the outside of a
+  turn longer than 4 × halfWidth is bevelled (SVG's default miter limit); a
+  dead-end strand gets a butt end. Offset edges that run backwards are dropped
+  and the walk recomputed, so faces narrower than the strand close up.
+- Holes stay CCW and outlines CW, so the contours fill with the **nonzero**
+  rule, which stays correct where separate pieces' outlines overlap.
+- Canvas preview fills the contours in a paper colour; SVG export writes one
+  `<path id="cut-region" fill-rule="nonzero">`. The result is cached on the
+  shapes array plus every input (`cutRevRef` covers edge-arc tile variants).
+  A 90 k-segment network takes ~1.5 s, so large patches lag while sliding.
+
+### 8. Motif extras (quick wins from the Dec 2026 motif research)
+
 - **Bonner presets** (Style → Preset, Hankin only) — one click sets θ and Inset
   for Bonner's families, named by the angle two strands cross at an edge
   midpoint. That angle is 2θ with Starry's θ (from the inward normal): Acute
@@ -336,7 +376,7 @@ React's value tracker swallows, so it does not change state (e.g.
 `default-tiling-theta-30.png` equals `default-tiling.png`). New tests use
 `setRange`, which goes through the native setter.
 
-### 8. Rendering (`src/AntwerpCanvas.jsx`)
+### 9. Rendering (`src/AntwerpCanvas.jsx`)
 
 - `AntwerpCanvas` is a `forwardRef` component that owns the `<canvas>` element.
 - The controls drawer (`.drawer` in `App.css`) is centred at the bottom on narrow screens and docked to the bottom-right at widths ≥ 900 px.
@@ -345,7 +385,7 @@ React's value tracker swallows, so it does not change state (e.g.
 - Polygon colours are looked up by side-count (triangles, squares, hexagons, etc.) from `PALETTE`; quasi-periodic rhombuses are coloured by the angular-step difference between the two multigrid families that produced them.
 - **Export SVG** calls `getHankinSegments()` to collect all segment data and serialises it directly to an SVG `<path>` string.
 
-### 9. UI (`src/App.jsx`)
+### 10. UI (`src/App.jsx`)
 
 All state lives in `App`. Key controls:
 
@@ -379,6 +419,9 @@ All state lives in `App`. Key controls:
 | Per side | `perSideTheta`, `sideThetaDeg` | Separate θ per polygon class |
 | Guides | `showTilingGuide`, `showAmbo` | Tiling outlines on/off; midpoint (ambo) lines |
 | Regions | `regionFill` | Celtic and Edge arcs: two-colour faces |
+| Render | `cutPaper` | Lines, or the motif as one solid cut-paper region |
+| Width | `cutWidth` | Cut-paper strand width (fraction of reference edge length) |
+| Frame / Thickness / Ratio / Orient / Size | `cutFrameShape`, `cutFrameWidth`, `cutFrameRatio`, `cutFramePortrait`, `cutFrameSize` | Cut-paper frame: none, patch outline, rectangle (standard ratios) or circle |
 
 `overlap` is always set equal to `thick` (`overlap={thick}` in JSX), so overlap rendering is inseparable from thick mode in the current UI.
 
@@ -431,6 +474,7 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 | `src/celtic.js` | Celtic knot motif: medial-graph pieces, weave trimming, breaklines, random/symmetric breaks |
 | `src/rosette.js` | Lee rosettes in regular 7+-gons: shoulder/petal construction, offset bands, polyline weave |
 | `src/edgeTruchet.js` | Edge-arc Truchet for any tiling: edge points, matchings, Bézier arcs, ribbons, weave |
+| `src/cutPaper.js` | Cut-paper render: centreline network → one mitred region (planar faces + offset) |
 | `src/penrose.js` | Quasi-periodic tiling via de Bruijn multigrid |
 | `src/girih.js` | Periodic girih tilings (decagon / hexagon / bow tie) |
 | `src/dual.js` | Dual tilings of the uniform tilings (Laves and k-uniform duals) |

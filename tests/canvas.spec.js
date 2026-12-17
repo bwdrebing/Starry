@@ -852,3 +852,76 @@ test.describe('lee rosettes', () => {
     expect(count(rosette)).toBeGreaterThan(count(hankin))
   })
 })
+
+// ── Cut-paper render ────────────────────────────────────────────────────────
+//
+// Style → Render → Cut paper draws the motif's centrelines as one solid region
+// (src/cutPaper.js): strands of a set width with mitred corners, framed by the
+// patch outline.
+async function cutPaper(page) {
+  await openTab(page, 2) // Style tab
+  await page.locator('#render-cut').click()
+  await page.waitForTimeout(150)
+}
+
+test.describe('cut paper', () => {
+  test('hankin default — cut paper', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await cutPaper(page)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('cut-paper-hankin-default.png')
+  })
+
+  test('square celtic — cut paper, no frame', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4⁴ — Square')
+    await celticMotif(page)
+    await cutPaper(page)
+    await page.locator('#cut-frame-none').click()
+    await page.waitForTimeout(150)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('cut-paper-celtic-square-noborder.png')
+  })
+
+  test('penrose — rectangular A-series frame, landscape, thick', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Quasi-periodic: 5-fold (Penrose P3)')
+    await cutPaper(page)
+    await page.locator('#cut-frame-rect').click()
+    await page.locator('#cut-frame-ratio').selectOption('A')
+    await page.locator('#cut-frame-landscape').click()
+    await page.locator('#cut-frame-width-slider').evaluate(el => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, '0.6')
+      el.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await page.waitForTimeout(150)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('cut-paper-penrose-rect-a-landscape.png')
+  })
+
+  test('penrose — circle frame', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Quasi-periodic: 5-fold (Penrose P3)')
+    await cutPaper(page)
+    await page.locator('#cut-frame-circle').click()
+    await page.waitForTimeout(150)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('cut-paper-penrose-circle.png')
+  })
+
+  test('svg export is a single filled path', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await cutPaper(page)
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('.export-btn').click(),
+    ])
+    const fs = await import('fs')
+    const svg = fs.readFileSync(await download.path(), 'utf8')
+    const paths = svg.match(/<path /g) ?? []
+    expect(paths.length).toBe(1)
+    expect(svg).toContain('fill-rule="nonzero"')
+    expect(svg).not.toContain('stroke="#000"')
+  })
+})
