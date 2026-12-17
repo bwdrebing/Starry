@@ -74,6 +74,8 @@ With thick bands, each tile edge radiates a **+ band** (its left ray) and a **�
 
 Segments that received gaps are returned in `underSegs` (drawn first); untouched segments in `overSegs`.
 
+**Chorded pairs (thick):** when a pair's centre rays don't meet inside the tile (parallel, diverging, or crossing outside — common on dual triangles), the strand runs along the chord between the two ray origins. The centre decides for every band variant. In thick mode `chordBand()` draws each boundary line as: along its own ray from the edge to a mitre, then parallel to the chord at the band's half-width, so the band keeps one width. Where the neighbouring tile's strand through that edge is chorded too, both tiles mitre their offset lines against each other instead; `chordNeighbours()` finds those (a pre-pass keyed by edge + the vertex the ray leans toward), and a meeting-mode neighbour trims its boundary to the same mitre when the bend lies on its side. Neighbour chord directions are part of the motif cache key. Band segments carry `s0`/`s1` travel fractions so weave ordering works when a boundary has several segments.
+
 **Parallel-ray special case:** When two adjacent edge rays are exactly parallel, `rayIntersect()` returns `null` (denominator `< 1e-10`) and the code falls back to `rayExitPolygon()`. Likewise, `bandCrossParam()` returns `[]` for parallel non-collinear band segments — meaning no crossing is found and the bands are not woven there, which breaks the weave appearance. This is the known bug with thick motifs at parallel-ray angles.
 
 #### Motif caching (congruent tiles)

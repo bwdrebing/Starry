@@ -321,40 +321,155 @@ export function buildThetaAt(shapes, parquetDirection, parquetFunction, theta, t
   return () => theta
 }
 
+// Boundary segments of one band variant of a chorded pair (see
+// computeTileSegments). The centre strand runs straight along the chord
+// between the centre ray origins cA and cB. Joining the variant origins
+// directly would give two non-parallel chords, so the band would change width
+// across the tile. Instead each boundary line leaves its edge along its own
+// ray (so it meets the neighbouring tile's band exactly), turns onto a line
+// parallel to the chord at the band's own distance from it (mitred), and
+// returns to the other edge the same way: one constant width throughout.
+// Where the neighbouring tile's strand through that edge is chorded too
+// (`nbrA` / `nbrB`: its chord direction, pointing into the neighbour), the
+// boundary instead runs straight to the mitre with the neighbour's own offset
+// line, which the neighbour computes identically, so the two meet exactly.
+// Where a band boundary line `ray` (leaving edge point c.origin's edge at θ)
+// meets the boundary of a chorded neighbour's band through the same edge
+// point: that band runs along direction v (into the neighbour) at the same
+// half-width. Returns the ray parameter t (negative: behind the edge).
+function thetaChordMitre(ray, c, v) {
+  const h = Math.abs(cross2D(ray.dir, sub2D(ray.origin, c.origin)))
+  const sv = Math.sign(cross2D(v, sub2D(ray.origin, c.origin))) || 1
+  const qn = add2D(c.origin, scale2D([-v[1], v[0]], sv * h))
+  const den = cross2D(ray.dir, v)
+  if (Math.abs(den) < 1e-6) return null
+  return cross2D(sub2D(qn, ray.origin), v) / den
+}
+
+function chordBand(cA, cB, rayA, rayB, nbrA = null, nbrB = null) {
+  const plain = () => {
+    const end = [(rayA.origin[0] + rayB.origin[0]) / 2, (rayA.origin[1] + rayB.origin[1]) / 2]
+    return [
+      { origin: rayA.origin, end, isA: true,  s0: 0, s1: 1 },
+      { origin: rayB.origin, end, isA: false, s0: 0, s1: 1 },
+    ]
+  }
+  const chord = sub2D(cB.origin, cA.origin)
+  const len = Math.hypot(chord[0], chord[1])
+  if (len < 1e-9) return plain()
+  const u = [chord[0] / len, chord[1] / len]
+  const nrm = [-u[1], u[0]]
+  // Signed distance of each variant origin from the chord, measured
+  // perpendicular to its own ray (= the band's half-width at that edge).
+  const side = cross2D(u, sub2D(rayA.origin, cA.origin)) + cross2D(u, sub2D(rayB.origin, cA.origin))
+  if (Math.abs(side) < 1e-9) return plain()
+  const hA = Math.abs(cross2D(rayA.dir, sub2D(rayA.origin, cA.origin)))
+  const hB = Math.abs(cross2D(rayB.dir, sub2D(rayB.origin, cB.origin)))
+  const h = Math.sign(side) * (hA + hB) / 2
+  const q = add2D(cA.origin, scale2D(nrm, h))
+  // Where a ray meets the offset chord line; the ray origin itself if the ray
+  // runs (nearly) along the chord or the mitre would land absurdly far away.
+  const mitre = ray => {
+    const den = cross2D(ray.dir, u)
+    if (Math.abs(den) < 1e-6) return ray.origin
+    const t = cross2D(sub2D(q, ray.origin), u) / den
+    if (Math.abs(t) > len) return ray.origin
+    return add2D(ray.origin, scale2D(ray.dir, t))
+  }
+  // Mitre with the neighbour's chord-offset line through the same edge point.
+  // Returns null when there is no chorded neighbour.
+  const project = p => add2D(q, scale2D(u, dot2D(sub2D(p, q), u)))
+  const nbrMitre = (ray, c, v) => {
+    if (!v) return null
+    const sv = Math.sign(cross2D(v, sub2D(ray.origin, c.origin))) || 1
+    const qn = add2D(c.origin, scale2D([-v[1], v[0]], sv * Math.abs(h)))
+    const den = cross2D(u, v)
+    if (Math.abs(den) < 1e-6) return project(ray.origin)
+    const k = cross2D(sub2D(qn, q), v) / den
+    const x = add2D(q, scale2D(u, k))
+    if (Math.hypot(x[0] - c.origin[0], x[1] - c.origin[1]) > len) return project(ray.origin)
+    return x
+  }
+  const nA = nbrMitre(rayA, cA, nbrA), nB = nbrMitre(rayB, cB, nbrB)
+  const xA = nA ?? mitre(rayA), xB = nB ?? mitre(rayB)
+  const end = [(xA[0] + xB[0]) / 2, (xA[1] + xB[1]) / 2]
+  const segsFor = (origin, x, isA) => {
+    const l1 = Math.hypot(x[0] - origin[0], x[1] - origin[1])
+    const l2 = Math.hypot(end[0] - x[0], end[1] - x[1])
+    const tot = l1 + l2
+    if (tot < 1e-9 || l1 < 1e-9) return [{ origin, end, isA, s0: 0, s1: 1 }]
+    const f = l1 / tot
+    return [
+      { origin, end: x, isA, s0: 0, s1: f },
+      { origin: x, end, isA, s0: f, s1: 1 },
+    ]
+  }
+  // A mitre behind the edge (inner side of the bend) is reached directly:
+  // the neighbour's boundary is trimmed to the same point (see the meeting
+  // branch of computeTileSegments), so drawing back to the edge would leave
+  // a spur.
+  const behind = (origin, x, ray) => dot2D(sub2D(x, origin), ray.dir) < -1e-9
+  const sideSegs = (origin, x, viaNbr, isA, ray) =>
+    viaNbr || behind(origin, x, ray) ? [{ origin: x, end, isA, s0: 0, s1: 1 }] : segsFor(origin, x, isA)
+  return [...sideSegs(rayA.origin, xA, !!nA, true, rayA), ...sideSegs(rayB.origin, xB, !!nB, false, rayB)]
+}
+
 // Computes the motif segments for one tile. `vertices` must be in clockwise
 // winding. Plain segments are pushed into outOver; segments that had weave
 // gaps cut into them are pushed into outUnder (drawn first).
+// `nbr` (thick only): per edge index, the chord directions of chorded
+// neighbouring strands through that edge, as { left, right } (see chordNeighbours).
 // With `outCenter` (lacería mode, thick only) each band's centreline is also
 // pushed there, with the same weave gaps cut where the band passes under.
-function computeTileSegments(vertices, thetaAt, delta, thick, overlap, overlapGap, bandWidth, skip, outUnder, outOver, refLen = null, outCenter = null) {
+function computeTileSegments(vertices, thetaAt, delta, thick, overlap, overlapGap, bandWidth, skip, outUnder, outOver, refLen = null, outCenter = null, nbr = null) {
   const n = vertices.length
 
   const pairWith = buildPairMap(vertices, skip)
 
   const allEdgeRays = makeEdgeRays(vertices, thetaAt, delta, thick, bandWidth, refLen)
 
-  // Star point for each pair i (shared by all band variants of that pair)
-  const starPts = allEdgeRays.map(edges =>
-    Array.from({ length: n }, (_, i) => {
-      const j = pairWith[i]
-      const rayA = edges[i].left, rayB = edges[j].right
-      const pt = rayIntersect(rayA.origin, rayA.dir, rayB.origin, rayB.dir)?.[2]
-      const ptInside = pt && pointInPolygon(pt, vertices)
-      return ptInside
-        ? pt
-        : [(rayA.origin[0] + rayB.origin[0]) / 2, (rayA.origin[1] + rayB.origin[1]) / 2]
-    })
-  )
+  // Each pair i either *meets* (its centre rays cross inside the tile) or is
+  // *chorded*: the rays are parallel, diverge, or cross outside, so the strand
+  // is cut short along the chord between the two ray origins. The centre
+  // decides for every band variant, so a band's two boundary lines always use
+  // the same construction.
+  const centre = thick ? makeEdgeRays(vertices, thetaAt, delta, false, bandWidth, refLen)[0] : allEdgeRays[0]
+  const meets = Array.from({ length: n }, (_, i) => {
+    const j = pairWith[i]
+    const a = centre[i].left, b = centre[j].right
+    const pt = rayIntersect(a.origin, a.dir, b.origin, b.dir)?.[2]
+    return !!(pt && pointInPolygon(pt, vertices))
+  })
 
-  // One strand per pair i. Each strand owns 2 segs (non-thick) or 4 segs (thick):
-  // the A-side (left ray of edge i) and B-side (right ray of edge jPair) for each band.
+  // One strand per pair i. Each strand owns, per band variant, an A-side
+  // boundary (left ray of edge i) and a B-side one (right ray of edge jPair),
+  // each made of one or more segments. `s0`/`s1` give each segment's span as
+  // a fraction of its side's travel, so weave ordering works across segments.
   const strands = Array.from({ length: n }, (_, i) => {
     const jPair = pairWith[i]
     const segs = []
     for (let di = 0; di < allEdgeRays.length; di++) {
-      const end = starPts[di][i]
-      segs.push({ origin: allEdgeRays[di][i].left.origin,      end, isA: true  })
-      segs.push({ origin: allEdgeRays[di][jPair].right.origin, end, isA: false })
+      const rayA = allEdgeRays[di][i].left, rayB = allEdgeRays[di][jPair].right
+      if (meets[i]) {
+        const hit = rayIntersect(rayA.origin, rayA.dir, rayB.origin, rayB.dir)
+        const end = hit?.[2]
+          ?? [(rayA.origin[0] + rayB.origin[0]) / 2, (rayA.origin[1] + rayB.origin[1]) / 2]
+        // Where the neighbour's band through this edge is chorded and bends
+        // toward this tile, the mitre lies inside this tile: start there.
+        const start = (ray, c, v, tEnd) => {
+          if (!thick || !v || !hit) return ray.origin
+          const t = thetaChordMitre(ray, c, v)
+          return t !== null && t > 1e-9 && t < tEnd ? add2D(ray.origin, scale2D(ray.dir, t)) : ray.origin
+        }
+        segs.push({ origin: start(rayA, centre[i].left, nbr?.[i]?.left, hit?.[0]), end, isA: true,  s0: 0, s1: 1 })
+        segs.push({ origin: start(rayB, centre[jPair].right, nbr?.[jPair]?.right, hit?.[1]), end, isA: false, s0: 0, s1: 1 })
+      } else if (!thick) {
+        const end = [(rayA.origin[0] + rayB.origin[0]) / 2, (rayA.origin[1] + rayB.origin[1]) / 2]
+        segs.push({ origin: rayA.origin, end, isA: true,  s0: 0, s1: 1 })
+        segs.push({ origin: rayB.origin, end, isA: false, s0: 0, s1: 1 })
+      } else {
+        segs.push(...chordBand(centre[i].left, centre[jPair].right, rayA, rayB, nbr?.[i]?.left, nbr?.[jPair]?.right))
+      }
     }
     return { segs, jPair }
   })
@@ -411,6 +526,17 @@ function computeTileSegments(vertices, thetaAt, delta, thick, overlap, overlapGa
          .filter(t => t > -1e-4 && t < 1 - 1e-6)
          .map(t => Math.max(0, Math.min(1, t))))
 
+  // Mean position of a band's crossing t-values as a fraction of its travel
+  // (each segment's t is mapped through its s0..s1 span).
+  const travel = (segs, ts) => {
+    let sum = 0, cnt = 0
+    ts.forEach((list, k) => {
+      const { s0, s1 } = segs[k]
+      for (const t of list) { sum += s0 + t * (s1 - s0); cnt++ }
+    })
+    return sum / cnt
+  }
+
   const crossings = []
   for (let x = 0; x < bands.length; x++) {
     for (let y = x + 1; y < bands.length; y++) {
@@ -421,8 +547,8 @@ function computeTileSegments(vertices, thetaAt, delta, thick, overlap, overlapGa
       if (flatA.length === 0 || flatB.length === 0) continue
       crossings.push({
         a: x, b: y, tsOnA, tsOnB,
-        repA: flatA.reduce((s, t) => s + t, 0) / flatA.length,
-        repB: flatB.reduce((s, t) => s + t, 0) / flatB.length,
+        repA: travel(bands[x].segs, tsOnA),
+        repB: travel(bands[y].segs, tsOnB),
       })
     }
   }
@@ -551,6 +677,63 @@ function stampSegments(out, segs, c, s, ox, oy) {
   }
 }
 
+// Thick bands of chorded strands (see chordBand) must mitre against the
+// neighbouring tile's band through the same edge point, which needs the
+// neighbour's chord direction. A strand through an edge is identified by the
+// edge and the vertex its ray leans toward (the left ray of edge i leans to
+// v[i+1], the right ray to v[i]); the neighbour's continuing ray leans to the
+// same vertex. Returns, per tile, per edge { left, right }: the neighbour's
+// chord direction (pointing into the neighbour) or undefined.
+function strandKey(a, b, lean) {
+  const x = (a[0] + b[0]) / 4 + lean[0] / 2, y = (a[1] + b[1]) / 4 + lean[1] / 2
+  return `${Math.round(x * 2 + 0.37)},${Math.round(y * 2 + 0.29)}`
+}
+
+const nbrCache = new WeakMap()
+function chordNeighbours(tiles, shapes, thetaFor, delta, bandWidth, refLen, skip, cacheKey) {
+  const hit = cacheKey && nbrCache.get(shapes)
+  if (hit && hit.key === cacheKey) return hit.result
+  const chords = new Map() // strand key → [{ tile, dir }]
+  const add = (key, tile, dir) => {
+    if (!chords.has(key)) chords.set(key, [])
+    chords.get(key).push({ tile, dir })
+  }
+  tiles.forEach((v, t) => {
+    const n = v.length
+    const pairWith = buildPairMap(v, skip)
+    const [centre] = makeEdgeRays(v, thetaFor(v), delta, false, bandWidth, refLen)
+    for (let i = 0; i < n; i++) {
+      const j = pairWith[i]
+      const a = centre[i].left, b = centre[j].right
+      const pt = rayIntersect(a.origin, a.dir, b.origin, b.dir)?.[2]
+      if (pt && pointInPolygon(pt, v)) continue
+      const d = sub2D(b.origin, a.origin)
+      const l = Math.hypot(d[0], d[1])
+      if (l < 1e-9) continue
+      const u = [d[0] / l, d[1] / l]
+      add(strandKey(v[i], v[(i + 1) % n], v[(i + 1) % n]), t, u)
+      add(strandKey(v[j], v[(j + 1) % n], v[j]), t, [-u[0], -u[1]])
+    }
+  })
+  const other = (key, t) => chords.get(key)?.find(e => e.tile !== t)?.dir
+  const result = tiles.map((v, t) => v.map((a, i) => {
+    const b = v[(i + 1) % v.length]
+    return { left: other(strandKey(a, b, b), t), right: other(strandKey(a, b, a), t) }
+  }))
+  if (cacheKey) nbrCache.set(shapes, { key: cacheKey, result })
+  return result
+}
+
+// Rotates per-edge neighbour chord directions into a tile's canonical frame
+// and serialises them for the motif cache key.
+function canonNbr(nbr, c, s) {
+  if (!nbr) return { canon: null, key: '' }
+  const rot = d => d && [d[0] * c + d[1] * s, d[1] * c - d[0] * s]
+  const canon = nbr.map(e => ({ left: rot(e.left), right: rot(e.right) }))
+  const q = d => d ? `${Math.round(d[0] * 1000)},${Math.round(d[1] * 1000)}` : '-'
+  return { canon, key: canon.map(e => q(e.left) + '/' + q(e.right)).join(';') }
+}
+
 export function getHankinSegments(shapes, theta = Math.PI / 4, delta = 0, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, parquetDirection = 'none', thetaMin = theta, thetaMax = theta, parquetFunction = 'wave-ltr', time = 0, speed = 1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, skip = 0, extra = {}) {
   const { thetaBySides = null, center = false, rosetteQ = null } = extra
   const allUnder = [], allOver = []
@@ -572,34 +755,46 @@ export function getHankinSegments(shapes, theta = Math.PI / 4, delta = 0, thick 
 
   // Rosette motif: regular tiles with 7+ sides get a Lee rosette, falling
   // back to the Hankin star when its geometry degenerates.
-  const tile = (verts, ta, under, over, centerOut) => {
+  const tile = (verts, ta, under, over, centerOut, nbr) => {
     if (rosetteQ !== null && wantsRosette(verts) &&
         computeRosetteSegments(verts, ta, delta, thick, overlap, overlapGap, bandWidth, skip, rosetteQ, under, over, refLen, centerOut)) return
-    computeTileSegments(verts, ta, delta, thick, overlap, overlapGap, bandWidth, skip, under, over, refLen, centerOut)
+    computeTileSegments(verts, ta, delta, thick, overlap, overlapGap, bandWidth, skip, under, over, refLen, centerOut, nbr)
   }
 
+  const tiles = []
   for (const shape of shapes) {
     const raw = shape[0]
-    if (!raw || raw.length < 3) continue
-    const vertices = ensureClockwise(raw)
-    const ta = tileThetaAt(thetaAt, vertices.length, thetaBySides)
+    if (raw && raw.length >= 3) tiles.push(ensureClockwise(raw))
+  }
+  const thetaFor = v => tileThetaAt(thetaAt, v.length, thetaBySides)
+  const nbrs = thick
+    ? chordNeighbours(tiles, shapes, thetaFor, delta, bandWidth, refLen, skip,
+        cacheable ? `${theta}|${delta}|${bandWidth}|${skip}|${refLen}|${JSON.stringify(thetaBySides)}` : null)
+    : null
+
+  tiles.forEach((vertices, t) => {
+    const ta = thetaFor(vertices)
+    const nbr = nbrs?.[t]
+    const hasNbr = nbr?.some(e => e.left || e.right)
 
     if (!cacheable) {
-      tile(vertices, ta, allUnder, allOver, allCenter)
-      continue
+      tile(vertices, ta, allUnder, allOver, allCenter, hasNbr ? nbr : null)
+      return
     }
 
     const { canon, key, ox, oy, c, s } = canonicalize(vertices)
-    let entry = motifCache.map.get(key)
+    const cn = hasNbr ? canonNbr(nbr, c, s) : { canon: null, key: '' }
+    const fullKey = cn.key ? `${key}#${cn.key}` : key
+    let entry = motifCache.map.get(fullKey)
     if (!entry) {
       entry = { under: [], over: [], center: center ? [] : null }
-      tile(canon, ta, entry.under, entry.over, entry.center)
-      if (motifCache.map.size < MOTIF_CACHE_MAX) motifCache.map.set(key, entry)
+      tile(canon, ta, entry.under, entry.over, entry.center, cn.canon)
+      if (motifCache.map.size < MOTIF_CACHE_MAX) motifCache.map.set(fullKey, entry)
     }
     stampSegments(allUnder, entry.under, c, s, ox, oy)
     stampSegments(allOver, entry.over, c, s, ox, oy)
     if (center) stampSegments(allCenter, entry.center, c, s, ox, oy)
-  }
+  })
 
   return { underSegs: allUnder, overSegs: allOver, centerSegs: allCenter ?? [] }
 }
