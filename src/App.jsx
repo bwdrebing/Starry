@@ -140,7 +140,7 @@ TILINGS.push(...TILINGS
 export default function App() {
   const canvasRef = useRef(null)
   const [tilingIndex, setTilingIndex] = useState(0)
-  const [motifType, setMotifType] = useState('hankin') // 'hankin' | 'celtic' | 'truchet' | 'edge' | 'islimi'
+  const [motifType, setMotifType] = useState('hankin') // 'hankin' | 'rosette' | 'celtic' | 'truchet' | 'edge' | 'islimi'
   const [showMotif, setShowMotif] = useState(true)
   const [thetaDeg, setThetaDeg] = useState(45)
   const [parquetDirection, setParquetDirection] = useState('none')
@@ -175,6 +175,19 @@ export default function App() {
   const [edgeWidth, setEdgeWidth] = useState(0.5)         // ribbon width, fraction of point spacing
   const [subDepth, setSubDepth] = useState(2)           // subdivision: extra levels
   const [edgeWeave, setEdgeWeave] = useState(false)       // allow crossings, woven over/under
+  const [rosetteQ, setRosetteQ] = useState(1)             // rosette petals: 0 = plain star, 1 = Lee rosette
+  // Cut-paper render: strands drawn as one solid region for paper cutting.
+  const [cutPaper, setCutPaper] = useState(false)
+  const [cutWidth, setCutWidth] = useState(0.1)          // strand width, fraction of edge length
+  const [cutFrameShape, setCutFrameShape] = useState('outline') // 'none' | 'outline' | 'rect' | 'circle'
+  const [cutFrameWidth, setCutFrameWidth] = useState(0.1)  // frame thickness, fraction of edge length
+  const [cutFrameRatio, setCutFrameRatio] = useState('5:4')
+  const [cutFramePortrait, setCutFramePortrait] = useState(true)
+  const [cutFrameSize, setCutFrameSize] = useState(0.9)    // fraction of the largest frame the patch covers
+  const cutFrame = useMemo(() => ({
+    shape: cutFrameShape, width: cutFrameWidth, ratio: cutFrameRatio,
+    portrait: cutFramePortrait, size: cutFrameSize,
+  }), [cutFrameShape, cutFrameWidth, cutFrameRatio, cutFramePortrait, cutFrameSize])
   // Motif research quick wins
   const [starFill, setStarFill] = useState(false)           // Hankin: fill each tile's central star
   const [zellijFill, setZellijFill] = useState(false)       // Hankin / islimi: colour every region by shape class
@@ -207,6 +220,7 @@ export default function App() {
   const isCeltic        = motifType === 'celtic'
   const isEdgeTruchet   = motifType === 'edge'
   const isIslimi        = motifType === 'islimi'
+  const isRosette       = motifType === 'rosette'
 
   const thetaBySides = useMemo(() => {
     if (!perSideTheta || parquetDirection !== 'none') return null
@@ -380,7 +394,10 @@ export default function App() {
           edgeStyle={edgeStyle}
           edgeWidth={edgeWidth}
           edgeWeave={edgeWeave}
-          starFill={starFill}
+          cutPaper={cutPaper && !isAnyTruchet}
+          cutWidth={cutWidth}
+          cutFrame={cutFrame}
+          starFill={starFill && !isRosette}
           zellijFill={zellijFill}
           islimiTurns={islimiTurns}
           islimiDetail={islimiDetail}
@@ -396,6 +413,7 @@ export default function App() {
           regionFill={regionFill}
           onSideCounts={setSideCounts}
           subDepth={subDepth}
+          rosetteQ={rosetteQ}
           onParquetParamChange={updates => {
             if (updates.linearAngle !== undefined) setLinearAngle(updates.linearAngle)
             if (updates.centerX !== undefined) setParquetCenterX(updates.centerX)
@@ -485,6 +503,15 @@ export default function App() {
                         onClick={() => { setMotifType('hankin'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
                         Hankin
                       </button>
+                      <button id="motif-rosette" className={motifType === 'rosette' ? 'active' : ''}
+                        title="Lee rosettes in regular tiles with 7+ sides; Hankin stars elsewhere"
+                        onClick={() => {
+                          setMotifType('rosette'); setSelectedTileIdx(-1); setSelectedTileMeta(null)
+                          const lee = canvasRef.current?.leeAngleDeg()
+                          if (lee) setThetaDeg(lee)
+                        }}>
+                        Rosette
+                      </button>
                       <button className={motifType === 'celtic' ? 'active' : ''}
                         onClick={() => { setMotifType('celtic'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
                         Celtic
@@ -506,6 +533,33 @@ export default function App() {
                     </div>
                   </div>
                 </div>
+
+                {isRosette && (
+                  <>
+                    <div className="prop-row">
+                      <span className="prop-label">Petals</span>
+                      <div className="prop-control">
+                        <input id="rosette-q-slider" type="range" min={0} max={1} step={0.01}
+                          title="0 = plain star, 1 = Lee rosette with parallel-sided petals"
+                          value={rosetteQ} onChange={e => setRosetteQ(Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{rosetteQ.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Angle</span>
+                      <div className="prop-control">
+                        <button id="rosette-lee-angle" className="action-btn"
+                          title="Set the strap angle to Lee's classic rosette angle for the largest tile"
+                          onClick={() => { const lee = canvasRef.current?.leeAngleDeg(); if (lee) setThetaDeg(lee) }}>
+                          Classic
+                        </button>
+                      </div>
+                      <span className="prop-value">{thetaDeg}°</span>
+                    </div>
+                    <div className="empty-hint">Rosettes fill regular tiles with 7+ sides; other tiles keep Hankin stars</div>
+                    <div className="prop-section" />
+                  </>
+                )}
 
                 {isEdgeTruchet && (
                   <>
@@ -1151,6 +1205,7 @@ export default function App() {
                       </div>
                     )}
 
+                    {!isRosette && (
                     <div className="prop-row">
                       <span className="prop-label">Fill</span>
                       <div className="prop-control">
@@ -1166,9 +1221,98 @@ export default function App() {
                         </div>
                       </div>
                     </div>
+                    )}
 
                     <div className="prop-section" />
                     </>)}
+                  </>
+                )}
+
+                {!isAnyTruchet && (
+                  <>
+                    <div className="prop-row">
+                      <span className="prop-label">Render</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          <button id="render-lines" className={!cutPaper ? 'active' : ''} onClick={() => setCutPaper(false)}>Lines</button>
+                          <button id="render-cut" className={cutPaper ? 'active' : ''} onClick={() => setCutPaper(true)}
+                            title="Draw the pattern as one solid region with mitred corners, for cutting from paper">Cut paper</button>
+                        </div>
+                      </div>
+                    </div>
+                    {cutPaper && (
+                      <>
+                        <div className="prop-row prop-row-sub">
+                          <span className="prop-label">Width</span>
+                          <div className="prop-control">
+                            <input id="cut-width-slider" type="range" min={0.02} max={0.5} step={0.01}
+                              value={cutWidth} onChange={e => setCutWidth(Number(e.target.value))} />
+                          </div>
+                          <span className="prop-value">{cutWidth.toFixed(2)}</span>
+                        </div>
+                        <div className="prop-row prop-row-sub">
+                          <span className="prop-label">Frame</span>
+                          <div className="prop-control">
+                            <div className="seg-ctrl">
+                              {[['none', 'None'], ['outline', 'Outline'], ['rect', 'Rect'], ['circle', 'Circle']].map(([v, label]) => (
+                                <button key={v} id={`cut-frame-${v}`} className={cutFrameShape === v ? 'active' : ''}
+                                  onClick={() => setCutFrameShape(v)}>{label}</button>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                        {cutFrameShape !== 'none' && (
+                          <div className="prop-row prop-row-sub">
+                            <span className="prop-label">Thickness</span>
+                            <div className="prop-control">
+                              <input id="cut-frame-width-slider" type="range" min={0.02} max={1.5} step={0.01}
+                                value={cutFrameWidth} onChange={e => setCutFrameWidth(Number(e.target.value))} />
+                            </div>
+                            <span className="prop-value">{Math.max(cutFrameWidth, cutWidth).toFixed(2)}</span>
+                          </div>
+                        )}
+                        {cutFrameShape === 'rect' && (
+                          <>
+                            <div className="prop-row prop-row-sub">
+                              <span className="prop-label">Ratio</span>
+                              <div className="prop-control">
+                                <select id="cut-frame-ratio" className="prop-select" value={cutFrameRatio}
+                                  onChange={e => setCutFrameRatio(e.target.value)}>
+                                  <option value="1:1">1:1 square</option>
+                                  <option value="5:4">4:5 (8×10)</option>
+                                  <option value="4:3">3:4</option>
+                                  <option value="7:5">5:7</option>
+                                  <option value="3:2">2:3 (4×6)</option>
+                                  <option value="14:11">11:14</option>
+                                  <option value="A">A-series (A4, A3…)</option>
+                                  <option value="16:9">9:16</option>
+                                </select>
+                              </div>
+                            </div>
+                            <div className="prop-row prop-row-sub">
+                              <span className="prop-label">Orient</span>
+                              <div className="prop-control">
+                                <div className="seg-ctrl">
+                                  <button id="cut-frame-portrait" className={cutFramePortrait ? 'active' : ''} onClick={() => setCutFramePortrait(true)}>Portrait</button>
+                                  <button id="cut-frame-landscape" className={!cutFramePortrait ? 'active' : ''} onClick={() => setCutFramePortrait(false)}>Landscape</button>
+                                </div>
+                              </div>
+                            </div>
+                          </>
+                        )}
+                        {(cutFrameShape === 'rect' || cutFrameShape === 'circle') && (
+                          <div className="prop-row prop-row-sub">
+                            <span className="prop-label">Size</span>
+                            <div className="prop-control">
+                              <input id="cut-frame-size-slider" type="range" min={0.3} max={1} step={0.01}
+                                value={cutFrameSize} onChange={e => setCutFrameSize(Number(e.target.value))} />
+                            </div>
+                            <span className="prop-value">{Math.round(cutFrameSize * 100)}%</span>
+                          </div>
+                        )}
+                      </>
+                    )}
+                    <div className="prop-section" />
                   </>
                 )}
 

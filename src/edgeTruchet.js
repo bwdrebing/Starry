@@ -287,7 +287,7 @@ function curveInside(B, vertices) {
 // Returns { beziers: [[P, C1, C2, Q]], polys: [[pt, …]], dots: [[x, y, r]] },
 // in the tile's own (canvas) coordinates.
 export function computeTileGeometry(vertices, opts, variant = 0) {
-  const { k = 1, seed = 1, style = 'line', width = 0.5, weave = false, refLen = null } = opts
+  const { k = 1, seed = 1, style = 'line', width = 0.5, weave = false, refLen = null, centerline = false } = opts
   const out = { beziers: [], polys: [], dots: [] }
   if (!vertices || vertices.length < 3) return out
 
@@ -340,7 +340,9 @@ export function computeTileGeometry(vertices, opts, variant = 0) {
   // curve wins. The under strand gets a gap where it passes beneath the over
   // strand's footprint (its ribbon, or a margin around a thin line).
   const underCuts = curves.map(() => [])   // per curve: [{ over, iu, io }]
-  if (weave && curves.length > 1) {
+  // `centerline` keeps the woven matching but skips the gaps (cut-paper mode
+  // needs whole strands).
+  if (weave && !centerline && curves.length > 1) {
     const samples = curves.map(c => sampleLine(curveLine(c, 0), N_SAMPLES))
     const crossings = []
     for (let a = 0; a < curves.length; a++) {
@@ -478,7 +480,7 @@ export function bumpEdgeTruchetVariant(shape, step = 1) {
 }
 
 function optsKey(o) {
-  return `${o.k}|${o.seed}|${o.style}|${o.width}|${o.weave ? 1 : 0}|${o.refLen}`
+  return `${o.k}|${o.seed}|${o.style}|${o.width}|${o.weave ? 1 : 0}|${o.refLen}|${o.centerline ? 1 : 0}`
 }
 
 export function getEdgeTruchetGeometry(shapes, baseOpts) {

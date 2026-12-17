@@ -74,6 +74,8 @@ With thick bands, each tile edge radiates a **+ band** (its left ray) and a **�
 
 Segments that received gaps are returned in `underSegs` (drawn first); untouched segments in `overSegs`.
 
+**Chorded pairs (thick):** when a pair's centre rays don't meet inside the tile (parallel, diverging, or crossing outside — common on dual triangles), the strand runs along the chord between the two ray origins. The centre decides for every band variant. In thick mode `chordBand()` draws each boundary line as: along its own ray from the edge to a mitre, then parallel to the chord at the band's half-width, so the band keeps one width. Where the neighbouring tile's strand through that edge is chorded too, both tiles mitre their offset lines against each other instead; `chordNeighbours()` finds those (a pre-pass keyed by edge + the vertex the ray leans toward), and a meeting-mode neighbour trims its boundary to the same mitre when the bend lies on its side. Neighbour chord directions are part of the motif cache key. Band segments carry `s0`/`s1` travel fractions so weave ordering works when a boundary has several segments.
+
 **Parallel-ray special case:** When two adjacent edge rays are exactly parallel, `rayIntersect()` returns `null` (denominator `< 1e-10`) and the code falls back to `rayExitPolygon()`. Likewise, `bandCrossParam()` returns `[]` for parallel non-collinear band segments — meaning no crossing is found and the bands are not woven there, which breaks the weave appearance. This is the known bug with thick motifs at parallel-ray angles.
 
 #### Motif caching (congruent tiles)
@@ -246,12 +248,85 @@ joins points on tile edges, so strands flow from tile to tile.
 - **Export** — `getEdgeTruchetSVG` emits plain Béziers as `C` path commands,
   ribbons / gapped strands as polylines and stub dots as `<circle>`s.
 
-The canvas takes `motifType` (`'hankin'` | `'celtic'` | `'truchet'` | `'edge'` | `'islimi'`) and `edgePoints`,
+The canvas takes `motifType` (`'hankin'` | `'rosette'` | `'celtic'` | `'truchet'` | `'edge'` | `'islimi'`) and `edgePoints`,
 `edgeSeed`, `edgeStyle` (`'line'` | `'ribbon'`), `edgeWidth`, `edgeWeave`. The
 vertex Truchet (`truchet` / `squareTruchet` configs) is untouched; Hankin
 output is unchanged (parquet handles are hidden while Edge arcs is active).
 
+### 6b. Lee rosettes (`src/rosette.js`)
+
+Motif → Type → **Rosette**: a central star ringed by parallel-sided petals
+(A. J. Lee, "Islamic Star Patterns", Muqarnas 4; the Rosette figure in Kaplan's
+Taprats), built from the Hankin edge rays so straps leave every edge midpoint at
+θ and continue straight into the neighbouring tile's lines.
+
+- **Where** — regular polygons with at least 7 sides (`wantsRosette`: equal
+  edges and circumradii within 1 %), e.g. octagons, dodecagons, girih decagons.
+  Every other tile keeps its Hankin star. Degenerate geometry (shoulder outside
+  the tile, inner lines that miss their partner) falls back to Hankin per tile.
+- **Construction** — each ray runs from its Hankin origin to the shoulder K on
+  the bisector of the corner angle between the edge and the radial (Lee's
+  shoulder), bends to run parallel to the inward radial through its edge
+  midpoint, and ends where it meets the right ray of edge *i+s*. The petal's
+  tip is the edge midpoint. Reach `s = floor((n−1)/3) + Density`, capped at
+  `floor((n−1)/2)` (`rosetteReach`).
+- **Petals (q)** — `rosetteQ` 0–1 blends the bend at K: 0 keeps the ray straight
+  (a plain {n/s} star, identical to Hankin at Density s−1), 1 is the full rosette.
+- **Classic angle** — picking Rosette, or the *Classic* button, sets θ to
+  `90° − 180°/n` for the largest rosette tile (`leeClassicTheta`; 67.5° on 4.8.8,
+  72° on girih decagons, 75° on dodecagons). Any θ still gives parallel petals.
+- **Thick bands** — each boundary line is the centre polyline offset by the
+  Hankin band half-width with mitred joins, starting at the Hankin band ray
+  origins so bands join the neighbours. `weavePolylineBands` alternates
+  over/under like the Hankin weave, but groups ribbon hits by centre-line
+  crossing, since a bent strap can cross the same partner twice.
+- **Plumbing** — `getHankinSegments`/`drawHankin` take `rosetteQ` in their
+  `extra` options (`null` = plain Hankin); it is part of the motif-cache key, so rosettes are
+  cached per congruent tile like Hankin. SVG export, per-side θ and the lacería
+  centreline (gapped under crossings) go through the same path. Star fill
+  follows Hankin geometry, so its control is hidden while Rosette is active.
+
 ### 7. Motif extras (quick wins from the Dec 2026 motif research)
+
+### 7. Cut-paper render (`src/cutPaper.js`)
+
+Style → Render → **Cut paper** draws the motif as one solid region, for cutting
+the pattern out of paper: every point within `cutWidth·refLen/2` of a motif
+centreline (Hankin as thin lines, Celtic and Edge arcs as un-gapped
+centrelines, or the tile edges when the motif is off), with mitred corners.
+Not offered for the vertex Truchet tilings.
+
+**Frame** (`cutFrame` prop: `{ shape, width, ratio, portrait, size }`):
+*None*, *Outline* (the patch outline, edges used by one tile), *Rect* or
+*Circle*. Thickness is the total width of the frame band (fraction of refLen,
+never thinner than a strand). The frame is a line in the network placed
+`thickness − strand/2` inside the frame's outer edge; `buildCutRegion`'s
+`outerHalfWidth` grows the outermost walk (the most negative area) by that
+much, so the outline lands exactly on the outer edge, mitred. Rect and Circle
+are centred on the origin and sized from `patchInradius` (distance to the
+nearest boundary edge) × Size, so tiles cover the whole frame; motif lines are
+clipped to the frame line (`clipToConvex`, Cyrus–Beck) and join it. Rect ratios
+(`FRAME_RATIOS`) are standard print sizes (1:1, 4:5, 3:4, 5:7, 2:3, 11:14,
+A-series 1:√2, 9:16), long side : short side, with a portrait/landscape toggle.
+
+- `buildCutRegion(polylines, halfWidth, { eps })` nodes the centrelines into a
+  planar graph (grid-bucketed pairwise splits at crossings, T-junctions and
+  collinear overlaps; vertices snapped within `eps`), traces every face with
+  the turn-left walk, and offsets each walk by `halfWidth` to its left:
+  bounded faces (CCW) shrink into holes, each piece's outer walk (CW) grows
+  into its outline.
+- Joins are mitres (offset-line intersections). A mitre on the outside of a
+  turn longer than 4 × halfWidth is bevelled (SVG's default miter limit); a
+  dead-end strand gets a butt end. Offset edges that run backwards are dropped
+  and the walk recomputed, so faces narrower than the strand close up.
+- Holes stay CCW and outlines CW, so the contours fill with the **nonzero**
+  rule, which stays correct where separate pieces' outlines overlap.
+- Canvas preview fills the contours in a paper colour; SVG export writes one
+  `<path id="cut-region" fill-rule="nonzero">`. The result is cached on the
+  shapes array plus every input (`cutRevRef` covers edge-arc tile variants).
+  A 90 k-segment network takes ~1.5 s, so large patches lag while sliding.
+
+### 8. Motif extras (quick wins from the Dec 2026 motif research)
 
 - **Bonner presets** (Style → Preset, Hankin only) — one click sets θ and Inset
   for Bonner's families, named by the angle two strands cross at an edge
@@ -383,7 +458,7 @@ React's value tracker swallows, so it does not change state (e.g.
 `default-tiling-theta-30.png` equals `default-tiling.png`). New tests use
 `setRange`, which goes through the native setter.
 
-### 8. Rendering (`src/AntwerpCanvas.jsx`)
+### 9. Rendering (`src/AntwerpCanvas.jsx`)
 
 - `AntwerpCanvas` is a `forwardRef` component that owns the `<canvas>` element.
 - The controls drawer (`.drawer` in `App.css`) is centred at the bottom on narrow screens and docked to the bottom-right at widths ≥ 900 px.
@@ -392,7 +467,7 @@ React's value tracker swallows, so it does not change state (e.g.
 - Polygon colours are looked up by side-count (triangles, squares, hexagons, etc.) from `PALETTE`; quasi-periodic rhombuses are coloured by the angular-step difference between the two multigrid families that produced them.
 - **Export SVG** calls `getHankinSegments()` to collect all segment data and serialises it directly to an SVG `<path>` string.
 
-### 9. UI (`src/App.jsx`)
+### 10. UI (`src/App.jsx`)
 
 All state lives in `App`. Key controls:
 
@@ -407,7 +482,8 @@ All state lives in `App`. Key controls:
 | Delta | `delta` | Along-edge offset of ray origins (0–0.9) |
 | Thick | `thick` | Enables double-band mode; forces `overlap=true` |
 | Width | `bandWidth` | Half-width of thick bands (0.01–0.5) |
-| Type | `motifType` | Hankin, Celtic knot, Truchet arcs (triangular / square tilings only) or Edge arcs (all tilings) |
+| Type | `motifType` | Hankin, Rosette, Celtic knot, Truchet arcs (triangular / square tilings only) or Edge arcs (all tilings) |
+| Petals / Classic | `rosetteQ`, `thetaDeg` | Rosette: star (0) to Lee rosette (1); Classic sets θ to Lee's angle |
 | Arcs | `truchetSpiral` | Truchet arcs as rings (`0`) or spirals (`±1` for chirality) |
 | Type → Celtic | `motifType = 'celtic'` | Celtic knot motif on any tiling |
 | Strand | `celticRibbon` | Celtic outlined ribbon or single line |
@@ -429,6 +505,9 @@ All state lives in `App`. Key controls:
 | Type → Islimi | `motifType = 'islimi'` | Arabesque vines in every region, straps on top |
 | Style / Filigree | `islimiStyle`, `islimiFiligree` | Islimi look: Vine, Spirals (+ reversed taper), Vase, Blossom |
 | Turns / Detail / Leaves / Straps / Reshuffle | `islimiTurns`, `islimiDetail`, `islimiLeaves`, `islimiStraps`, `islimiSeed` | Islimi controls |
+| Render | `cutPaper` | Lines, or the motif as one solid cut-paper region |
+| Width | `cutWidth` | Cut-paper strand width (fraction of reference edge length) |
+| Frame / Thickness / Ratio / Orient / Size | `cutFrameShape`, `cutFrameWidth`, `cutFrameRatio`, `cutFramePortrait`, `cutFrameSize` | Cut-paper frame: none, patch outline, rectangle (standard ratios) or circle |
 
 `overlap` is always set equal to `thick` (`overlap={thick}` in JSX), so overlap rendering is inseparable from thick mode in the current UI.
 
@@ -479,9 +558,11 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 | `src/squareTruchet.js` | Square Truchet tiling, arc drawing and tile editing |
 | `src/spiral.js` | Spiral Truchet arcs: polyline sampling and spiral-boundary occlusion |
 | `src/celtic.js` | Celtic knot motif: medial-graph pieces, weave trimming, breaklines, random/symmetric breaks |
+| `src/rosette.js` | Lee rosettes in regular 7+-gons: shoulder/petal construction, offset bands, polyline weave |
 | `src/edgeTruchet.js` | Edge-arc Truchet for any tiling: edge points, matchings, Bézier arcs, ribbons, weave |
 | `src/regions.js` | Planar face extraction from Hankin centrelines; zellij region classes and colours |
 | `src/islimi.js` | Islimi arabesque infill: spirals, stems, tendrils, leaves per region |
+| `src/cutPaper.js` | Cut-paper render: centreline network → one mitred region (planar faces + offset) |
 | `src/penrose.js` | Quasi-periodic tiling via de Bruijn multigrid |
 | `src/girih.js` | Periodic girih tilings (decagon / hexagon / bow tie) |
 | `src/dual.js` | Dual tilings of the uniform tilings (Laves and k-uniform duals) |

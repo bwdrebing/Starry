@@ -1,12 +1,15 @@
 import { useEffect, useRef, useCallback, forwardRef, useImperativeHandle } from 'react'
 import toShapes from '@hhogg/antwerp/lib/cjs/toShapes'
-import { drawHankin, getHankinSegments, getStarPolygons } from './hankin'
-import { drawCeltic, getCelticPaths, getCelticRegions, nearestEdge, randomCelticBreaks, edgeKey } from './celtic'
+import { drawHankin, getHankinSegments, getStarPolygons, referenceEdgeLength } from './hankin'
+import { drawCeltic, getCelticPaths, getCelticPolylines, getCelticRegions, nearestEdge, randomCelticBreaks, edgeKey } from './celtic'
+import { buildCutRegion, boundaryEdges, tileEdges, contoursToPath, fillContours,
+         FRAME_RATIOS, patchInradius, framePolygon, insetConvex, clipToConvex, closedPolyline } from './cutPaper'
+import { wantsRosette, leeClassicTheta } from './rosette'
 import { generateMultigrid } from './penrose'
 import { generateGirih } from './girih'
 import { generateDualTiling, DUAL_PREFIX } from './dual'
 import { generateSubdivision, SUB_COLORS } from './subdivide'
-import { drawEdgeTruchet, getEdgeTruchetSVG, getEdgeTruchetRegions, bumpEdgeTruchetVariant } from './edgeTruchet'
+import { drawEdgeTruchet, getEdgeTruchetSVG, getEdgeTruchetGeometry, getEdgeTruchetRegions, bumpEdgeTruchetVariant } from './edgeTruchet'
 import { getHankinRegions, regionColor } from './regions'
 import { getIslimi, drawIslimi, islimiSVG, ISLIMI_STYLES } from './islimi'
 import { generateTruchetTiling, drawTruchetShapes, getTruchetPaths, VERTEX_COLORS,
@@ -22,6 +25,10 @@ const PALETTE = {
   8:  ['rgba( 67,210,163,0.2)', 'rgba( 67,210,163,0.9)'],
   12: ['rgba(255,200, 55,0.2)', 'rgba(255,200, 55,0.9)'],
 }
+// Cut-paper frame: shape 'none' | 'outline' (patch outline) | 'rect' | 'circle';
+// width = total frame thickness (fraction of reference edge length);
+// ratio = FRAME_RATIOS key; size = fraction of the largest frame the patch covers.
+const DEFAULT_CUT_FRAME = { shape: 'outline', width: 0.1, ratio: '5:4', portrait: true, size: 0.9 }
 const DEFAULT_COLOR = ['rgba(200,200,255,0.2)', 'rgba(200,200,255,0.8)']
 
 // Rhombus colours indexed by angular-step difference between line families.
@@ -87,6 +94,16 @@ function touchCenter(touches) {
 function fmt(n) { return n.toFixed(4) }
 function segPath([p1, p2]) { return `M ${fmt(p1[0])},${fmt(p1[1])} L ${fmt(p2[0])},${fmt(p2[1])}` }
 
+function downloadSVG(svg) {
+  const blob = new Blob([svg], { type: 'image/svg+xml' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = 'starry-pattern.svg'
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
 function pointInPoly(px, py, pts) {
   let inside = false
   for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
@@ -98,7 +115,7 @@ function pointInPoly(px, py, pts) {
   return inside
 }
 
-const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSize = 48, mode = 'tiling', theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, showMotif = true, parquetDirection = 'none', thetaMin = Math.PI / 4, thetaMax = Math.PI / 4, radius = 1, parquetFunction = 'wave-ltr', animSpeed = 1, onTileClick = null, selectedTileIdx = -1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, onParquetParamChange = null, skip = 0, truchetSpiral = 0, motifType = 'hankin', celticRibbon = true, celticWidth = 0.18, celticTension = 0.66, celticGap = 0.04, edgePoints = 1, edgeSeed = 1, edgeStyle = 'line', edgeWidth = 0.5, edgeWeave = false, subDepth = 2, starFill = false, laceria = false, hideTiling = false, showAmbo = false, thetaBySides = null, regionFill = false, onSideCounts = null, zellijFill = false, islimiTurns = 1.5, islimiDetail = 0.22, islimiLeaves = true, islimiSeed = 1, islimiStraps = true, islimiStyle = 'vine', islimiFiligree = false }, ref) {
+const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSize = 48, mode = 'tiling', theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, showMotif = true, parquetDirection = 'none', thetaMin = Math.PI / 4, thetaMax = Math.PI / 4, radius = 1, parquetFunction = 'wave-ltr', animSpeed = 1, onTileClick = null, selectedTileIdx = -1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, onParquetParamChange = null, skip = 0, truchetSpiral = 0, motifType = 'hankin', celticRibbon = true, celticWidth = 0.18, celticTension = 0.66, celticGap = 0.04, edgePoints = 1, edgeSeed = 1, edgeStyle = 'line', edgeWidth = 0.5, edgeWeave = false, subDepth = 2, starFill = false, laceria = false, hideTiling = false, showAmbo = false, thetaBySides = null, regionFill = false, onSideCounts = null, rosetteQ = 1, cutPaper = false, cutWidth = 0.1, cutFrame = DEFAULT_CUT_FRAME, zellijFill = false, islimiTurns = 1.5, islimiDetail = 0.22, islimiLeaves = true, islimiSeed = 1, islimiStraps = true, islimiStyle = 'vine', islimiFiligree = false }, ref) {
   const canvasRef = useRef(null)
   const allShapesRef = useRef([])
   const shapesRef = useRef([])
@@ -129,6 +146,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
   const skipRef = useRef(skip)
   const truchetSpiralRef = useRef(truchetSpiral)
   const motifTypeRef = useRef(motifType)
+  const rosetteQRef = useRef(rosetteQ)
   const celticRibbonRef = useRef(celticRibbon)
   const celticWidthRef = useRef(celticWidth)
   const celticTensionRef = useRef(celticTension)
@@ -136,6 +154,12 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
   // Edge keys (see celtic.js edgeKey) the user has marked as breaklines.
   const celticBreaksRef = useRef(new Set())
   const edgeOptsRef = useRef({ k: edgePoints, seed: edgeSeed, style: edgeStyle, width: edgeWidth, weave: edgeWeave })
+  const cutPaperRef = useRef(cutPaper)
+  const cutWidthRef = useRef(cutWidth)
+  const cutFrameRef = useRef(cutFrame)
+  // Last cut-paper outline, reused until the shapes or any input changes.
+  const cutCacheRef = useRef({ shapes: null, key: '', contours: [] })
+  const cutRevRef = useRef(0)   // bumped by edits the key can't see (edge-arc tile variants)
   // Motif-research quick wins: star-only fill, lacería centreline, guide
   // layers, per-side-count θ and two-colour Celtic regions.
   const extrasRef = useRef({ starFill, laceria, hideTiling, showAmbo, thetaBySides, regionFill })
@@ -198,6 +222,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     return {
       thetaBySides: ex.thetaBySides,
       center: ex.laceria && thickRef.current && overlapRef.current,
+      rosetteQ: motifTypeRef.current === 'rosette' ? rosetteQRef.current : null,
     }
   }, [])
 
@@ -221,6 +246,84 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
       thick: thickRef.current, bandWidth: bandWidthRef.current,
     })
   }, [hankinArgs])
+  // Centrelines of the current motif (or the tile edges when the motif is
+  // off), as polylines for the cut-paper outline.
+  const cutCenterlines = useCallback((time, speed) => {
+    const shapes = shapesRef.current
+    const lines = []
+    if (!showMotifRef.current) {
+      lines.push(...tileEdges(shapes))
+    } else if (motifTypeRef.current === 'celtic') {
+      lines.push(...getCelticPolylines(shapes, { ...celticOpts(time, speed), ribbon: false, gap: 0 }))
+    } else if (motifTypeRef.current === 'edge') {
+      for (const g of getEdgeTruchetGeometry(shapes, { ...edgeOptsRef.current, style: 'line', centerline: true })) {
+        for (const B of g.beziers) {
+          const pts = []
+          for (let i = 0; i <= 24; i++) {
+            const t = i / 24, u = 1 - t
+            const a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t
+            pts.push([a * B[0][0] + b * B[1][0] + c * B[2][0] + d * B[3][0],
+                      a * B[0][1] + b * B[1][1] + c * B[2][1] + d * B[3][1]])
+          }
+          lines.push(pts)
+        }
+        lines.push(...g.polys)
+      }
+    } else {
+      // Thin Hankin lines: the strand is the region, so Band/overlap are ignored.
+      const { underSegs, overSegs } = getHankinSegments(
+        shapes, thetaRef.current, deltaRef.current, false, false, 0, bandWidthRef.current,
+        parquetDirectionRef.current, thetaMinRef.current, thetaMaxRef.current,
+        parquetFunctionRef.current, time, speed,
+        linearAngleRef.current, centerXRef.current, centerYRef.current,
+        ellipseAngleRef.current, ellipseMajorScaleRef.current, ellipseMinorScaleRef.current,
+        skipRef.current, { ...hankinExtra(), center: false })
+      lines.push(...underSegs, ...overSegs)
+    }
+    return lines
+  }, [celticOpts, hankinExtra])
+
+  // Cut-paper outline: contours of the region within cutWidth/2 of every
+  // centreline, cached so pan/zoom reuse it.
+  const getCutContours = useCallback((time, speed) => {
+    const shapes = shapesRef.current
+    const animated = parquetDirectionRef.current === 'fn' && showMotifRef.current &&
+      motifTypeRef.current !== 'edge'
+    const key = JSON.stringify([
+      showMotifRef.current, motifTypeRef.current, cutWidthRef.current, cutFrameRef.current,
+      thetaRef.current, deltaRef.current, skipRef.current,
+      parquetDirectionRef.current, thetaMinRef.current, thetaMaxRef.current, parquetFunctionRef.current,
+      linearAngleRef.current, centerXRef.current, centerYRef.current,
+      ellipseAngleRef.current, ellipseMajorScaleRef.current, ellipseMinorScaleRef.current,
+      celticTensionRef.current, [...celticBreaksRef.current].sort().join(';'),
+      edgeOptsRef.current, hankinExtra().thetaBySides, hankinExtra().rosetteQ, cutRevRef.current, animated ? time * speed : 0,
+    ])
+    const cache = cutCacheRef.current
+    if (cache.shapes === shapes && cache.key === key) return cache.contours
+    const R = referenceEdgeLength(shapes)
+    const half = cutWidthRef.current * R / 2
+    let lines = cutCenterlines(time, speed)
+    // Frame: a line the strands join, whose outside is grown so the band of
+    // paper it leaves is the frame thickness (never thinner than a strand).
+    const frame = cutFrameRef.current
+    const grow = Math.max(frame.width * R, 2 * half) - half
+    let outerHalfWidth = null
+    if (frame.shape === 'outline') {
+      lines.push(...boundaryEdges(shapes))
+      outerHalfWidth = grow
+    } else if (frame.shape === 'rect' || frame.shape === 'circle') {
+      const outer = framePolygon(frame.shape, {
+        ratio: FRAME_RATIOS[frame.ratio] ?? 1, portrait: frame.portrait, size: frame.size,
+        inradius: patchInradius(shapes),
+      })
+      const line = insetConvex(outer, grow)
+      lines = [...clipToConvex(lines, line), closedPolyline(line)]
+      outerHalfWidth = grow
+    }
+    const contours = buildCutRegion(lines, half, { eps: R * 1e-4, outerHalfWidth })
+    cutCacheRef.current = { shapes, key, contours }
+    return contours
+  }, [cutCenterlines, hankinExtra])
 
   const draw = useCallback(() => {
     const canvas = canvasRef.current
@@ -299,6 +402,10 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
         ctx.lineWidth = 1 / scale
         ctx.stroke()
       }
+    } else if (cutPaperRef.current) {
+      // Cut-paper preview: the strands as one solid sheet.
+      ctx.fillStyle = '#f2ead8'
+      fillContours(ctx, getCutContours(performance.now() / 1000, animSpeedRef.current))
     } else {
       // Motif mode: faint outlines + Hankin straps
       ctx.lineWidth = 1 / scale
@@ -539,7 +646,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
 
     ctx.restore()
     if (shapesRef.current.length > 0) canvas.dataset.rendered = '1'
-  }, [celticOpts, hankinExtra, hankinArgs, islimiFor])
+  }, [celticOpts, hankinExtra, hankinArgs, islimiFor, getCutContours])
 
   // Keep refs in sync and redraw when display props change
   useEffect(() => {
@@ -568,6 +675,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     skipRef.current = skip
     truchetSpiralRef.current = truchetSpiral
     motifTypeRef.current = motifType
+    rosetteQRef.current = rosetteQ
     celticRibbonRef.current = celticRibbon
     celticWidthRef.current = celticWidth
     celticTensionRef.current = celticTension
@@ -576,9 +684,12 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     extrasRef.current = { starFill, laceria, hideTiling, showAmbo, thetaBySides, regionFill }
     onSideCountsRef.current = onSideCounts
     islimiRef.current = { zellijFill, turns: islimiTurns, detail: islimiDetail, leaves: islimiLeaves, seed: islimiSeed, straps: islimiStraps, style: islimiStyle, filigree: islimiFiligree }
+    cutPaperRef.current = cutPaper
+    cutWidthRef.current = cutWidth
+    cutFrameRef.current = cutFrame
     applyRadius()
     draw()
-  }, [islimiStyle, islimiFiligree, zellijFill, islimiTurns, islimiDetail, islimiLeaves, islimiSeed, islimiStraps, starFill, laceria, hideTiling, showAmbo, thetaBySides, regionFill, onSideCounts, mode, theta, delta, debug, thick, overlap, overlapGap, bandWidth, showMotif, parquetDirection, thetaMin, thetaMax, radius, parquetFunction, animSpeed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale, onParquetParamChange, skip, truchetSpiral, motifType, celticRibbon, celticWidth, celticTension, celticGap, edgePoints, edgeSeed, edgeStyle, edgeWidth, edgeWeave, applyRadius, draw])
+  }, [islimiStyle, islimiFiligree, zellijFill, islimiTurns, islimiDetail, islimiLeaves, islimiSeed, islimiStraps, starFill, laceria, hideTiling, showAmbo, thetaBySides, regionFill, onSideCounts, mode, theta, delta, debug, thick, overlap, overlapGap, bandWidth, showMotif, parquetDirection, thetaMin, thetaMax, radius, parquetFunction, animSpeed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale, onParquetParamChange, skip, truchetSpiral, motifType, celticRibbon, celticWidth, celticTension, celticGap, edgePoints, edgeSeed, edgeStyle, edgeWidth, edgeWeave, rosetteQ, cutPaper, cutWidth, cutFrame, applyRadius, draw])
 
   // Animation loop for time-based function mode
   useEffect(() => {
@@ -789,6 +900,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
         const pts = shape[0]
         if (pts?.length >= 3 && pointInPoly(wx, wy, pts)) {
           bumpEdgeTruchetVariant(shape, back ? -1 : 1)
+          cutRevRef.current++
           draw()
           return true
         }
@@ -939,6 +1051,16 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
   }, [draw])
 
   useImperativeHandle(ref, () => ({
+    // Lee's classic rosette angle (degrees, one decimal) for the largest
+    // regular tile with 7+ sides in the current tiling, or null if none.
+    leeAngleDeg() {
+      let best = 0
+      for (const shape of shapesRef.current ?? []) {
+        const v = shape[0]
+        if (v && v.length > best && wantsRosette(v)) best = v.length
+      }
+      return best ? Math.round(leeClassicTheta(best) * 1800 / Math.PI) / 10 : null
+    },
     exportSVG() {
       const canvas = canvasRef.current
       if (!canvas) return
@@ -952,6 +1074,18 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
       let motifContent = ''
       let fillContent = ''
       const firstMetaSVG = shapes[0]?.[1]
+      const isTruchetSVG = firstMetaSVG?.squareTruchet || firstMetaSVG?.truchet
+      if (cutPaperRef.current && !isTruchetSVG) {
+        // One filled region: outer outlines and holes in a single path.
+        const d = contoursToPath(getCutContours(0, 1))
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">
+<g transform="translate(${px(W / 2 + x)},${px(H / 2 + y)}) scale(${px(scale)})">
+  <path id="cut-region" fill="#000" fill-rule="nonzero" stroke="none" d="${d}"/>
+</g>
+</svg>`
+        downloadSVG(svg)
+        return
+      }
       if (firstMetaSVG?.squareTruchet) {
         const arcPaths = getSquareTruchetPaths(shapes, truchetSpiralRef.current)
         const pathEls  = arcPaths.map(d => `    <path d="${d}"/>`).join('\n')
@@ -1043,13 +1177,7 @@ ${centerSegs.map(s => `    <path d="${segPath(s)}"/>`).join('\n')}
 </g>
 </svg>`
 
-      const blob = new Blob([svg], { type: 'image/svg+xml' })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = 'starry-pattern.svg'
-      a.click()
-      URL.revokeObjectURL(url)
+      downloadSVG(svg)
     },
     updateTileMeta(idx, updates) {
       const shapes = allShapesRef.current

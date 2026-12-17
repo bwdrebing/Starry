@@ -608,3 +608,19 @@
 .gallery-item.selected .gallery-item-label {
   color: rgba(200, 200, 255, 0.85);
 }
+
+/* ── Dropdown (cut-paper frame ratio) ────────────────────────────────────── */
+.prop-select {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 6px;
+  color: rgba(200, 200, 255, 0.95);
+  padding: 0.28rem 0.5rem;
+  font-size: 0.72rem;
+  font-family: Georgia, serif;
+  cursor: pointer;
+}
+.prop-select option {
+  background: #14142a;
+  color: #ddd;
+}
