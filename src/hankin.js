@@ -15,24 +15,10 @@ import { computeRosetteSegments, wantsRosette } from './rosette'
 //   The band that is under at a crossing gets a gap cut over the span where it
 //   passes behind the other band's ribbon (plus an overlapGap margin).
 
-export function rotate2D([x, y], a) {
-  const c = Math.cos(a), s = Math.sin(a)
-  return [x * c - y * s, x * s + y * c]
-}
-export function sub2D([ax, ay], [bx, by]) { return [ax - bx, ay - by] }
-export function add2D([ax, ay], [bx, by]) { return [ax + bx, ay + by] }
-export function scale2D([x, y], s) { return [x * s, y * s] }
-export function norm2D([x, y]) { const l = Math.sqrt(x * x + y * y); return l ? [x / l, y / l] : [0, 0] }
-export function dot2D([ax, ay], [bx, by]) { return ax * bx + ay * by }
-export function cross2D([ax, ay], [bx, by]) { return ax * by - ay * bx }
+import { rotate2D, sub2D, add2D, scale2D, norm2D, dot2D, cross2D, centroid, pointInPolygon, ensureClockwise } from './geom/index.js'
 
-export function centroid(vertices) {
-  const n = vertices.length
-  return [
-    vertices.reduce((s, v) => s + v[0], 0) / n,
-    vertices.reduce((s, v) => s + v[1], 0) / n,
-  ]
-}
+// Re-exported for existing importers; the definitions live in src/geom.
+export { rotate2D, sub2D, add2D, scale2D, norm2D, dot2D, cross2D, centroid, pointInPolygon, ensureClockwise } from './geom/index.js'
 
 // Returns [t, s, point] for the intersection of ray (o1+t*d1) and (o2+s*d2), or null.
 export function rayIntersect(o1, d1, o2, d2) {
@@ -43,17 +29,6 @@ export function rayIntersect(o1, d1, o2, d2) {
   const s = cross2D(diff, d1) / denom
   if (t < 1e-6 || s < 1e-6) return null
   return [t, s, add2D(o1, scale2D(d1, t))]
-}
-
-export function pointInPolygon([px, py], vertices) {
-  const n = vertices.length
-  let inside = false
-  for (let i = 0, j = n - 1; i < n; j = i++) {
-    const [xi, yi] = vertices[i], [xj, yj] = vertices[j]
-    if ((yi > py) !== (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi)
-      inside = !inside
-  }
-  return inside
 }
 
 function rayExitPolygon(origin, dir, vertices) {
@@ -140,17 +115,6 @@ export function makeEdgeRays(vertices, thetaAt, delta, thick = false, bandWidth 
     buildVariant((et, L) => delta * L * 0.5 - band(et, L)),
     buildVariant((et, L) => delta * L * 0.5 + band(et, L)),
   ]
-}
-
-export function ensureClockwise(vertices) {
-  let area = 0
-  const n = vertices.length
-  for (let i = 0; i < n; i++) {
-    const [ax, ay] = vertices[i]
-    const [bx, by] = vertices[(i + 1) % n]
-    area += ax * by - bx * ay
-  }
-  return area > 0 ? [...vertices].reverse() : vertices
 }
 
 // Maps each edge i to the partner edge whose right ray pairs with edge i's
