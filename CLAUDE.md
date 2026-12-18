@@ -397,6 +397,18 @@ React's value tracker swallows, so it does not change state (e.g.
 - Polygon colours are looked up by side-count (triangles, squares, hexagons, etc.) from `PALETTE`; quasi-periodic rhombuses are coloured by the angular-step difference between the two multigrid families that produced them.
 - **Export SVG** calls `getHankinSegments()` to collect all segment data and serialises it directly to an SVG `<path>` string.
 
+### 9a. Layer engine (`src/layers/`)
+
+The draw path is being replaced by a stack of layers (plan: "Starry layer pipeline: engineering plan"). Style → **Engine** toggles between **Legacy** (the hand-wired `draw()` in `AntwerpCanvas`) and **Layers**; both must draw identical pixels. `?engine=layers` in the URL, or the saved choice (`localStorage['starry.engine']`), picks the start value, and the canvas sets `data-engine` to the path that drew the last frame.
+
+- **Types** (`types.js`): `Tiles` (today's shapes array + `refLen`, `depth`, memoised `edges` / `boundary`), `Strands` (Hankin's `under` / `over` / `center` segment lists, Celtic polylines, edge-arc Béziers + dots, `halfWidth`, and lazy un-gapped `centrelines` for the arrangement and cut paper), `Faces` (`{ pts, area, cls }`, positive area; `cls` groups congruent faces by decreasing area), `Paint` (ops). `makeTiles(shapes, { refLen })` registers the length with `setReferenceEdgeLength`, so every motif measures widths in the root's unit at any depth.
+- **Adapters** (`adapters.js`) wrap the motifs without touching them, with one options object instead of 20 positional arguments: `hankinSegments(shapes, o)`, `starPolygons`, `drawHankinMotif`, `celticOptions`; layer converters `hankinStrands`, `celticStrands`, `edgeArcStrands`, `tileEdgeStrands`, `arrange(strands, { mode: 'gap' | 'centre', margin, boundary })` and `facesToTiles(faces)` (recursion: faces → tiles, `cleanFace`d, depth + 1, root refLen).
+- **Engine** (`engine.js`): a layer is `{ id, input, output, volatile?, key?, run, paint? }`; a stack is `[{ id, layer, params, visible, input? }]`. Each entry reads the nearest earlier output of its input type. Results are cached per entry under (input result id, layer id, `keyOf(params)`): pan/zoom re-run nothing, a param change re-runs that layer and its readers, a volatile layer (parquet `fn`) adds the frame time to its key. Hidden layers still feed the next one. `keyOf` hashes plain data by value, Sets sorted, arrays over 64 items (geometry) by identity.
+- **Built-in layers** (`builtin.js`): `tiles` (paints the Tiling view), `guides`, `hankin` (also Rosette, star fill, lacería), `celtic` (regions, break marks), `edge`, `tile-edges`, `arrange`, `faces-to-tiles`, `cut-paper`. Their paint reproduces the legacy calls one for one (Hankin strokes each segment separately, Celtic one round-capped path, …), which is what keeps the paths pixel-identical.
+- **Default stack** (`defaultStack.js`) turns the drawer's props into a stack; it returns `null` for the vertex Truchet tilings and Hankin's debug overlay, which still draw on the legacy path.
+- **Paint and renderers** (`paint.js`): ops are `{ kind: 'stroke' | 'fill' | 'fillStroke', paths, separate, style, group, screenOnly, svgSeparate }` with paths `{ pts, closed }` / `{ bez }` / `{ circle }`; widths in screen pixels. `renderCanvas(ctx, ops, scale)` and `renderSVG(ops, scale)` (one `<g id>` per group, screen-only guides left out, strokes in `exportColor`).
+- **Testing**: `npm run test:layers` runs the whole snapshot suite on the Layers path against the same baselines; the `layer engine` describe block covers the toggle. Engine and adapter unit tests are in `src/layers/*.test.js`.
+
 ### 10. UI (`src/App.jsx`)
 
 All state lives in `App`. Key controls:
@@ -431,6 +443,7 @@ All state lives in `App`. Key controls:
 | Per side | `perSideTheta`, `sideThetaDeg` | Separate θ per polygon class |
 | Guides | `showTilingGuide`, `showAmbo` | Tiling outlines on/off; midpoint (ambo) lines |
 | Regions | `regionFill` | Celtic and Edge arcs: two-colour faces |
+| Engine | `engine` | Legacy draw path or the layer engine (identical output) |
 | Render | `cutPaper` | Lines, or the motif as one solid cut-paper region |
 | Width | `cutWidth` | Cut-paper strand width (fraction of reference edge length) |
 | Frame / Thickness / Ratio / Orient / Size | `cutFrameShape`, `cutFrameWidth`, `cutFrameRatio`, `cutFramePortrait`, `cutFrameSize` | Cut-paper frame: none, patch outline, rectangle (standard ratios) or circle |
@@ -448,7 +461,7 @@ Screenshot tests use Playwright to render the app in a headless browser and comp
 ```bash
 npm test               # run all tests against committed baselines
 npm run test:update    # re-generate baselines after an intentional visual change
-npm run test:unit      # Node unit tests (Vitest) for src/geom
+npm run test:unit      # Node unit tests (Vitest) for src/geom and src/layers
 ```
 
 Each test builds the app (`vite build`) and serves it via `vite preview`, then takes a pixel-exact screenshot of the tiling canvas (composited on black). Tests take ~60 seconds due to the build step.
@@ -481,6 +494,8 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 | File | Purpose |
 |---|---|
 | `src/geom/` | Geometry kernel shared by every module: vectors, polygons (area, containment, inset, clip, face cleanup), planar arrangement (noding + face tracing), seeded RNG and hashing |
+| `src/layers/` | Layer engine: geometry types, motif adapters, cached stack evaluator, built-in layers, canvas/SVG renderers |
+| `src/palette.js` | Tile and region colours shared by both render paths |
 | `src/hankin.js` | All motif geometry: ray construction, intersection, thick bands, painters algorithm |
 | `src/truchet.js` | Triangular Truchet tiling, arc drawing and tile editing |
 | `src/squareTruchet.js` | Square Truchet tiling, arc drawing and tile editing |
