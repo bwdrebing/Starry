@@ -63,7 +63,7 @@ function downloadSVG(svg) {
   URL.revokeObjectURL(url)
 }
 
-const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSize = 48, mode = 'tiling', theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, showMotif = true, parquetDirection = 'none', thetaMin = Math.PI / 4, thetaMax = Math.PI / 4, radius = 1, parquetFunction = 'wave-ltr', animSpeed = 1, onTileClick = null, selectedTileIdx = -1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, onParquetParamChange = null, skip = 0, truchetSpiral = 0, motifType = 'hankin', celticRibbon = true, celticWidth = 0.18, celticTension = 0.66, celticGap = 0.04, edgePoints = 1, edgeSeed = 1, edgeStyle = 'line', edgeWidth = 0.5, edgeWeave = false, subDepth = 2, starFill = false, laceria = false, hideTiling = false, showAmbo = false, thetaBySides = null, regionFill = false, onSideCounts = null, rosetteQ = 1, cutPaper = false, cutWidth = 0.1, cutFrame = DEFAULT_CUT_FRAME, engine = 'legacy' }, ref) {
+const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSize = 48, mode = 'tiling', theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, showMotif = true, parquetDirection = 'none', thetaMin = Math.PI / 4, thetaMax = Math.PI / 4, radius = 1, parquetFunction = 'wave-ltr', animSpeed = 1, onTileClick = null, selectedTileIdx = -1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, onParquetParamChange = null, skip = 0, truchetSpiral = 0, motifType = 'hankin', celticRibbon = true, celticWidth = 0.18, celticTension = 0.66, celticGap = 0.04, edgePoints = 1, edgeSeed = 1, edgeStyle = 'line', edgeWidth = 0.5, edgeWeave = false, subDepth = 2, starFill = false, laceria = false, hideTiling = false, showAmbo = false, thetaBySides = null, regionFill = false, onSideCounts = null, rosetteQ = 1, cutPaper = false, cutWidth = 0.1, cutFrame = DEFAULT_CUT_FRAME, engine = 'legacy', customStack = null, onStackError = null }, ref) {
   const canvasRef = useRef(null)
   const allShapesRef = useRef([])
   const shapesRef = useRef([])
@@ -116,6 +116,9 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
   // engine, src/layers). Both draw the same pixels; the toggle is for A/B
   // comparison while the engine takes over.
   const engineModeRef = useRef(engine)
+  const customStackRef = useRef(customStack)   // Layers tab stack, or null
+  const onStackErrorRef = useRef(onStackError)
+  const stackErrorRef = useRef(null)
   const layerEngineRef = useRef(null)
   if (!layerEngineRef.current) layerEngineRef.current = createEngine(builtinRegistry())
   const boundsRef = useRef({ minX: -200, maxX: 200, minY: -200, maxY: 200, maxR: 200 })
@@ -260,6 +263,14 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
   // The layer stack for the current controls (null where the engine falls
   // back to the legacy path). time: seconds, for the animated parquet mode.
   const currentStack = useCallback((time, isTruchet) => {
+    const custom = customStackRef.current
+    if (custom && !isTruchet) {
+      // The tiling layer reads the current tiling; everything else is as the
+      // panel set it.
+      return custom.map(e => e.layer === 'tiles'
+        ? { ...e, params: { ...e.params, shapes: shapesRef.current } }
+        : e)
+    }
     const ex = extrasRef.current
     return buildDefaultStack({
       shapes: shapesRef.current, mode: modeRef.current, isTruchet, debug: debugRef.current,
@@ -346,8 +357,19 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
         }
       }
     } else if (layerStack) {
-      const { ops } = layerEngineRef.current.evaluate(layerStack, { time: now })
-      renderCanvas(ctx, ops, scale)
+      // A hand-built stack can be incomplete (a layer with nothing to read):
+      // draw nothing and report it to the panel.
+      let err = null
+      try {
+        const { ops } = layerEngineRef.current.evaluate(layerStack, { time: now })
+        renderCanvas(ctx, ops, scale)
+      } catch (e) {
+        err = e.message
+      }
+      if (err !== stackErrorRef.current) {
+        stackErrorRef.current = err
+        onStackErrorRef.current?.(err)
+      }
     } else if (currentMode === 'tiling') {
       for (const shape of shapesRef.current) {
         const vertices = shape[0]
@@ -621,9 +643,11 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     cutWidthRef.current = cutWidth
     cutFrameRef.current = cutFrame
     engineModeRef.current = engine
+    customStackRef.current = customStack
+    onStackErrorRef.current = onStackError
     applyRadius()
     draw()
-  }, [starFill, laceria, hideTiling, showAmbo, thetaBySides, regionFill, onSideCounts, mode, theta, delta, debug, thick, overlap, overlapGap, bandWidth, showMotif, parquetDirection, thetaMin, thetaMax, radius, parquetFunction, animSpeed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale, onParquetParamChange, skip, truchetSpiral, motifType, celticRibbon, celticWidth, celticTension, celticGap, edgePoints, edgeSeed, edgeStyle, edgeWidth, edgeWeave, rosetteQ, cutPaper, cutWidth, cutFrame, engine, applyRadius, draw])
+  }, [starFill, laceria, hideTiling, showAmbo, thetaBySides, regionFill, onSideCounts, mode, theta, delta, debug, thick, overlap, overlapGap, bandWidth, showMotif, parquetDirection, thetaMin, thetaMax, radius, parquetFunction, animSpeed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale, onParquetParamChange, skip, truchetSpiral, motifType, celticRibbon, celticWidth, celticTension, celticGap, edgePoints, edgeSeed, edgeStyle, edgeWidth, edgeWeave, rosetteQ, cutPaper, cutWidth, cutFrame, engine, customStack, onStackError, applyRadius, draw])
 
   // Animation loop for time-based function mode
   useEffect(() => {
@@ -1014,7 +1038,8 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
       const layerStack = engineModeRef.current === 'layers' ? currentStack(0, isTruchetSVG) : null
       if (layerStack) {
         // Layers path: one group per paint group; screen-only guides left out.
-        const { ops } = layerEngineRef.current.evaluate(layerStack, { time: 0 })
+        let ops = []
+        try { ops = layerEngineRef.current.evaluate(layerStack, { time: 0 }).ops } catch { /* incomplete stack */ }
         const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">
 <g transform="translate(${px(W / 2 + x)},${px(H / 2 + y)}) scale(${px(scale)})">
 ${renderSVG(ops, scale)}
