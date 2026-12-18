@@ -1,5 +1,6 @@
 import { useEffect, useRef, useCallback, forwardRef, useImperativeHandle } from 'react'
 import toShapes from '@hhogg/antwerp/lib/cjs/toShapes'
+import { pointInPolygon } from './geom/index.js'
 import { drawHankin, getHankinSegments, getStarPolygons, referenceEdgeLength } from './hankin'
 import { drawCeltic, getCelticPaths, getCelticPolylines, getCelticRegions, nearestEdge, randomCelticBreaks, edgeKey } from './celtic'
 import { buildCutRegion, boundaryEdges, tileEdges, contoursToPath, fillContours,
@@ -111,17 +112,6 @@ function downloadSVG(svg) {
   a.download = 'starry-pattern.svg'
   a.click()
   URL.revokeObjectURL(url)
-}
-
-function pointInPoly(px, py, pts) {
-  let inside = false
-  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-    const xi = pts[i][0], yi = pts[i][1]
-    const xj = pts[j][0], yj = pts[j][1]
-    if ((yi > py) !== (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi)
-      inside = !inside
-  }
-  return inside
 }
 
 const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSize = 48, mode = 'tiling', theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, showMotif = true, parquetDirection = 'none', thetaMin = Math.PI / 4, thetaMax = Math.PI / 4, radius = 1, parquetFunction = 'wave-ltr', animSpeed = 1, onTileClick = null, selectedTileIdx = -1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, onParquetParamChange = null, skip = 0, truchetSpiral = 0, motifType = 'hankin', celticRibbon = true, celticWidth = 0.18, celticTension = 0.66, celticGap = 0.04, edgePoints = 1, edgeSeed = 1, edgeStyle = 'line', edgeWidth = 0.5, edgeWeave = false, subDepth = 2, starFill = false, laceria = false, hideTiling = false, showAmbo = false, thetaBySides = null, regionFill = false, onSideCounts = null, rosetteQ = 1, cutPaper = false, cutWidth = 0.1, cutFrame = DEFAULT_CUT_FRAME }, ref) {
@@ -853,7 +843,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
       const [wx, wy] = cssToWorld(cssX, cssY)
       for (const shape of shapesRef.current) {
         const pts = shape[0]
-        if (pts?.length >= 3 && pointInPoly(wx, wy, pts)) {
+        if (pts?.length >= 3 && pointInPolygon([wx, wy], pts)) {
           bumpEdgeTruchetVariant(shape, back ? -1 : 1)
           cutRevRef.current++
           draw()
@@ -883,7 +873,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
         const dx = (cx - rect.width / 2 - x) / scale
         const dy = (cy - rect.height / 2 - y) / scale
         for (const [pts, meta] of shapesRef.current) {
-          if (pts?.length >= 3 && pointInPoly(dx, dy, pts)) {
+          if (pts?.length >= 3 && pointInPolygon([dx, dy], pts)) {
             onTileClickRef.current?.(meta._idx ?? -1, { ...meta })
             gestureRef.current = null
             return
@@ -977,7 +967,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
       const dx = (cx - rect.width / 2 - x) / scale
       const dy = (cy - rect.height / 2 - y) / scale
       for (const [pts, meta] of shapesRef.current) {
-        if (pts?.length >= 3 && pointInPoly(dx, dy, pts)) {
+        if (pts?.length >= 3 && pointInPolygon([dx, dy], pts)) {
           onTileClickRef.current?.(meta._idx ?? -1, { ...meta })
           return
         }

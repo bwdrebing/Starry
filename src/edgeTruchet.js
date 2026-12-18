@@ -20,39 +20,11 @@
 // meets the stub smoothly at the edge, so the strand simply ends there.
 
 import { referenceEdgeLength } from './hankin.js'
+import { signedArea, hashString, mulberry32, pointInPolygon } from './geom/index.js'
 
 // ── Small vector helpers ────────────────────────────────────────────────────
 
 function len2([x, y]) { return Math.sqrt(x * x + y * y) }
-
-function signedArea(v) {
-  let a = 0
-  for (let i = 0, n = v.length; i < n; i++) {
-    const [ax, ay] = v[i], [bx, by] = v[(i + 1) % n]
-    a += ax * by - bx * ay
-  }
-  return a / 2
-}
-
-// ── Seeded randomness ───────────────────────────────────────────────────────
-
-function hashString(s) {
-  let h = 2166136261 >>> 0
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i)
-    h = Math.imul(h, 16777619) >>> 0
-  }
-  return h
-}
-
-function mulberry32(a) {
-  return function () {
-    a = (a + 0x6D2B79F5) | 0
-    let t = Math.imul(a ^ (a >>> 15), 1 | a)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
 
 // Per-tile RNG keyed by the global seed, the tile's (quantised) centroid and
 // its edit variant. Keying by position rather than array index keeps a tile's
@@ -266,18 +238,9 @@ function hasFlatCorner(v) {
   return false
 }
 
-function pointInPoly([px, py], v) {
-  let inside = false
-  for (let i = 0, j = v.length - 1; i < v.length; j = i++) {
-    const [xi, yi] = v[i], [xj, yj] = v[j]
-    if ((yi > py) !== (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi) inside = !inside
-  }
-  return inside
-}
-
 // True if the curve's interior samples all lie inside the tile.
 function curveInside(B, vertices) {
-  for (let i = 1; i < 24; i++) if (!pointInPoly(bezAt(B, i / 24), vertices)) return false
+  for (let i = 1; i < 24; i++) if (!pointInPolygon(bezAt(B, i / 24), vertices)) return false
   return true
 }
 

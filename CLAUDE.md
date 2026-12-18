@@ -448,6 +448,7 @@ Screenshot tests use Playwright to render the app in a headless browser and comp
 ```bash
 npm test               # run all tests against committed baselines
 npm run test:update    # re-generate baselines after an intentional visual change
+npm run test:unit      # Node unit tests (Vitest) for src/geom
 ```
 
 Each test builds the app (`vite build`) and serves it via `vite preview`, then takes a pixel-exact screenshot of the tiling canvas (composited on black). Tests take ~60 seconds due to the build step.
@@ -479,6 +480,7 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 
 | File | Purpose |
 |---|---|
+| `src/geom/` | Geometry kernel shared by every module: vectors, polygons (area, containment, inset, clip, face cleanup), planar arrangement (noding + face tracing), seeded RNG and hashing |
 | `src/hankin.js` | All motif geometry: ray construction, intersection, thick bands, painters algorithm |
 | `src/truchet.js` | Triangular Truchet tiling, arc drawing and tile editing |
 | `src/squareTruchet.js` | Square Truchet tiling, arc drawing and tile editing |
@@ -499,6 +501,9 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 ---
 
 ## Geometry Conventions
+
+- **Shared helpers live in `src/geom/`** (import from `./geom/index.js`). Don't re-declare `signedArea`, `pointInPolygon`, `centroid`, a seeded RNG or a string hash in a module; add to the kernel instead. `vec.js` (the `*2D` helpers, `lineIntersect`, `distToSegment`), `polygon.js` (`signedArea`, `centroid` = vertex average, `pointInPolygon`, `ensureClockwise`, `insetConvex`, `insetPolygon` with edge dropping for concave faces, `cleanFace`, `clipToConvex`), `arrangement.js` (`planarGraph`, `traceFaces`, `facesFromSegments`; cut paper is built on it) and `rng.js` (`hashString` FNV-1a, `hashString01`, `mulberry32`, `rngFor`). `hankin.js` re-exports its old vector helpers from the kernel, so existing imports still work.
+- Kernel unit tests run in Node with Vitest: `npm run test:unit` (files `src/**/*.test.js`, no browser, under a second).
 
 - **Canvas coordinates**: origin top-left, y increases downward.
 - **Shapes**: arrays of `[x, y]` vertices. `ensureClockwise()` normalises winding order before ray construction.
