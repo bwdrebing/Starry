@@ -1,5 +1,5 @@
 import { useEffect, useRef, useCallback, forwardRef, useImperativeHandle } from 'react'
-import toShapes from '@hhogg/antwerp/lib/cjs/toShapes'
+import toShapes from './antwerp'
 import { drawHankin, getHankinSegments, getStarPolygons, referenceEdgeLength } from './hankin'
 import { drawCeltic, getCelticPaths, getCelticPolylines, getCelticRegions, nearestEdge, randomCelticBreaks, edgeKey } from './celtic'
 import { buildCutRegion, boundaryEdges, tileEdges, contoursToPath, fillContours,
