@@ -177,6 +177,16 @@ export default function App() {
   const [subDepth, setSubDepth] = useState(2)           // subdivision: extra levels
   const [edgeWeave, setEdgeWeave] = useState(false)       // allow crossings, woven over/under
   const [rosetteQ, setRosetteQ] = useState(1)             // rosette petals: 0 = plain star, 1 = Lee rosette
+  // Render path: 'legacy' draw code or the 'layers' engine (src/layers). Both
+  // should draw identical pixels; the toggle is for side-by-side comparison
+  // while the engine takes over. ?engine=layers in the URL or a saved choice
+  // picks the starting value.
+  const [engine, setEngine] = useState(() => {
+    const fromUrl = new URLSearchParams(window.location.search).get('engine')
+    const v = fromUrl ?? window.localStorage?.getItem('starry.engine')
+    return v === 'layers' ? 'layers' : 'legacy'
+  })
+  useEffect(() => { window.localStorage?.setItem('starry.engine', engine) }, [engine])
   // Cut-paper render: strands drawn as one solid region for paper cutting.
   const [cutPaper, setCutPaper] = useState(false)
   const [cutWidth, setCutWidth] = useState(0.1)          // strand width, fraction of edge length
@@ -386,6 +396,7 @@ export default function App() {
           edgeStyle={edgeStyle}
           edgeWidth={edgeWidth}
           edgeWeave={edgeWeave}
+          engine={engine}
           cutPaper={cutPaper && !isAnyTruchet}
           cutWidth={cutWidth}
           cutFrame={cutFrame}
@@ -1121,6 +1132,17 @@ export default function App() {
 
                 {!isAnyTruchet && (
                   <>
+                    <div className="prop-row">
+                      <span className="prop-label">Engine</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          <button id="engine-legacy" className={engine === 'legacy' ? 'active' : ''} onClick={() => setEngine('legacy')}
+                            title="Draw with the original render code">Legacy</button>
+                          <button id="engine-layers" className={engine === 'layers' ? 'active' : ''} onClick={() => setEngine('layers')}
+                            title="Draw with the layer engine (should look identical)">Layers</button>
+                        </div>
+                      </div>
+                    </div>
                     <div className="prop-row">
                       <span className="prop-label">Render</span>
                       <div className="prop-control">

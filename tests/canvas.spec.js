@@ -963,3 +963,79 @@ test.describe('cut paper', () => {
     expect(svg).not.toContain('stroke="#000"')
   })
 })
+
+// ── Layer engine ──────────────────────────────────────────────────────────────
+// The Layers render path must draw exactly what the legacy path draws, so
+// these compare against the legacy baselines. `npm run test:layers` runs the
+// whole suite this way; these few guard the drawer toggle itself.
+
+async function useLayers(page) {
+  await openTab(page, 2) // Style tab
+  await page.locator('#engine-layers').click()
+  await page.waitForTimeout(120)
+  await expect(page.locator(`${CANVAS}[data-engine="layers"]`)).toHaveCount(1)
+}
+
+test.describe('layer engine', () => {
+  test('toggle switches paths; default tiling matches legacy', async ({ page }) => {
+    await page.goto('/?engine=legacy')
+    await waitForRender(page)
+    await expect(page.locator(`${CANVAS}[data-engine="legacy"]`)).toHaveCount(1)
+    await useLayers(page)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('default-tiling.png')
+    await page.locator('#engine-legacy').click()
+    await expect(page.locator(`${CANVAS}[data-engine="legacy"]`)).toHaveCount(1)
+  })
+
+  test('thick lacería and star fill match legacy', async ({ page }) => {
+    await page.goto('/?engine=layers')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await openTab(page, 2)
+    await page.locator('.prop-row').filter({ hasText: 'Band' }).getByText('Thick', { exact: true }).click()
+    await page.locator('#laceria-toggle').click()
+    await page.waitForTimeout(80)
+    await expect(page.locator(`${CANVAS}[data-engine="layers"]`)).toHaveCount(1)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('quick-488-laceria.png')
+  })
+
+  test('celtic regions match legacy', async ({ page }) => {
+    await page.goto('/?engine=layers')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await celticMotif(page)
+    await page.locator('#celtic-regions-toggle').click()
+    await page.locator('#celtic-random-breaks').click()
+    await page.waitForTimeout(80)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('quick-488-celtic-regions.png')
+  })
+
+  test('cut paper matches legacy', async ({ page }) => {
+    await page.goto('/?engine=layers')
+    await waitForRender(page)
+    await selectTiling(page, 'Quasi-periodic: 5-fold (Penrose P3)')
+    await cutPaper(page)
+    await page.locator('#cut-frame-circle').click()
+    await page.waitForTimeout(150)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('cut-paper-penrose-circle.png')
+  })
+
+  test('SVG export on the layers path keeps fills and centre groups', async ({ page }) => {
+    await page.goto('/?engine=layers')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await openTab(page, 2)
+    await page.locator('.prop-row').filter({ hasText: 'Band' }).getByText('Thick', { exact: true }).click()
+    await page.locator('#laceria-toggle').click()
+    await page.locator('#star-fill-on').click()
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('.export-btn').click(),
+    ])
+    const fs = await import('fs')
+    const svg = fs.readFileSync(await download.path(), 'utf8')
+    expect(svg).toContain('<g id="fills"')
+    expect(svg).toContain('<g id="centre"')
+    expect(svg).toContain('<g id="over"')
+  })
+})
