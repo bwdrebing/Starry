@@ -1039,3 +1039,78 @@ test.describe('layer engine', () => {
     expect(svg).toContain('<g id="over"')
   })
 })
+
+// ── Layer stack panel ─────────────────────────────────────────────────────────
+// Layers tab: a hand-built stack drawn instead of the Motif / Style controls.
+
+async function openLayers(page) {
+  await openTab(page, 3)
+}
+
+async function pickPreset(page, id) {
+  await openLayers(page)
+  await page.locator('#stack-preset').selectOption(id)
+  await page.waitForTimeout(400)
+}
+
+test.describe('layer stack panel', () => {
+  test('girih — Hankin in the gaps between Hankin bands', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Girih: Decagons & Bowties')
+    await pickPreset(page, 'gaps')
+    await expect(page.locator(`${CANVAS}[data-engine="layers"]`)).toHaveCount(1)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-girih-hankin-gaps.png')
+  })
+
+  test('girih — three levels deep', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Girih: Decagons & Bowties')
+    await pickPreset(page, 'nested')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-girih-nested.png')
+  })
+
+  test('penrose — zellij face fill', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Quasi-periodic: 5-fold (Penrose P3)')
+    await pickPreset(page, 'zellij')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-penrose-zellij.png')
+  })
+
+  test('hiding a layer keeps it feeding the next; Controls switches back', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Girih: Decagons & Bowties')
+    await pickPreset(page, 'gaps')
+    const before = await canvasInk(page)
+    // Hide the outer Hankin: the inner one (fed by its faces) still draws.
+    await page.locator('.layer-card[data-layer="hankin"] .layer-eye').first().click()
+    await page.waitForTimeout(200)
+    const hidden = await canvasInk(page)
+    expect(hidden.count).toBeGreaterThan(0)
+    expect(hidden.count).toBeLessThan(before.count)
+    await page.locator('#stack-off').click()
+    await page.waitForTimeout(200)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('girih-db-default-layers.png')
+  })
+
+  test('add and delete layers; a layer with no input is flagged', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await pickPreset(page, 'zellij')
+    await expect(page.locator('.layer-card')).toHaveCount(4)
+    // Delete the Hankin layer: Faces now has no strands to read.
+    await page.locator('.layer-card[data-layer="hankin"] [aria-label="Delete layer"]').click()
+    await expect(page.locator('.layer-card.unfed')).toHaveCount(1)
+    await expect(page.locator('.layer-error')).toHaveCount(1)
+    // Add Celtic at the end, then move it up under the tiling.
+    await page.locator('#add-layer').click()
+    await page.locator('#add-celtic').click()
+    await expect(page.locator('.layer-card')).toHaveCount(4)
+    for (let i = 0; i < 2; i++) await page.locator('.layer-card[data-layer="celtic"] [aria-label="Move up"]').click()
+    await expect(page.locator('.layer-card.unfed')).toHaveCount(0)
+    await expect(page.locator('.layer-error')).toHaveCount(0)
+  })
+})

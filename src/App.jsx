@@ -2,6 +2,8 @@ import { useState, useRef, useEffect, useMemo } from 'react'
 import StarryCanvas from './StarryCanvas'
 import AntwerpCanvas from './AntwerpCanvas'
 import TilingThumbnail from './TilingThumbnail'
+import LayerPanel from './LayerPanel'
+import { PRESETS, sanitizeStack } from './layers/catalogue.js'
 import { VERTEX_COLORS } from './truchet'
 import { SQUARE_VERTEX_COLORS } from './squareTruchet'
 import './App.css'
@@ -187,6 +189,22 @@ export default function App() {
     return v === 'layers' ? 'layers' : 'legacy'
   })
   useEffect(() => { window.localStorage?.setItem('starry.engine', engine) }, [engine])
+  // Layer stack (Layers tab): a custom list of layers drawn instead of the
+  // Motif / Style controls when "Draw: Stack" is on. Saved between visits.
+  const [layerStack, setLayerStack] = useState(() => {
+    try {
+      const saved = sanitizeStack(JSON.parse(window.localStorage?.getItem('starry.stack') ?? 'null'))
+      if (saved) return saved
+    } catch { /* fall through to the preset */ }
+    return PRESETS[0].make()
+  })
+  const [useStack, setUseStack] = useState(() => new URLSearchParams(window.location.search).get('stack') === '1')
+  const [stackError, setStackError] = useState(null)
+  useEffect(() => { window.localStorage?.setItem('starry.stack', JSON.stringify(layerStack)) }, [layerStack])
+  const chooseUseStack = on => {
+    setUseStack(on)
+    if (on) setEngine('layers')   // the stack only exists on the engine path
+  }
   // Cut-paper render: strands drawn as one solid region for paper cutting.
   const [cutPaper, setCutPaper] = useState(false)
   const [cutWidth, setCutWidth] = useState(0.1)          // strand width, fraction of edge length
@@ -397,6 +415,8 @@ export default function App() {
           edgeWidth={edgeWidth}
           edgeWeave={edgeWeave}
           engine={engine}
+          customStack={engine === 'layers' && useStack ? layerStack : null}
+          onStackError={setStackError}
           cutPaper={cutPaper && !isAnyTruchet}
           cutWidth={cutWidth}
           cutFrame={cutFrame}
@@ -817,6 +837,14 @@ export default function App() {
                 </>
               )}
               </>
+            )}
+
+            {/* ── LAYERS TAB ────────────────────────────────────────────── */}
+            {activeTab === 'layers' && (
+              isAnyTruchet
+                ? <div className="layer-hint">Layer stacks aren't available on the Truchet tilings yet.</div>
+                : <LayerPanel stack={layerStack} onStackChange={setLayerStack}
+                    useStack={useStack && engine === 'layers'} onUseStackChange={chooseUseStack} error={useStack ? stackError : null} />
             )}
 
             {/* ── STYLE TAB ─────────────────────────────────────────────── */}
@@ -1299,6 +1327,16 @@ export default function App() {
               <circle cx="8"  cy="16" r="2.2" fill="currentColor" stroke="none"/>
             </svg>
             <span>Style</span>
+          </button>
+          <button id="tab-layers" className={`drawer-tab${activeTab === 'layers' ? ' active' : ''}`}
+            onClick={() => toggleTab('layers')}>
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+              strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M10 2.5 L17.5 6.5 L10 10.5 L2.5 6.5 Z"/>
+              <path d="M2.5 10 L10 14 L17.5 10"/>
+              <path d="M2.5 13.5 L10 17.5 L17.5 13.5"/>
+            </svg>
+            <span>Layers</span>
           </button>
         </div>
       </div>
