@@ -1,0 +1,144 @@
+// Geometry types that flow between layers.
+//
+//   Tiles    polygons + meta (today's `shapes` array), a reference length,
+//            a depth and, for derived tilings, parent links
+//   Strands  motif output: centreline segments / polylines / Béziers, already
+//            woven (under / over / centre lists as the motif returns them)
+//   Faces    closed loops of a strand arrangement
+//   Paint    ordered fill and stroke operations for a renderer
+//
+// Each value is a plain object tagged with `type`. Anything expensive to
+// derive (edge maps, centrelines, gap faces) is a memoised getter, so a layer
+// only pays for what it reads.
+
+import { referenceEdgeLength, setReferenceEdgeLength } from '../hankin.js'
+import { signedArea, centroid, insetPolygon, cleanFace } from '../geom/index.js'
+
+function memo(obj, name, fn) {
+  let done = false, value
+  Object.defineProperty(obj, name, {
+    enumerable: true,
+    get() {
+      if (!done) { value = fn(); done = true }
+      return value
+    },
+  })
+}
+
+const edgeKeyOf = (a, b, q) => {
+  const mx = Math.round((a[0] + b[0]) / 2 / q), my = Math.round((a[1] + b[1]) / 2 / q)
+  return `${mx},${my}`
+}
+
+// ── Tiles ───────────────────────────────────────────────────────────────────
+
+// shapes: [[vertices, meta], …] as every tiling generator returns them.
+// refLen: the length unit for widths and gaps. Defaults to the mean edge
+// length; a derived tiling passes its root's, so bands keep one width at
+// every depth. It is registered with referenceEdgeLength, so the existing
+// motif code picks it up unchanged.
+export function makeTiles(shapes, { refLen = null, depth = 0, parentIds = null } = {}) {
+  if (refLen != null) setReferenceEdgeLength(shapes, refLen)
+  const tiles = { type: 'tiles', shapes, depth, parentIds }
+  memo(tiles, 'refLen', () => referenceEdgeLength(shapes))
+  // Edge map: midpoint key → { a, b, tiles: [index, …] }. Edges with one tile
+  // are on the patch boundary.
+  memo(tiles, 'edges', () => {
+    const q = tiles.refLen * 1e-3
+    const map = new Map()
+    shapes.forEach((shape, t) => {
+      const v = shape[0]
+      if (!v || v.length < 3) return
+      for (let i = 0; i < v.length; i++) {
+        const a = v[i], b = v[(i + 1) % v.length]
+        const k = edgeKeyOf(a, b, q)
+        const e = map.get(k)
+        if (e) e.tiles.push(t)
+        else map.set(k, { a, b, tiles: [t] })
+      }
+    })
+    return map
+  })
+  memo(tiles, 'boundary', () => {
+    const out = []
+    for (const e of tiles.edges.values()) if (e.tiles.length === 1) out.push([e.a, e.b])
+    return out
+  })
+  return tiles
+}
+
+// ── Strands ─────────────────────────────────────────────────────────────────
+
+const BEZIER_STEPS = 24
+
+function sampleBezier(B, steps = BEZIER_STEPS) {
+  const pts = []
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps, u = 1 - t
+    const a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t
+    pts.push([a * B[0][0] + b * B[1][0] + c * B[2][0] + d * B[3][0],
+              a * B[0][1] + b * B[1][1] + c * B[2][1] + d * B[3][1]])
+  }
+  return pts
+}
+
+// under / over / center: segment lists [[a, b], …] (Hankin's shape).
+// polylines: [[x, y], …] lists. beziers: cubic control-point quadruples.
+// halfWidth: strand half-width in world units (0 for thin lines).
+// centreline: optional thin, un-gapped version of the same strands; the
+// arrangement uses it to find faces, so gaps cut by the weave never open a
+// face. An array, or a function computing it on first use. Falls back to
+// everything the value holds.
+export function makeStrands({
+  under = [], over = [], center = [], polylines = [], beziers = [], dots = [],
+  halfWidth = 0, source = null, centreline = null, refLen = null,
+} = {}) {
+  const strands = { type: 'strands', under, over, center, polylines, beziers, dots, halfWidth, source, refLen }
+  memo(strands, 'centrelines', () => {
+    if (typeof centreline === 'function') return centreline()
+    if (centreline) return centreline
+    return [...under, ...over, ...polylines, ...beziers.map(B => sampleBezier(B))]
+  })
+  return strands
+}
+
+// ── Faces ───────────────────────────────────────────────────────────────────
+
+// faces: [{ pts, area }] with positive signed area (as facesFromSegments
+// returns them). Each face gets `cls`, a key shared by congruent faces (corner
+// count + quantised area), and classes are numbered by decreasing area.
+export function makeFaces(faces, { refLen = 1, depth = 0 } = {}) {
+  const q = refLen * refLen * 1e-3
+  const keyed = faces.map(f => ({ ...f, key: `${f.pts.length}:${Math.round(f.area / q)}` }))
+  const byArea = [...new Set(keyed.map(f => f.key))]
+    .map(k => [k, keyed.find(f => f.key === k).area])
+    .sort((a, b) => b[1] - a[1])
+  const clsOf = new Map(byArea.map(([k], i) => [k, i]))
+  const list = keyed.map(f => ({ pts: f.pts, area: f.area, cls: clsOf.get(f.key) }))
+  return { type: 'faces', faces: list, refLen, depth }
+}
+
+// Faces inset by d (e.g. the bounding strands' half-width plus a margin):
+// the space strictly between strands. Faces that collapse are dropped.
+export function insetFaces(faces, d, eps = 1e-3) {
+  const out = []
+  for (const f of faces.faces) {
+    const clean = cleanFace(f.pts, eps)
+    if (!clean) continue
+    const r = d > 0 ? insetPolygon(clean, d) : { pts: clean }
+    if (!r) continue
+    out.push({ pts: r.pts, area: signedArea(r.pts), cls: f.cls })
+  }
+  return { ...faces, faces: out }
+}
+
+// ── Paint ───────────────────────────────────────────────────────────────────
+
+// ops: [{ kind: 'fill' | 'stroke', paths: [[x, y], …][], closed, style, z }]
+// style: { color, width (world units) or screenWidth (pixels), rule,
+// cap, join, dash }. Renderers draw ops in ascending z, stable.
+export function makePaint(ops = []) {
+  return { type: 'paint', ops }
+}
+
+export { sampleBezier, centroid }

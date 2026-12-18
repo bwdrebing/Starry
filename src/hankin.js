@@ -71,6 +71,14 @@ export function referenceEdgeLength(shapes) {
   return r
 }
 
+// Fixes the reference length of a shapes array, overriding the mean edge
+// length. A tiling derived from another (e.g. faces between bands used as
+// tiles) passes its root's length, so every motif measures widths and gaps in
+// the same unit at every depth.
+export function setReferenceEdgeLength(shapes, r) {
+  refLenCache.set(shapes, r)
+}
+
 // Returns per-edge ray objects for each band variant.
 // thick=false → one variant; thick=true → [bplus (outer), bminus (inner)].
 // Ray origins sit at delta·edgeLen/2 from the edge midpoint; thick bands are
