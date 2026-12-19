@@ -63,11 +63,15 @@ function downloadSVG(svg) {
   URL.revokeObjectURL(url)
 }
 
-const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSize = 48, mode = 'tiling', theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, showMotif = true, parquetDirection = 'none', thetaMin = Math.PI / 4, thetaMax = Math.PI / 4, radius = 1, parquetFunction = 'wave-ltr', animSpeed = 1, onTileClick = null, selectedTileIdx = -1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, onParquetParamChange = null, skip = 0, truchetSpiral = 0, motifType = 'hankin', celticRibbon = true, celticWidth = 0.18, celticTension = 0.66, celticGap = 0.04, edgePoints = 1, edgeSeed = 1, edgeStyle = 'line', edgeWidth = 0.5, edgeWeave = false, subDepth = 2, starFill = false, laceria = false, hideTiling = false, showAmbo = false, thetaBySides = null, regionFill = false, onSideCounts = null, rosetteQ = 1, cutPaper = false, cutWidth = 0.1, cutFrame = DEFAULT_CUT_FRAME, engine = 'legacy', customStack = null, onStackError = null }, ref) {
+const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSize = 48, mode = 'tiling', theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, showMotif = true, parquetDirection = 'none', thetaMin = Math.PI / 4, thetaMax = Math.PI / 4, radius = 1, parquetFunction = 'wave-ltr', animSpeed = 1, onTileClick = null, selectedTileIdx = -1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, onParquetParamChange = null, skip = 0, truchetSpiral = 0, motifType = 'hankin', celticRibbon = true, celticWidth = 0.18, celticTension = 0.66, celticGap = 0.04, edgePoints = 1, edgeSeed = 1, edgeStyle = 'line', edgeWidth = 0.5, edgeWeave = false, subDepth = 2, starFill = false, laceria = false, hideTiling = false, showAmbo = false, thetaBySides = null, regionFill = false, onSideCounts = null, rosetteQ = 1, cutPaper = false, cutWidth = 0.1, cutFrame = DEFAULT_CUT_FRAME, engine = 'legacy', customStack = null, onStackError = null, viewShiftY = 0 }, ref) {
   const canvasRef = useRef(null)
   const allShapesRef = useRef([])
   const shapesRef = useRef([])
   const transformRef = useRef({ x: 0, y: 0, scale: 1 })
+  // Vertical offset of the view centre in CSS px (negative = up), so the
+  // pattern stays centred in the part of the canvas the drawer doesn't cover.
+  // Screen only: SVG export stays centred.
+  const viewShiftRef = useRef(viewShiftY)
   const gestureRef = useRef(null)
   const modeRef = useRef(mode)
   const thetaRef = useRef(theta)
@@ -314,7 +318,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     const layerStack = engineModeRef.current === 'layers' ? currentStack(now, isTruchet) : null
 
     ctx.save()
-    ctx.translate(W / 2 + x, H / 2 + y)
+    ctx.translate(W / 2 + x, H / 2 + y + viewShiftRef.current)
     ctx.scale(scale, scale)
 
     if (isTruchet) {
@@ -649,6 +653,11 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     draw()
   }, [starFill, laceria, hideTiling, showAmbo, thetaBySides, regionFill, onSideCounts, mode, theta, delta, debug, thick, overlap, overlapGap, bandWidth, showMotif, parquetDirection, thetaMin, thetaMax, radius, parquetFunction, animSpeed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale, onParquetParamChange, skip, truchetSpiral, motifType, celticRibbon, celticWidth, celticTension, celticGap, edgePoints, edgeSeed, edgeStyle, edgeWidth, edgeWeave, rosetteQ, cutPaper, cutWidth, cutFrame, engine, customStack, onStackError, applyRadius, draw])
 
+  useEffect(() => {
+    viewShiftRef.current = viewShiftY
+    draw()
+  }, [viewShiftY, draw])
+
   // Animation loop for time-based function mode
   useEffect(() => {
     if (parquetDirection !== 'fn') return
@@ -730,7 +739,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     function cssToWorld(cssX, cssY) {
       const rect = canvas.getBoundingClientRect()
       const { x: px, y: py, scale } = transformRef.current
-      return [(cssX - rect.width / 2 - px) / scale, (cssY - rect.height / 2 - py) / scale]
+      return [(cssX - rect.width / 2 - px) / scale, (cssY - rect.height / 2 - viewShiftRef.current - py) / scale]
     }
 
     function getHandleHit(wx, wy) {
@@ -886,7 +895,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
         const cy = g.startClientY - rect.top
         const { x, y, scale } = transformRef.current
         const dx = (cx - rect.width / 2 - x) / scale
-        const dy = (cy - rect.height / 2 - y) / scale
+        const dy = (cy - rect.height / 2 - viewShiftRef.current - y) / scale
         for (const [pts, meta] of shapesRef.current) {
           if (pts?.length >= 3 && pointInPolygon([dx, dy], pts)) {
             onTileClickRef.current?.(meta._idx ?? -1, { ...meta })
@@ -980,7 +989,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
       const cy = e.clientY - rect.top
       const { x, y, scale } = transformRef.current
       const dx = (cx - rect.width / 2 - x) / scale
-      const dy = (cy - rect.height / 2 - y) / scale
+      const dy = (cy - rect.height / 2 - viewShiftRef.current - y) / scale
       for (const [pts, meta] of shapesRef.current) {
         if (pts?.length >= 3 && pointInPolygon([dx, dy], pts)) {
           onTileClickRef.current?.(meta._idx ?? -1, { ...meta })

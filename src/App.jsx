@@ -378,6 +378,25 @@ export default function App() {
 
   const panelOpen = activeTab !== null
 
+  // On narrow screens the drawer sits over the middle of the canvas: shift the
+  // view up by half its height so the pattern stays centred in what's visible.
+  // (At >= 900 px the drawer docks to the right and nothing moves.)
+  const drawerRef = useRef(null)
+  const [viewShiftY, setViewShiftY] = useState(0)
+  useEffect(() => {
+    const el = drawerRef.current
+    if (!el) return
+    const update = () => {
+      const covered = window.innerWidth < 900 ? el.getBoundingClientRect().height : 0
+      setViewShiftY(-Math.round(covered / 2))
+    }
+    update()
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    window.addEventListener('resize', update)
+    return () => { ro.disconnect(); window.removeEventListener('resize', update) }
+  }, [])
+
   return (
     <div className="app">
       <StarryCanvas />
@@ -385,6 +404,7 @@ export default function App() {
       <div className="canvas-layer">
         <AntwerpCanvas
           ref={canvasRef}
+          viewShiftY={viewShiftY}
           configuration={effectiveConfig}
           mode="motif"
           theta={thetaDeg * Math.PI / 180}
@@ -451,7 +471,7 @@ export default function App() {
       </div>
 
       {/* ── 3-tab bottom drawer ── */}
-      <div className={`drawer${activeTab === 'layers' ? ' drawer-wide' : ''}`}>
+      <div ref={drawerRef} className={`drawer${activeTab === 'layers' ? ' drawer-wide' : ''}`}>
 
         <div className={`drawer-panel${panelOpen ? ' open' : ''}`}>
           <div

@@ -760,7 +760,7 @@
 .drawer.drawer-wide { width: min(700px, 100vw); }
 
 .drawer-panel-inner.layers-expanded {
-  max-height: min(48vh, 640px);   /* phones: keep the pattern in view */
+  max-height: min(56vh, 640px);
   padding-left: 0.75rem;
   padding-right: 0.75rem;
 }

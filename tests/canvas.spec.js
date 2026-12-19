@@ -1156,4 +1156,26 @@ test.describe('layer graph editor', () => {
     expect(after.y - box.y).toBeGreaterThan(60)
     expect(await canvasSnapshot(page)).toMatchSnapshot('stack-girih-hankin-gaps.png')
   })
+
+  test('on a phone the view shifts up so the pattern clears the drawer', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/')
+    await waitForRender(page)
+    const inkCentreY = () => page.locator(CANVAS).evaluate(el => {
+      const o = document.createElement('canvas')
+      o.width = el.width; o.height = el.height
+      const ctx = o.getContext('2d')
+      ctx.drawImage(el, 0, 0)
+      const d = ctx.getImageData(0, 0, o.width, o.height).data
+      let sum = 0, n = 0
+      for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 128) { sum += Math.floor(i / 4 / o.width); n++ }
+      return sum / n
+    })
+    await pickPreset(page, 'gaps')
+    await page.waitForTimeout(500)
+    const drawerTop = (await page.locator('.drawer').boundingBox()).y
+    const y = await inkCentreY()
+    expect(y).toBeLessThan(drawerTop)
+    expect(Math.abs(y - drawerTop / 2)).toBeLessThan(12)
+  })
 })
