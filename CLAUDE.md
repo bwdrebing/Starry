@@ -302,8 +302,11 @@ Taprats), built from the Hankin edge rays so straps leave every edge midpoint at
 
 Style → Render → **Cut paper** draws the motif as one solid region, for cutting
 the pattern out of paper: every point within `cutWidth·refLen/2` of a motif
-centreline (Hankin as thin lines, Celtic and Edge arcs as un-gapped
+line (Hankin / Rosette as thin lines, Celtic and Edge arcs as un-gapped
 centrelines, or the tile edges when the motif is off), with mitred corners.
+Banded motifs — Hankin / Rosette with Band → Thick, Celtic ribbons, Edge-arc
+ribbons — contribute **both** boundary lines of every band instead, whole
+(unwoven, no gaps; Celtic via `trim: false`), so each band becomes two strands.
 Not offered for the vertex Truchet tilings.
 
 **Frame** (`cutFrame` prop: `{ shape, width, ratio, portrait, size }`):

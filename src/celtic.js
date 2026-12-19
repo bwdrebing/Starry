@@ -268,11 +268,12 @@ function raySegment(o, d, a, b) {
 // Returns the Celtic knot as a list of polylines (arrays of [x, y]) in world
 // coordinates. Ribbon mode yields the two boundary lines of every piece; line
 // mode yields its centreline. Under-crossings are trimmed where they pass
-// beneath the over strand (plus a small margin).
+// beneath the over strand (plus a small margin); `trim: false` keeps every
+// line whole (cut-paper mode).
 export function getCelticPolylines(shapes, opts = {}) {
   const {
     theta = Math.PI / 4, ribbon = true, width = 0.18, tension = 0.66,
-    breaks = new Set(), gap = 0.04,
+    breaks = new Set(), gap = 0.04, trim = true,
     parquetDirection = 'none', thetaMin = theta, thetaMax = theta, parquetFunction = 'wave-ltr',
     time = 0, speed = 1, linearAngle = 0, centerX = 0, centerY = 0,
     ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1,
@@ -299,7 +300,7 @@ export function getCelticPolylines(shapes, opts = {}) {
     for (const side of sides) {
       const pts = []
       for (let k = 0; k <= p.N; k++) pts.push(side === 0 ? p.center[k] : offsetPoint(p, k / p.N, side))
-      if (overs.length === 0) { out.push(pts); continue }
+      if (overs.length === 0 || !trim) { out.push(pts); continue }
 
       // This piece is under at its end crossing: walk back from the end while
       // the line is within `thr` of the over strand's centreline, then bisect

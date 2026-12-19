@@ -233,17 +233,19 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     }
   }, [])
 
-  // Centrelines of the current motif (or the tile edges when the motif is
-  // off), as polylines for the cut-paper outline.
+  // Lines of the current motif (or the tile edges when the motif is off), as
+  // polylines for the cut-paper outline. Thin motifs give their centrelines;
+  // banded ones (Hankin Thick, Celtic / Edge-arc ribbons) give both boundary
+  // lines of every band, whole (no weave gaps), so each becomes a strand.
   const cutCenterlines = useCallback((time, speed) => {
     const shapes = shapesRef.current
     const lines = []
     if (!showMotifRef.current) {
       lines.push(...tileEdges(shapes))
     } else if (motifTypeRef.current === 'celtic') {
-      lines.push(...getCelticPolylines(shapes, { ...celticOpts(time, speed), ribbon: false, gap: 0 }))
+      lines.push(...getCelticPolylines(shapes, { ...celticOpts(time, speed), gap: 0, trim: false }))
     } else if (motifTypeRef.current === 'edge') {
-      for (const g of getEdgeTruchetGeometry(shapes, { ...edgeOptsRef.current, style: 'line', centerline: true })) {
+      for (const g of getEdgeTruchetGeometry(shapes, { ...edgeOptsRef.current, centerline: true })) {
         for (const B of g.beziers) {
           const pts = []
           for (let i = 0; i <= 24; i++) {
@@ -257,9 +259,10 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
         lines.push(...g.polys)
       }
     } else {
-      // Thin Hankin lines: the strand is the region, so Band/overlap are ignored.
+      // Hankin / Rosette: thin centrelines, or with Thick both boundary lines
+      // of each band, unwoven.
       const { underSegs, overSegs } = getHankinSegments(
-        shapes, thetaRef.current, deltaRef.current, false, false, 0, bandWidthRef.current,
+        shapes, thetaRef.current, deltaRef.current, thickRef.current, false, 0, bandWidthRef.current,
         parquetDirectionRef.current, thetaMinRef.current, thetaMaxRef.current,
         parquetFunctionRef.current, time, speed,
         linearAngleRef.current, centerXRef.current, centerYRef.current,
@@ -279,6 +282,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     const key = JSON.stringify([
       showMotifRef.current, motifTypeRef.current, cutWidthRef.current, cutFrameRef.current,
       thetaRef.current, deltaRef.current, skipRef.current,
+      thickRef.current, bandWidthRef.current, celticRibbonRef.current, celticWidthRef.current,
       parquetDirectionRef.current, thetaMinRef.current, thetaMaxRef.current, parquetFunctionRef.current,
       linearAngleRef.current, centerXRef.current, centerYRef.current,
       ellipseAngleRef.current, ellipseMajorScaleRef.current, ellipseMinorScaleRef.current,
