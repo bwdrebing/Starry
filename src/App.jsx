@@ -141,7 +141,7 @@ TILINGS.push(...TILINGS
 export default function App() {
   const canvasRef = useRef(null)
   const [tilingIndex, setTilingIndex] = useState(0)
-  const [motifType, setMotifType] = useState('hankin') // 'hankin' | 'rosette' | 'celtic' | 'truchet' | 'edge'
+  const [motifType, setMotifType] = useState('hankin') // 'hankin' | 'rosette' | 'celtic' | 'truchet' | 'edge' | 'islimi'
   const [showMotif, setShowMotif] = useState(true)
   const [thetaDeg, setThetaDeg] = useState(45)
   const [parquetDirection, setParquetDirection] = useState('none')
@@ -189,8 +189,23 @@ export default function App() {
     shape: cutFrameShape, width: cutFrameWidth, ratio: cutFrameRatio,
     portrait: cutFramePortrait, size: cutFrameSize,
   }), [cutFrameShape, cutFrameWidth, cutFrameRatio, cutFramePortrait, cutFrameSize])
+  // Ornament layers: echo rings and strap / face finish.
+  const [ornEcho, setOrnEcho] = useState(false)
+  const [ornEchoCount, setOrnEchoCount] = useState(3)
+  const [ornEchoSpacing, setOrnEchoSpacing] = useState(0.1)    // fraction of edge length
+  const [ornFinish, setOrnFinish] = useState('flat')          // 'flat' | 'bevel' | 'gilt'
+  const ornament = useMemo(() => ({
+    echo: ornEcho, echoCount: ornEchoCount, echoSpacing: ornEchoSpacing,
+    finish: ornFinish,
+  }), [ornEcho, ornEchoCount, ornEchoSpacing, ornFinish])
   // Motif research quick wins
   const [starFill, setStarFill] = useState(false)           // Hankin: fill each tile's central star
+  const [zellijFill, setZellijFill] = useState(false)       // Hankin / islimi: colour every region by shape class
+  const [islimiTurns, setIslimiTurns] = useState(1.5)       // islimi: spiral turns
+  const [islimiDetail, setIslimiDetail] = useState(0.22)    // islimi: smallest side spiral, fraction of the main one
+  const [islimiLeaves, setIslimiLeaves] = useState(true)    // islimi: leaves in leftover pockets
+  const [islimiSeed, setIslimiSeed] = useState(1)           // islimi: random seed (fixed default → deterministic)
+  const [islimiStraps, setIslimiStraps] = useState(true)    // islimi: draw the Hankin straps over the vines
   const [laceria, setLaceria] = useState(false)             // Hankin thick: inlaid centreline
   const [showTilingGuide, setShowTilingGuide] = useState(true)
   const [showAmbo, setShowAmbo] = useState(false)           // midpoint-to-midpoint guide lines
@@ -213,6 +228,7 @@ export default function App() {
   const isCeltic        = motifType === 'celtic'
   const isEdgeTruchet   = motifType === 'edge'
   const isRosette       = motifType === 'rosette'
+  const isIslimi        = motifType === 'islimi'
 
   const thetaBySides = useMemo(() => {
     if (!perSideTheta || parquetDirection !== 'none') return null
@@ -389,7 +405,14 @@ export default function App() {
           cutPaper={cutPaper && !isAnyTruchet}
           cutWidth={cutWidth}
           cutFrame={cutFrame}
+          ornament={ornament}
           starFill={starFill && !isRosette}
+          zellijFill={zellijFill}
+          islimiTurns={islimiTurns}
+          islimiDetail={islimiDetail}
+          islimiLeaves={islimiLeaves}
+          islimiSeed={islimiSeed}
+          islimiStraps={islimiStraps}
           laceria={laceria}
           hideTiling={!showTilingGuide}
           showAmbo={showAmbo}
@@ -510,6 +533,10 @@ export default function App() {
                         onClick={() => { setMotifType('edge'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
                         Edge arcs
                       </button>
+                      <button id="motif-islimi" className={motifType === 'islimi' ? 'active' : ''} title="Islimi (arabesque vines between the straps)"
+                        onClick={() => { setMotifType('islimi'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
+                        Islimi
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -582,6 +609,60 @@ export default function App() {
                           onClick={() => setRegionFill(v => !v)}
                           aria-label="Two-colour regions" title="Colour the faces between arcs in two colours">
                           <span className="toggle-knob" />
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {isIslimi && (
+                  <>
+                    <div className="prop-row">
+                      <span className="prop-label">Turns</span>
+                      <div className="prop-control">
+                        <input id="islimi-turns-slider" type="range" min={0.5} max={3} step={0.25}
+                          title="How far each spiral coils"
+                          value={islimiTurns} onChange={e => setIslimiTurns(Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{islimiTurns.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Detail</span>
+                      <div className="prop-control">
+                        <input id="islimi-detail-slider" type="range" min={0.15} max={0.8} step={0.05}
+                          title="Smallest side spiral, as a fraction of the main one (lower = busier)"
+                          value={islimiDetail} onChange={e => setIslimiDetail(Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{islimiDetail.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Leaves</span>
+                      <div className="prop-control">
+                        <button id="islimi-leaves-toggle"
+                          className={`toggle-switch${islimiLeaves ? ' on' : ''}`}
+                          onClick={() => setIslimiLeaves(v => !v)}
+                          aria-label="Leaves" title="Rumi leaves in the leftover pockets">
+                          <span className="toggle-knob" />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Straps</span>
+                      <div className="prop-control">
+                        <button id="islimi-straps-toggle"
+                          className={`toggle-switch${islimiStraps ? ' on' : ''}`}
+                          onClick={() => setIslimiStraps(v => !v)}
+                          aria-label="Straps" title="Draw the Hankin straps over the vines">
+                          <span className="toggle-knob" />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Random</span>
+                      <div className="prop-control">
+                        <button id="islimi-reshuffle" className="action-btn"
+                          onClick={() => setIslimiSeed(s => (s * 1103515245 + 12345) % 2147483647 || 1)}>
+                          Reshuffle
                         </button>
                       </div>
                     </div>
@@ -1106,9 +1187,14 @@ export default function App() {
                       <span className="prop-label">Fill</span>
                       <div className="prop-control">
                         <div className="seg-ctrl">
-                          <button className={!starFill ? 'active' : ''} onClick={() => setStarFill(false)}>None</button>
-                          <button id="star-fill-on" className={starFill ? 'active' : ''} onClick={() => setStarFill(true)}
+                          <button className={!starFill && !zellijFill ? 'active' : ''}
+                            onClick={() => { setStarFill(false); setZellijFill(false) }}>None</button>
+                          <button id="star-fill-on" className={starFill ? 'active' : ''}
+                            onClick={() => { setStarFill(true); setZellijFill(false) }}
                             title="Fill each tile's central star">Stars</button>
+                          <button id="region-fill-on" className={zellijFill ? 'active' : ''}
+                            onClick={() => { setZellijFill(true); setStarFill(false) }}
+                            title="Zellij: colour every region between the straps by its shape">Regions</button>
                         </div>
                       </div>
                     </div>
@@ -1116,6 +1202,55 @@ export default function App() {
 
                     <div className="prop-section" />
                     </>)}
+                  </>
+                )}
+
+                {!isAnyTruchet && !cutPaper && showMotif && (
+                  <>
+                    <div className="prop-row">
+                      <span className="prop-label">Echo</span>
+                      <div className="prop-control">
+                        <button id="orn-echo-toggle"
+                          className={`toggle-switch${ornEcho ? ' on' : ''}`}
+                          onClick={() => setOrnEcho(v => !v)}
+                          aria-label="Echo rings"
+                          title="Echo rings: nested inset outlines inside every region">
+                          <span className="toggle-knob" />
+                        </button>
+                      </div>
+                    </div>
+                    {ornEcho && (<>
+                      <div className="prop-row prop-row-sub">
+                        <span className="prop-label">Rings</span>
+                        <div className="prop-control">
+                          <input id="orn-echo-count" type="range" min={1} max={12} step={1}
+                            value={ornEchoCount} onChange={e => setOrnEchoCount(Number(e.target.value))} />
+                        </div>
+                        <span className="prop-value">{ornEchoCount}</span>
+                      </div>
+                      <div className="prop-row prop-row-sub">
+                        <span className="prop-label">Spacing</span>
+                        <div className="prop-control">
+                          <input id="orn-echo-spacing" type="range" min={0.02} max={0.2} step={0.005}
+                            value={ornEchoSpacing} onChange={e => setOrnEchoSpacing(Number(e.target.value))} />
+                        </div>
+                        <span className="prop-value">{ornEchoSpacing.toFixed(3)}</span>
+                      </div>
+                    </>)}
+
+                    <div className="prop-row">
+                      <span className="prop-label">Finish</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          {[['flat', 'Flat'], ['bevel', 'Bevel'], ['gilt', 'Gilt']].map(([v, label]) => (
+                            <button key={v} id={`orn-finish-${v}`} className={ornFinish === v ? 'active' : ''}
+                              title={v === 'bevel' ? 'Carved stone: lit straps and recessed regions' : v === 'gilt' ? 'Gold leaf straps with a sheen' : 'Plain lines'}
+                              onClick={() => setOrnFinish(v)}>{label}</button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="prop-section" />
                   </>
                 )}
 
