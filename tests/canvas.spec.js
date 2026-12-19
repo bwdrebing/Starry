@@ -919,12 +919,12 @@ test.describe('cut paper', () => {
     expect(await canvasSnapshot(page)).toMatchSnapshot('cut-paper-hankin-thick.png')
   })
 
-  test('hexagonal edge-arc ribbons — cut paper cuts both ribbon lines', async ({ page }) => {
+  test('hexagonal woven edge-arc ribbons — cut paper cuts both ribbon lines', async ({ page }) => {
     await page.goto('/')
     await waitForRender(page)
-    await edgeArcs(page, { tiling: '1-Uniform: 6³ — Hexagonal', points: '2', band: 'Ribbon' })
+    await edgeArcs(page, { tiling: '1-Uniform: 6³ — Hexagonal', points: '2', paths: 'Woven', band: 'Ribbon' })
     await cutPaper(page)
-    expect(await canvasSnapshot(page)).toMatchSnapshot('cut-paper-edge-ribbon-hex.png')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('cut-paper-edge-ribbon-woven-hex.png')
   })
 
   test('square celtic — cut paper, no frame', async ({ page }) => {
