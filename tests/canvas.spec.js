@@ -1079,6 +1079,34 @@ test.describe('layer graph editor', () => {
     expect(await canvasSnapshot(page)).toMatchSnapshot('stack-penrose-zellij.png')
   })
 
+  // Embellishments: Faces → Paint steps fed by a motif's Bands or Gaps.
+  for (const [id, file] of [
+    ['bevel', 'stack-bevel-bands-gaps.png'],
+    ['gilt', 'stack-gilt-bands-echo.png'],
+    ['rope', 'stack-rope-bands.png'],
+    ['celtic-plait', 'stack-celtic-plait.png'],
+  ]) {
+    test(`embellish preset — ${id}`, async ({ page }) => {
+      await page.goto('/')
+      await waitForRender(page)
+      await pickPreset(page, id)
+      expect(await canvasSnapshot(page)).toMatchSnapshot(file)
+    })
+  }
+
+  test('wire Bands into a bevel by hand', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await pickPreset(page, 'rope')
+    const before = await canvasInk(page)
+    await page.locator('.gnode[data-layer="hankin"] .gport-out[data-port="bands"]').click()
+    await page.locator('#plug-bevel').click()
+    await page.waitForTimeout(300)
+    await expect(page.locator('.gnode.unfed')).toHaveCount(0)
+    const after = await canvasInk(page)
+    expect(after.count).toBeGreaterThan(before.count)
+  })
+
   test('hiding a node keeps it feeding the next; Controls switches back', async ({ page }) => {
     await page.goto('/')
     await waitForRender(page)

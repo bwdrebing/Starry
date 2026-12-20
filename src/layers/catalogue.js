@@ -67,7 +67,7 @@ export const LAYER_UI = {
     label: 'Faces', input: 'strands', output: 'faces',
     hint: 'The spaces between the strands above. Gap faces stop at the band edges.',
     params: [
-      { key: 'mode', label: 'Faces', type: 'select', options: [['gap', 'Gaps'], ['centre', 'Centre']], default: 'gap' },
+      { key: 'mode', label: 'Faces', type: 'select', options: [['gap', 'Gaps'], ['centre', 'Centre'], ['band', 'Bands']], default: 'gap' },
       { key: 'margin', label: 'Margin', type: 'range', min: 0, max: 0.2, step: 0.005, default: 0.02, when: p => p.mode === 'gap' },
     ],
   },
@@ -88,6 +88,36 @@ export const LAYER_UI = {
     hint: 'Turns each face into a tile, so the next motif runs inside it.',
     params: [],
   },
+  'echo': {
+    label: 'Echo rings', input: 'faces', output: 'paint',
+    hint: 'Nested outlines inside each shape: zellij borders in the gaps, inline lines in the bands.',
+    params: [
+      { key: 'count', label: 'Rings', type: 'range', min: 1, max: 12, step: 1, default: 3 },
+      { key: 'spacing', label: 'Spacing', type: 'range', min: 0.02, max: 0.3, step: 0.005, default: 0.1 },
+      { key: 'start', label: 'Start', type: 'range', min: 0, max: 0.3, step: 0.005, default: 0 },
+      { key: 'finish', label: 'Tone', type: 'select', options: [['flat', 'Ivory'], ['gilt', 'Gold']], default: 'flat' },
+    ],
+  },
+  'bevel': {
+    label: 'Bevel', input: 'faces', output: 'paint',
+    hint: 'Carved stone or gold leaf, lit from the top left. Bands become ridges; gaps sink in.',
+    params: [
+      { key: 'finish', label: 'Finish', type: 'select', options: [['stone', 'Stone'], ['gilt', 'Gilt']], default: 'stone' },
+      { key: 'profile', label: 'Profile', type: 'select', options: [['auto', 'Auto'], ['sunk', 'Sunk'], ['raised', 'Raised']], default: 'auto' },
+      { key: 'width', label: 'Rim', type: 'range', min: 0.02, max: 0.3, step: 0.005, default: 0.07 },
+      { key: 'base', label: 'Ground', type: 'toggle', default: true },
+    ],
+  },
+  'band-pattern': {
+    label: 'Band pattern', input: 'faces', output: 'paint',
+    hint: 'Rope, plait or an inline along each band. Plug Bands into it.',
+    params: [
+      { key: 'style', label: 'Pattern', type: 'select', options: [['twist', 'Rope'], ['braid', 'Plait'], ['inline', 'Inline']], default: 'twist' },
+      { key: 'shape', label: 'Strands', type: 'select', options: [['curved', 'Curved'], ['angular', 'Angular']], default: 'curved', when: p => p.style !== 'inline' },
+      { key: 'ribbon', label: 'Outlined', type: 'toggle', default: true },
+      strandColor,
+    ],
+  },
   'cut-paper': {
     label: 'Cut paper', input: 'strands', output: 'region',
     hint: 'The strands above as one solid region.',
@@ -98,7 +128,7 @@ export const LAYER_UI = {
   },
 }
 
-export const ADDABLE = ['guides', 'hankin', 'celtic', 'edge', 'tile-edges', 'arrange', 'face-fill', 'face-outline', 'faces-to-tiles', 'cut-paper']
+export const ADDABLE = ['guides', 'hankin', 'celtic', 'edge', 'tile-edges', 'arrange', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'faces-to-tiles', 'cut-paper']
 
 let counter = 0
 const newId = layer => `${layer}-${Date.now().toString(36)}-${(counter++).toString(36)}`

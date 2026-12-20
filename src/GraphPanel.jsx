@@ -23,7 +23,7 @@ const portY = row => HEAD + PAD + row * ROW + ROW / 2
 
 // What an input says it takes.
 const INPUT_LABEL = { tiles: 'Tiles', faces: 'Shapes', strands: 'Strands' }
-const INPUT_TAKES = { tiles: 'Tiles, Gaps or Centres', faces: 'Gaps or Centres', strands: 'Strands or Edges' }
+const INPUT_TAKES = { tiles: 'Tiles, Gaps, Centres or Bands', faces: 'Gaps, Centres or Bands', strands: 'Strands or Edges' }
 
 function nodeType(layer) {
   const outs = outputsOf(layer)

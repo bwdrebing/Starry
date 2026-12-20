@@ -16,6 +16,7 @@ import {
   insetConvex, clipToConvex, closedPolyline,
 } from '../cutPaper.js'
 import { tilingViewColors, tileFill, CELTIC_REGION_COLORS } from '../palette.js'
+import { EMBELLISH_LAYERS } from './embellish.js'
 
 const STRAND = 'rgba(255,255,255,0.85)'
 const LACERIA = 'rgba(255,196,80,0.95)'
@@ -173,7 +174,7 @@ export const tileEdgesLayer = {
 
 // ── Faces and recursion ─────────────────────────────────────────────────────
 
-// params: { mode: 'gap' | 'centre', margin }
+// params: { mode: 'gap' | 'centre' | 'band', margin }
 export const arrangeLayer = {
   id: 'arrange', input: 'strands', output: 'faces',
   run: (s, p) => arrange(s, { boundary: s.tiles?.boundary ?? [], mode: p.mode ?? 'gap', margin: p.margin ?? 0 }),
@@ -250,6 +251,7 @@ export const cutPaperLayer = {
 export const BUILTIN_LAYERS = [
   tilesLayer, guidesLayer, hankinLayer, celticLayer, edgeArcsLayer, tileEdgesLayer,
   arrangeLayer, facesToTilesLayer, faceFillLayer, faceOutlineLayer, cutPaperLayer,
+  ...EMBELLISH_LAYERS,
 ]
 
 export function builtinRegistry() {

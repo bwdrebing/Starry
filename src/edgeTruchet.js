@@ -250,7 +250,7 @@ function curveInside(B, vertices) {
 // Returns { beziers: [[P, C1, C2, Q]], polys: [[pt, …]], dots: [[x, y, r]] },
 // in the tile's own (canvas) coordinates.
 export function computeTileGeometry(vertices, opts, variant = 0) {
-  const { k = 1, seed = 1, style = 'line', width = 0.5, weave = false, refLen = null, centerline = false } = opts
+  const { k = 1, seed = 1, style = 'line', width = 0.5, weave = false, refLen = null, centerline = false, bandCentre = false } = opts
   const out = { beziers: [], polys: [], dots: [] }
   if (!vertices || vertices.length < 3) return out
 
@@ -384,8 +384,10 @@ export function computeTileGeometry(vertices, opts, variant = 0) {
   }
 
   // ── Emit drawable lines ──
+  // `bandCentre` (band faces): each ribbon's centreline only, still cut where
+  // it passes under, as polylines.
   for (const c of curves) {
-    const sides = ribbon ? [-1, 1] : [0]
+    const sides = ribbon && !bandCentre ? [-1, 1] : [0]
     if (!c.hiddenAt && !ribbon) { out.beziers.push(c.B); continue }
     for (const side of sides) {
       const fn = curveLine(c, side)
@@ -405,8 +407,9 @@ export function computeTileGeometry(vertices, opts, variant = 0) {
     cx /= vertices.length; cy /= vertices.length
     const reach = 0.5 * len2([cx - s.p[0], cy - s.p[1]])
     const T = [s.p[0] + s.n[0] * reach, s.p[1] + s.n[1] * reach]
-    if (!ribbon) {
+    if (!ribbon || bandCentre) {
       out.polys.push([s.p, T])
+      if (bandCentre) return out
       out.dots.push([T[0], T[1], Math.max(1.2, 0.08 * (refSpacing ?? s.spacing))])
     } else {
       // Two parallel sides capped by a semicircle around T.
@@ -443,7 +446,7 @@ export function bumpEdgeTruchetVariant(shape, step = 1) {
 }
 
 function optsKey(o) {
-  return `${o.k}|${o.seed}|${o.style}|${o.width}|${o.weave ? 1 : 0}|${o.refLen}|${o.centerline ? 1 : 0}`
+  return `${o.k}|${o.seed}|${o.style}|${o.width}|${o.weave ? 1 : 0}|${o.refLen}|${o.centerline ? 1 : 0}|${o.bandCentre ? 1 : 0}`
 }
 
 export function getEdgeTruchetGeometry(shapes, baseOpts) {

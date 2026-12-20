@@ -4,7 +4,8 @@
 // An op is
 //   { kind: 'stroke' | 'fill' | 'fillStroke', paths, separate, style, group, screenOnly }
 // paths: [{ pts, closed } | { bez: [P, C1, C2, Q] } | { circle: [x, y, r] }]
-//   (fillStroke paths carry their own { fill, stroke } colours)
+//   (fillStroke paths carry their own { fill, stroke } colours; no stroke
+//   colour fills only)
 // separate: begin a new path (and fill / stroke) for each entry. Translucent
 //   strokes that overlap look different drawn one by one, so a motif that has
 //   always been drawn that way keeps it.
@@ -62,7 +63,7 @@ export function renderCanvas(ctx, ops, scale) {
       for (const p of op.paths) {
         ctx.beginPath(); tracePath(ctx, p)
         ctx.fillStyle = p.fill; ctx.fill()
-        ctx.strokeStyle = p.stroke; ctx.stroke()
+        if (p.stroke) { ctx.strokeStyle = p.stroke; ctx.stroke() }
       }
     } else if (op.separate) {
       for (const p of op.paths) {
@@ -120,7 +121,11 @@ export function renderSVG(ops, scale) {
       const ds = split ? op.paths.map(pathData) : [op.paths.map(pathData).join(' ')]
       for (const d of ds) out.push(`    <path d="${d}" fill="${color}" stroke="none"${rule}/>`)
     } else if (op.kind === 'fillStroke') {
-      for (const p of op.paths) out.push(`    <path d="${pathData(p)}" fill="${esc(p.fill)}" stroke="${esc(p.stroke)}" stroke-width="${f((s.screenWidth ?? 1) / scale)}"/>`)
+      for (const p of op.paths) {
+        out.push(p.stroke
+          ? `    <path d="${pathData(p)}" fill="${esc(p.fill)}" stroke="${esc(p.stroke)}" stroke-width="${f((s.screenWidth ?? 1) / scale)}"/>`
+          : `    <path d="${pathData(p)}" fill="${esc(p.fill)}" stroke="none"/>`)
+      }
     } else {
       const color = esc(s.exportColor ?? '#000')
       const attrs = `fill="none" stroke="${color}" stroke-width="${f((s.screenWidth ?? 1) / scale)}"` +

@@ -89,15 +89,23 @@ function sampleBezier(B, steps = BEZIER_STEPS) {
 // arrangement uses it to find faces, so gaps cut by the weave never open a
 // face. An array, or a function computing it on first use. Falls back to
 // everything the value holds.
+// bands: optional function returning { spines, stopAt } for band faces (see
+// bands.js): the band centrelines as drawn after the weave (cut short under
+// other bands) and how far such a cut end sits from the over band's
+// centreline. Thin strands have no bands.
 export function makeStrands({
   under = [], over = [], center = [], polylines = [], beziers = [], dots = [],
-  halfWidth = 0, source = null, centreline = null, refLen = null,
+  halfWidth = 0, source = null, centreline = null, refLen = null, bands = null,
 } = {}) {
   const strands = { type: 'strands', under, over, center, polylines, beziers, dots, halfWidth, source, refLen }
   memo(strands, 'centrelines', () => {
     if (typeof centreline === 'function') return centreline()
     if (centreline) return centreline
     return [...under, ...over, ...polylines, ...beziers.map(B => sampleBezier(B))]
+  })
+  memo(strands, 'bandSpines', () => {
+    if (!(halfWidth > 0) || !bands) return { spines: [], stopAt: halfWidth }
+    return bands()
   })
   return strands
 }
@@ -107,15 +115,17 @@ export function makeStrands({
 // faces: [{ pts, area }] with positive signed area (as facesFromSegments
 // returns them). Each face gets `cls`, a key shared by congruent faces (corner
 // count + quantised area), and classes are numbered by decreasing area.
-export function makeFaces(faces, { refLen = 1, depth = 0 } = {}) {
+// Extra fields on a face are kept: band faces carry { spine, halfWidth,
+// left, right } (bands.js). kind: 'centre' | 'gap' | 'band'.
+export function makeFaces(faces, { refLen = 1, depth = 0, kind = 'centre' } = {}) {
   const q = refLen * refLen * 1e-3
   const keyed = faces.map(f => ({ ...f, key: `${f.pts.length}:${Math.round(f.area / q)}` }))
   const byArea = [...new Set(keyed.map(f => f.key))]
     .map(k => [k, keyed.find(f => f.key === k).area])
     .sort((a, b) => b[1] - a[1])
   const clsOf = new Map(byArea.map(([k], i) => [k, i]))
-  const list = keyed.map(f => ({ pts: f.pts, area: f.area, cls: clsOf.get(f.key) }))
-  return { type: 'faces', faces: list, refLen, depth }
+  const list = keyed.map(({ key, ...f }) => ({ ...f, cls: clsOf.get(key) }))
+  return { type: 'faces', faces: list, refLen, depth, kind }
 }
 
 // Faces inset by d (e.g. the bounding strands' half-width plus a margin):
@@ -129,7 +139,7 @@ export function insetFaces(faces, d, eps = 1e-3) {
     if (!r) continue
     out.push({ pts: r.pts, area: signedArea(r.pts), cls: f.cls })
   }
-  return { ...faces, faces: out }
+  return { ...faces, faces: out, kind: 'gap' }
 }
 
 // ── Paint ───────────────────────────────────────────────────────────────────

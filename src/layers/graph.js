@@ -5,10 +5,11 @@
 // reads from: from = { node, port }. Nodes have named outputs:
 //
 //   Tiling                    → Tiles, Edges (the tile outlines as strands)
-//   Hankin / Celtic / Edges   → Strands, Gaps, Centres (faces)
+//   Hankin / Celtic / Edges   → Strands, Gaps, Centres, Bands (faces)
 //   fills, outlines, cut paper → nothing (they only paint)
 //
-// Gaps and Centres plug into a Faces input (fills, outlines) or straight into
+// Gaps, Centres and Bands (the shapes inside the bands, empty for thin
+// strands) plug into a Faces input (fills, outlines, bevel, …) or straight into
 // a Tiles input (another motif): the conversion happens on the wire.
 //
 // compileGraph turns a graph into a plain stack for the engine (engine.js):
@@ -25,7 +26,7 @@ const DEG = Math.PI / 180
 export const MOTIF_LAYERS = ['hankin', 'celtic', 'edge']
 
 // The node types the editor offers, in menu order.
-export const GRAPH_LAYERS = ['hankin', 'celtic', 'edge', 'face-fill', 'face-outline', 'guides', 'cut-paper']
+export const GRAPH_LAYERS = ['hankin', 'celtic', 'edge', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'guides', 'cut-paper']
 
 export const TYPE_LABEL = { tiles: 'Tiles', strands: 'Strands', faces: 'Shapes', paint: 'Paint', region: 'Paint', none: '' }
 
@@ -39,6 +40,7 @@ export function outputsOf(layer) {
     { port: 'strands', type: 'strands', label: 'Strands' },
     { port: 'gaps', type: 'faces', label: 'Gaps' },
     { port: 'centres', type: 'faces', label: 'Centres' },
+    { port: 'bands', type: 'faces', label: 'Bands' },
   ]
   return []
 }
@@ -142,9 +144,9 @@ export function compileGraph(graph) {
   const portEntry = (src, out, want) => {
     if (out.port === 'tiles' || out.port === 'strands') return src.id
     if (out.port === 'edges') return helper(`${src.id}~edges`, 'tile-edges', {}, src.id)
-    const mode = out.port === 'gaps' ? 'gap' : 'centre'
+    const mode = out.port === 'gaps' ? 'gap' : out.port === 'bands' ? 'band' : 'centre'
     const faces = helper(`${src.id}~${out.port}`, 'arrange',
-      { mode, margin: src.params?.gapMargin ?? GRAPH_PARAMS.gapMargin.default }, src.id)
+      mode === 'band' ? { mode } : { mode, margin: src.params?.gapMargin ?? GRAPH_PARAMS.gapMargin.default }, src.id)
     return want === 'tiles' ? helper(`${faces}~tiles`, 'faces-to-tiles', {}, faces) : faces
   }
 
@@ -159,7 +161,7 @@ export function compileGraph(graph) {
       const src = n.from && byId.get(n.from.node)
       const out = src && outputsOf(src.layer).find(o => o.port === n.from.port)
       let why = null
-      if (!src || !out) why = `Not connected: plug ${TYPE_LABEL[inp] === 'Tiles' ? 'Tiles, Gaps or Centres' : TYPE_LABEL[inp]} into it`
+      if (!src || !out) why = `Not connected: plug ${TYPE_LABEL[inp] === 'Tiles' ? 'Tiles, Gaps, Centres or Bands' : TYPE_LABEL[inp]} into it`
       else if (!accepts(inp, out.type)) why = `${out.label} can't feed ${TYPE_LABEL[inp]}`
       else if (state.get(src.id) === 'visiting') why = 'Wired in a loop'
       else if (!visit(src.id)) why = 'Its input is not connected'
@@ -215,6 +217,8 @@ export function autoLayout(graph) {
 
 const GOLD = 'rgba(255,196,80,0.95)'
 const TEAL = 'rgba(110,230,200,0.9)'
+const BROWN = 'rgba(30,24,18,0.85)'
+const DARK_GOLD = 'rgba(70,40,8,0.9)'
 
 function chain(spec) {
   // spec: [[layer, params, fromIndex, port, extra], …]
@@ -250,6 +254,30 @@ export const GRAPH_PRESETS = [
     ['face-fill', { opacity: 0.25 }, 1, 'gaps'],
     ['hankin', { theta: 36 * DEG, thick: true, overlap: true, bandWidth: 0.06, color: GOLD, gapMargin: 0.01 }, 1, 'gaps'],
     ['hankin', { theta: 45 * DEG, color: TEAL, lineWidth: 1 }, 3, 'gaps'],
+  ]) },
+  { id: 'bevel', label: 'Bevelled bands', make: () => chain([
+    ['tiles'],
+    ['hankin', { theta: 54 * DEG, thick: true, overlap: true, bandWidth: 0.22, gapMargin: 0, color: BROWN }, 0, 'tiles'],
+    ['bevel', { finish: 'stone' }, 1, 'bands'],
+    ['bevel', { finish: 'stone', profile: 'sunk' }, 1, 'gaps'],
+  ]) },
+  { id: 'gilt', label: 'Gilt bands, echo gaps', make: () => chain([
+    ['tiles'],
+    ['hankin', { theta: 36 * DEG, thick: true, overlap: true, bandWidth: 0.2, gapMargin: 0.02, color: DARK_GOLD }, 0, 'tiles'],
+    ['bevel', { finish: 'gilt' }, 1, 'bands'],
+    ['echo', { finish: 'gilt', count: 3, spacing: 0.07 }, 1, 'gaps'],
+  ]) },
+  { id: 'rope', label: 'Rope in the bands', make: () => chain([
+    ['tiles'],
+    ['guides', {}, 0, 'tiles'],
+    ['hankin', { theta: 54 * DEG, thick: true, overlap: true, bandWidth: 0.26 }, 0, 'tiles'],
+    ['band-pattern', { style: 'twist', color: GOLD }, 2, 'bands'],
+  ]) },
+  { id: 'celtic-plait', label: 'Plaited Celtic', make: () => chain([
+    ['tiles'],
+    ['celtic', { width: 0.3, gap: 0.03 }, 0, 'tiles'],
+    ['bevel', { finish: 'gilt' }, 1, 'bands'],
+    ['band-pattern', { style: 'braid', shape: 'curved', ribbon: false, color: 'rgba(70,40,8,0.9)' }, 1, 'bands'],
   ]) },
   { id: 'edge-gaps', label: 'Edge arcs in the gaps', make: () => chain([
     ['tiles'],
