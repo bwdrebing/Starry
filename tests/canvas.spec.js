@@ -1111,6 +1111,19 @@ test.describe('layer graph editor', () => {
     expect((await canvasInk(page)).hash).not.toBe(before.hash)
   })
 
+  test('weave gap slider closes the gap where bands cross', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await pickPreset(page, 'gaps')
+    await page.locator('.gnode[data-layer="hankin"] .gnode-head').nth(0).click()
+    const sel = '.graph-inspector input[id$="-overlapGap"]'
+    await expect(page.locator(sel)).toHaveCount(1)
+    const before = await canvasInk(page)
+    await setRange(page, sel, 0)
+    await page.waitForTimeout(300)
+    expect((await canvasInk(page)).hash).not.toBe(before.hash)
+  })
+
   test('wire Bands into a bevel by hand', async ({ page }) => {
     await page.goto('/')
     await waitForRender(page)

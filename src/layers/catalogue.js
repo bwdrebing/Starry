@@ -31,6 +31,8 @@ export const LAYER_UI = {
       { key: 'skip', label: 'Density', type: 'range', min: 0, max: 4, step: 1, default: 0 },
       { key: 'thick', label: 'Bands', type: 'toggle', default: false, also: { overlap: 'same' } },
       { key: 'bandWidth', label: 'Width', type: 'range', min: 0.02, max: 0.5, step: 0.01, default: 0.2, when: p => p.thick },
+      // Clearance cut where a band passes under another (fraction of refLen).
+      { key: 'overlapGap', label: 'Weave gap', type: 'range', min: 0, max: 0.2, step: 0.005, default: 0.05, when: p => p.thick },
       { key: 'center', label: 'Inlay', type: 'toggle', default: false, when: p => p.thick },
       { key: 'rosetteQ', label: 'Rosette', type: 'select', options: [[null, 'Off'], [1, 'On']], default: null },
       strandColor,
