@@ -1094,6 +1094,23 @@ test.describe('layer graph editor', () => {
     })
   }
 
+  test('gap margin works from the motif in the gaps too', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await pickPreset(page, 'gaps')
+    // Selecting the inner Hankin (it reads the outer one's Gaps) shows the
+    // outer one's margin, and moving it changes the drawing.
+    await page.locator('.gnode[data-layer="hankin"] .gnode-head').nth(1).click()
+    const slider = page.locator('.graph-inspector input[id$="-in-gapMargin"]')
+    await expect(slider).toHaveCount(1)
+    // Its own Gaps go nowhere, so it has no margin of its own.
+    await expect(page.locator('.graph-inspector input[id$="-gapMargin"]')).toHaveCount(1)
+    const before = await canvasInk(page)
+    await setRange(page, '.graph-inspector input[id$="-in-gapMargin"]', 0.15)
+    await page.waitForTimeout(300)
+    expect((await canvasInk(page)).hash).not.toBe(before.hash)
+  })
+
   test('wire Bands into a bevel by hand', async ({ page }) => {
     await page.goto('/')
     await waitForRender(page)

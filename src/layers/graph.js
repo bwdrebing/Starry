@@ -57,7 +57,7 @@ export function accepts(inp, out) {
 
 // Extra controls the graph adds to motif nodes (the Gaps port's inset).
 export const GRAPH_PARAMS = {
-  gapMargin: { key: 'gapMargin', label: 'Gap margin', type: 'range', min: 0, max: 0.2, step: 0.005, default: 0.02 },
+  gapMargin: { key: 'gapMargin', label: 'Gap margin', type: 'range', min: 0, max: 0.3, step: 0.005, default: 0.02 },
 }
 
 let counter = 0
