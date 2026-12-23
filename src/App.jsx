@@ -2,6 +2,8 @@ import { useState, useRef, useEffect, useMemo } from 'react'
 import StarryCanvas from './StarryCanvas'
 import AntwerpCanvas from './AntwerpCanvas'
 import TilingThumbnail from './TilingThumbnail'
+import GraphPanel from './GraphPanel'
+import { GRAPH_PRESETS, compileGraph, sanitizeGraph } from './layers/graph.js'
 import { VERTEX_COLORS } from './truchet'
 import { SQUARE_VERTEX_COLORS } from './squareTruchet'
 import './App.css'
@@ -187,6 +189,27 @@ export default function App() {
     return v === 'layers' ? 'layers' : 'legacy'
   })
   useEffect(() => { window.localStorage?.setItem('starry.engine', engine) }, [engine])
+  // Layer graph (Layers tab): a node graph of layers, compiled to an engine
+  // stack and drawn instead of the Motif / Style controls when "Draw: Graph"
+  // is on. Saved between visits.
+  const [layerGraph, setLayerGraph] = useState(() => {
+    try {
+      const saved = sanitizeGraph(JSON.parse(window.localStorage?.getItem('starry.graph') ?? 'null'))
+      if (saved) return saved
+    } catch { /* fall through to the preset */ }
+    return GRAPH_PRESETS[0].make()
+  })
+  const [useStack, setUseStack] = useState(() => new URLSearchParams(window.location.search).get('stack') === '1')
+  const [stackError, setStackError] = useState(null)
+  useEffect(() => { window.localStorage?.setItem('starry.graph', JSON.stringify(layerGraph)) }, [layerGraph])
+  // Node positions don't change the picture: recompile only when the wiring
+  // or params do, so dragging a node doesn't redraw the canvas.
+  const graphKey = JSON.stringify(layerGraph.nodes.map(({ x, y, ...rest }) => rest)) // eslint-disable-line no-unused-vars
+  const compiledGraph = useMemo(() => compileGraph(layerGraph), [graphKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  const chooseUseStack = on => {
+    setUseStack(on)
+    if (on) setEngine('layers')   // the stack only exists on the engine path
+  }
   // Cut-paper render: strands drawn as one solid region for paper cutting.
   const [cutPaper, setCutPaper] = useState(false)
   const [cutWidth, setCutWidth] = useState(0.1)          // strand width, fraction of edge length
@@ -355,6 +378,25 @@ export default function App() {
 
   const panelOpen = activeTab !== null
 
+  // On narrow screens the drawer sits over the middle of the canvas: shift the
+  // view up by half its height so the pattern stays centred in what's visible.
+  // (At >= 900 px the drawer docks to the right and nothing moves.)
+  const drawerRef = useRef(null)
+  const [viewShiftY, setViewShiftY] = useState(0)
+  useEffect(() => {
+    const el = drawerRef.current
+    if (!el) return
+    const update = () => {
+      const covered = window.innerWidth < 900 ? el.getBoundingClientRect().height : 0
+      setViewShiftY(-Math.round(covered / 2))
+    }
+    update()
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    window.addEventListener('resize', update)
+    return () => { ro.disconnect(); window.removeEventListener('resize', update) }
+  }, [])
+
   return (
     <div className="app">
       <StarryCanvas />
@@ -362,6 +404,7 @@ export default function App() {
       <div className="canvas-layer">
         <AntwerpCanvas
           ref={canvasRef}
+          viewShiftY={viewShiftY}
           configuration={effectiveConfig}
           mode="motif"
           theta={thetaDeg * Math.PI / 180}
@@ -397,6 +440,8 @@ export default function App() {
           edgeWidth={edgeWidth}
           edgeWeave={edgeWeave}
           engine={engine}
+          customStack={engine === 'layers' && useStack ? compiledGraph.stack : null}
+          onStackError={setStackError}
           cutPaper={cutPaper && !isAnyTruchet}
           cutWidth={cutWidth}
           cutFrame={cutFrame}
@@ -426,11 +471,11 @@ export default function App() {
       </div>
 
       {/* ── 3-tab bottom drawer ── */}
-      <div className="drawer">
+      <div ref={drawerRef} className={`drawer${activeTab === 'layers' ? ' drawer-wide' : ''}`}>
 
         <div className={`drawer-panel${panelOpen ? ' open' : ''}`}>
           <div
-            className={`drawer-panel-inner${activeTab === 'tiling' && tilingScrolled ? ' tiling-expanded' : ''}`}
+            className={`drawer-panel-inner${activeTab === 'tiling' && tilingScrolled ? ' tiling-expanded' : ''}${activeTab === 'layers' ? ' layers-expanded' : ''}`}
             onScroll={onInnerScroll}
           >
 
@@ -817,6 +862,15 @@ export default function App() {
                 </>
               )}
               </>
+            )}
+
+            {/* ── LAYERS TAB ────────────────────────────────────────────── */}
+            {activeTab === 'layers' && (
+              isAnyTruchet
+                ? <div className="layer-hint">Layer stacks aren't available on the Truchet tilings yet.</div>
+                : <GraphPanel graph={layerGraph} onGraphChange={setLayerGraph}
+                    useGraph={useStack && engine === 'layers'} onUseGraphChange={chooseUseStack}
+                    problems={compiledGraph.problems} error={useStack && !compiledGraph.problems.size ? stackError : null} />
             )}
 
             {/* ── STYLE TAB ─────────────────────────────────────────────── */}
@@ -1299,6 +1353,16 @@ export default function App() {
               <circle cx="8"  cy="16" r="2.2" fill="currentColor" stroke="none"/>
             </svg>
             <span>Style</span>
+          </button>
+          <button id="tab-layers" className={`drawer-tab${activeTab === 'layers' ? ' active' : ''}`}
+            onClick={() => toggleTab('layers')}>
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+              strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M10 2.5 L17.5 6.5 L10 10.5 L2.5 6.5 Z"/>
+              <path d="M2.5 10 L10 14 L17.5 10"/>
+              <path d="M2.5 13.5 L10 17.5 L17.5 13.5"/>
+            </svg>
+            <span>Layers</span>
           </button>
         </div>
       </div>

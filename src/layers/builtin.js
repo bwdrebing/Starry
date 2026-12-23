@@ -16,11 +16,17 @@ import {
   insetConvex, clipToConvex, closedPolyline,
 } from '../cutPaper.js'
 import { tilingViewColors, tileFill, CELTIC_REGION_COLORS } from '../palette.js'
+import { EMBELLISH_LAYERS } from './embellish.js'
 
 const STRAND = 'rgba(255,255,255,0.85)'
 const LACERIA = 'rgba(255,196,80,0.95)'
 const strandStyle = { color: STRAND, screenWidth: 1.5, exportColor: '#000' }
 const isFn = p => p.parquet?.direction === 'fn'
+// Stack-panel layers may recolour their strands; the default stack never sets
+// these, so its paint is unchanged.
+const strandStyleFor = p => (p.color || p.lineWidth)
+  ? { ...strandStyle, color: p.color ?? STRAND, screenWidth: p.lineWidth ?? 1.5 }
+  : strandStyle
 
 const tilePolys = shapes => shapes.filter(s => s[0]?.length >= 3).map(s => s[0])
 
@@ -85,10 +91,11 @@ export const hankinLayer = {
         ops.push(fillOp(loops.map(loop), { color: tileFill(shape, 0.5) }, { group: 'fills' }))
       }
     }
-    ops.push(strokeOp(s.under.map(segPath), strandStyle, { separate: true, group: 'under' }))
-    ops.push(strokeOp(s.over.map(segPath), strandStyle, { separate: true, group: 'over' }))
+    const st = strandStyleFor(p)
+    ops.push(strokeOp(s.under.map(segPath), st, { separate: true, group: 'under' }))
+    ops.push(strokeOp(s.over.map(segPath), st, { separate: true, group: 'over' }))
     if (s.center.length) {
-      ops.push(strokeOp(s.center.map(segPath), { ...strandStyle, color: LACERIA, exportColor: '#c8962a' },
+      ops.push(strokeOp(s.center.map(segPath), { ...strandStyleFor(p), color: LACERIA, exportColor: '#c8962a' },
         { group: 'centre', svgSeparate: true }))
     }
     return ops
@@ -125,7 +132,7 @@ export const celticLayer = {
       ops.push(strokeOp(marks, { color: 'rgba(255,210,60,0.35)', screenWidth: 1.5 }, { screenOnly: true }))
     }
     ops.push(strokeOp(s.polylines.filter(pl => pl.length >= 2).map(polyline),
-      { ...strandStyle, cap: 'round', join: 'round' }, { group: 'motif', svgSeparate: true }))
+      { ...strandStyleFor(p), cap: 'round', join: 'round' }, { group: 'motif', svgSeparate: true }))
     return ops
   },
 }
@@ -147,7 +154,7 @@ export const edgeArcsLayer = {
         if (loops.length) ops.push(fillOp(loops.map(loop), { color: CELTIC_REGION_COLORS[1 - base], rule: 'evenodd' }, { group: 'fills' }))
       }
     }
-    const style = { ...strandStyle, cap: 'round', join: 'round' }
+    const style = { ...strandStyleFor(p), cap: 'round', join: 'round' }
     ops.push(strokeOp([...s.beziers.map(bez => ({ bez })), ...s.polylines.map(polyline)], style,
       { group: 'motif', svgSeparate: true }))
     if (s.dots.length) ops.push(fillOp(s.dots.map(circle => ({ circle })), { ...style, exportColor: '#000' }, { group: 'motif' }))
@@ -167,7 +174,7 @@ export const tileEdgesLayer = {
 
 // ── Faces and recursion ─────────────────────────────────────────────────────
 
-// params: { mode: 'gap' | 'centre', margin }
+// params: { mode: 'gap' | 'centre' | 'band', margin }
 export const arrangeLayer = {
   id: 'arrange', input: 'strands', output: 'faces',
   run: (s, p) => arrange(s, { boundary: s.tiles?.boundary ?? [], mode: p.mode ?? 'gap', margin: p.margin ?? 0 }),
@@ -176,6 +183,39 @@ export const arrangeLayer = {
 export const facesToTilesLayer = {
   id: 'faces-to-tiles', input: 'faces', output: 'tiles',
   run: f => facesToTiles(f),
+}
+
+// Faces filled by shape class, like zellij tilework. Paints under the strand
+// layers (z −1) so it can sit after the motif in the stack.
+// params: { opacity, palette: 'zellij' | 'mono' }
+export const FACE_PALETTES = {
+  zellij: [[72, 149, 239], [255, 195, 40], [67, 210, 163], [220, 70, 60], [167, 86, 255], [255, 140, 50], [240, 240, 240]],
+  mono: [[255, 255, 255], [180, 180, 200], [120, 120, 150], [80, 80, 110]],
+}
+export const faceFillLayer = {
+  id: 'face-fill', input: 'faces', output: 'paint', z: -1,
+  run: f => f,
+  paint(f, p) {
+    const pal = FACE_PALETTES[p.palette] ?? FACE_PALETTES.zellij
+    const a = p.opacity ?? 0.35
+    const byCls = new Map()
+    for (const face of f.faces) {
+      if (!byCls.has(face.cls)) byCls.set(face.cls, [])
+      byCls.get(face.cls).push(loop(face.pts))
+    }
+    return [...byCls].sort((x, y) => x[0] - y[0]).map(([cls, paths]) => {
+      const [r, g, b] = pal[cls % pal.length]
+      return fillOp(paths, { color: `rgba(${r},${g},${b},${a})` }, { group: 'fills' })
+    })
+  },
+}
+
+// Face outlines as a guide (screen only).
+export const faceOutlineLayer = {
+  id: 'face-outline', input: 'faces', output: 'paint',
+  run: f => f,
+  paint: (f, p) => [strokeOp(f.faces.map(face => loop(face.pts)),
+    { color: p.color ?? 'rgba(120,200,255,0.45)', screenWidth: 1 }, { screenOnly: true })],
 }
 
 // ── Cut paper ───────────────────────────────────────────────────────────────
@@ -187,7 +227,7 @@ export const cutPaperLayer = {
     const shapes = s.tiles.shapes
     const R = s.tiles.refLen
     const half = p.width * R / 2
-    let lines = [...s.centrelines]
+    let lines = [...s.cutLines]
     const frame = p.frame
     const grow = Math.max(frame.width * R, 2 * half) - half
     let outerHalfWidth = null
@@ -210,7 +250,8 @@ export const cutPaperLayer = {
 
 export const BUILTIN_LAYERS = [
   tilesLayer, guidesLayer, hankinLayer, celticLayer, edgeArcsLayer, tileEdgesLayer,
-  arrangeLayer, facesToTilesLayer, cutPaperLayer,
+  arrangeLayer, facesToTilesLayer, faceFillLayer, faceOutlineLayer, cutPaperLayer,
+  ...EMBELLISH_LAYERS,
 ]
 
 export function builtinRegistry() {

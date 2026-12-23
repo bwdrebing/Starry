@@ -155,3 +155,45 @@ describe('built-in layers', () => {
     expect(results[4].value.under.length + results[4].value.over.length).toBeGreaterThan(100)
   })
 })
+
+describe('stack panel catalogue', async () => {
+  const { PRESETS, LAYER_UI, ADDABLE, makeEntry, setParam, typesBefore, sanitizeStack } = await import('./catalogue.js')
+  const shapes = generateGirih(600, 400, 'db')
+  const withShapes = stack => stack.map(e => e.layer === 'tiles' ? { ...e, params: { ...e.params, shapes } } : e)
+
+  it('every preset evaluates and paints', () => {
+    const eng = createEngine(builtinRegistry())
+    for (const p of PRESETS) {
+      const { ops } = eng.evaluate(withShapes(p.make()))
+      expect(ops.length, p.id).toBeGreaterThan(0)
+    }
+  })
+
+  it('every catalogue layer is registered', () => {
+    const reg = builtinRegistry()
+    for (const id of Object.keys(LAYER_UI)) expect(reg.has(id)).toBe(true)
+    for (const id of ADDABLE) expect(LAYER_UI[id]).toBeTruthy()
+  })
+
+  it('face fills paint under strands that come before them', () => {
+    const eng = createEngine(builtinRegistry())
+    const { ops } = eng.evaluate(withShapes(PRESETS.find(p => p.id === 'zellij').make()))
+    expect(ops[0].kind).toBe('fill')
+    expect(ops.at(-1).kind).toBe('stroke')
+  })
+
+  it('setParam keeps Hankin overlap with thick; typesBefore tracks outputs', () => {
+    const e = setParam(makeEntry('hankin'), 'thick', true)
+    expect(e.params.overlap).toBe(true)
+    const stack = [makeEntry('tiles'), makeEntry('hankin'), makeEntry('arrange')]
+    expect([...typesBefore(stack, 2)]).toEqual(['none', 'tiles', 'strands'])
+  })
+
+  it('sanitizeStack drops unknown layers and fills defaults', () => {
+    const s = sanitizeStack([{ layer: 'tiles' }, { layer: 'bogus' }, { layer: 'hankin', params: { theta: 1 } }])
+    expect(s.map(e => e.layer)).toEqual(['tiles', 'hankin'])
+    expect(s[1].params.theta).toBe(1)
+    expect(s[1].params.skip).toBe(0)
+    expect(sanitizeStack('nope')).toBeNull()
+  })
+})

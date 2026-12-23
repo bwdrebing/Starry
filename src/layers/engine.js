@@ -10,6 +10,7 @@
 //     key: p => string,           // optional: cache key for params (default: keyOf)
 //     run(input, params, ctx),    // → value
 //     paint(value, params, ctx),  // optional → paint ops (see paint.js)
+//     z: number,                  // optional paint order (default 0; stack order breaks ties)
 //   }
 //
 // A stack is an array of entries { id, layer, params, visible = true,
@@ -112,12 +113,18 @@ export function createEngine(registry) {
         value: cached.result.value, paint: cached.result.paint, visible: entry.visible !== false }
       results.push(r)
       byId.set(slot, r)
-      if (r.visible) ops.push(...r.paint)
+      if (r.visible) {
+        const z = entry.z ?? def.z ?? 0
+        for (const op of r.paint) ops.push({ op, z, n: ops.length })
+      }
     })
+    // Paint in stack order, except layers with a z (e.g. fills at −1 go under
+    // the strands drawn before them in the stack). Stable.
+    ops.sort((a, b) => a.z - b.z || a.n - b.n)
 
     // Forget entries that left the stack.
     for (const slot of cache.keys()) if (!live.has(slot)) cache.delete(slot)
-    return { results, ops, byId }
+    return { results, ops: ops.map(o => o.op), byId }
   }
 
   return { evaluate, stats, clear: () => cache.clear() }
