@@ -1,0 +1,305 @@
+// Layer graphs: the Layers tab's node editor.
+//
+// A graph is { nodes: [{ id, layer, params, visible, x, y, from }] }. Each
+// node is one layer (see catalogue.js). A node with an input names where it
+// reads from: from = { node, port }. Nodes have named outputs:
+//
+//   Tiling                    → Tiles, Edges (the tile outlines as strands)
+//   Hankin / Celtic / Edges   → Strands, Gaps, Centres, Bands (faces)
+//   fills, outlines, cut paper → nothing (they only paint)
+//
+// Gaps, Centres and Bands (the shapes inside the bands, empty for thin
+// strands) plug into a Faces input (fills, outlines, bevel, …) or straight into
+// a Tiles input (another motif): the conversion happens on the wire.
+//
+// compileGraph turns a graph into a plain stack for the engine (engine.js):
+// one entry per node, in dependency order, plus hidden helper entries for the
+// derived ports (arrange for Gaps / Centres, faces-to-tiles where they feed a
+// Tiles input, tile-edges for Edges). Helpers are shared by every wire from
+// the same port, so the engine computes each port once and caches it like any
+// other layer.
+
+import { LAYER_UI, defaultParams } from './catalogue.js'
+
+const DEG = Math.PI / 180
+
+export const MOTIF_LAYERS = ['hankin', 'celtic', 'edge']
+
+// The node types the editor offers, in menu order.
+export const GRAPH_LAYERS = ['hankin', 'celtic', 'edge', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'guides', 'cut-paper']
+
+export const TYPE_LABEL = { tiles: 'Tiles', strands: 'Strands', faces: 'Shapes', paint: 'Paint', region: 'Paint', none: '' }
+
+// Named outputs of a layer: [{ port, type, label }].
+export function outputsOf(layer) {
+  if (layer === 'tiles') return [
+    { port: 'tiles', type: 'tiles', label: 'Tiles' },
+    { port: 'edges', type: 'strands', label: 'Edges' },
+  ]
+  if (LAYER_UI[layer]?.output === 'strands') return [
+    { port: 'strands', type: 'strands', label: 'Strands' },
+    { port: 'gaps', type: 'faces', label: 'Gaps' },
+    { port: 'centres', type: 'faces', label: 'Centres' },
+    { port: 'bands', type: 'faces', label: 'Bands' },
+  ]
+  return []
+}
+
+export function inputOf(layer) {
+  return LAYER_UI[layer]?.input ?? 'none'
+}
+
+// Can an output of type `out` feed an input of type `inp`? Shapes become
+// tiles on the wire.
+export function accepts(inp, out) {
+  return inp === out || (inp === 'tiles' && out === 'faces')
+}
+
+// Extra controls the graph adds to motif nodes (the Gaps port's inset).
+export const GRAPH_PARAMS = {
+  gapMargin: { key: 'gapMargin', label: 'Gap margin', type: 'range', min: 0, max: 0.3, step: 0.005, default: 0.02 },
+}
+
+let counter = 0
+export const newNodeId = layer => `${layer}-${Date.now().toString(36)}${(counter++).toString(36)}`
+
+export function makeNode(layer, over = {}, extra = {}) {
+  const params = { ...defaultParams(layer), ...over }
+  if (MOTIF_LAYERS.includes(layer) && params.gapMargin == null) params.gapMargin = GRAPH_PARAMS.gapMargin.default
+  return { id: newNodeId(layer), layer, visible: true, params, from: null, x: 0, y: 0, ...extra }
+}
+
+const portKey = (node, port) => `${node}:${port}`
+
+// Does `node` (transitively) read from `target`? Used to refuse cycles.
+export function dependsOn(graph, node, target) {
+  const byId = new Map(graph.nodes.map(n => [n.id, n]))
+  const seen = new Set()
+  let cur = byId.get(node)
+  while (cur && !seen.has(cur.id)) {
+    if (cur.id === target) return true
+    seen.add(cur.id)
+    cur = cur.from ? byId.get(cur.from.node) : null
+  }
+  return false
+}
+
+// May output (fromNode, port) be wired into toNode's input?
+export function canConnect(graph, fromNode, port, toNode) {
+  if (fromNode === toNode) return false
+  const byId = new Map(graph.nodes.map(n => [n.id, n]))
+  const src = byId.get(fromNode), dst = byId.get(toNode)
+  if (!src || !dst) return false
+  const out = outputsOf(src.layer).find(o => o.port === port)
+  const inp = inputOf(dst.layer)
+  if (!out || inp === 'none' || !accepts(inp, out.type)) return false
+  return !dependsOn(graph, fromNode, toNode)
+}
+
+export function connect(graph, fromNode, port, toNode) {
+  if (!canConnect(graph, fromNode, port, toNode)) return graph
+  return { ...graph, nodes: graph.nodes.map(n => n.id === toNode ? { ...n, from: { node: fromNode, port } } : n) }
+}
+
+export function disconnect(graph, toNode) {
+  return { ...graph, nodes: graph.nodes.map(n => n.id === toNode ? { ...n, from: null } : n) }
+}
+
+// Removes a node; anything that read from it is left unplugged.
+export function removeNode(graph, id) {
+  return {
+    ...graph,
+    nodes: graph.nodes.filter(n => n.id !== id).map(n => n.from?.node === id ? { ...n, from: null } : n),
+  }
+}
+
+export function updateNode(graph, id, f) {
+  return { ...graph, nodes: graph.nodes.map(n => n.id === id ? f(n) : n) }
+}
+
+// Every node's input that is wired from (node, port).
+export function readersOf(graph, node, port) {
+  return graph.nodes.filter(n => n.from?.node === node && n.from?.port === port)
+}
+
+// The engine stack for a graph, and the nodes that can't be drawn:
+// { stack, problems: Map(nodeId → message), order: [nodeId] }.
+export function compileGraph(graph) {
+  const byId = new Map(graph.nodes.map(n => [n.id, n]))
+  const stack = []
+  const problems = new Map()
+  const state = new Map()     // id → 'visiting' | 'ok' | 'bad'
+  const helpers = new Set()
+  const order = []
+
+  const helper = (id, layer, params, input) => {
+    if (!helpers.has(id)) {
+      helpers.add(id)
+      stack.push({ id, layer, params, visible: false, input })
+    }
+    return id
+  }
+
+  // Engine entry id that yields `port` of node `src`, as type `want`.
+  const portEntry = (src, out, want) => {
+    if (out.port === 'tiles' || out.port === 'strands') return src.id
+    if (out.port === 'edges') return helper(`${src.id}~edges`, 'tile-edges', {}, src.id)
+    const mode = out.port === 'gaps' ? 'gap' : out.port === 'bands' ? 'band' : 'centre'
+    const faces = helper(`${src.id}~${out.port}`, 'arrange',
+      mode === 'band' ? { mode } : { mode, margin: src.params?.gapMargin ?? GRAPH_PARAMS.gapMargin.default }, src.id)
+    return want === 'tiles' ? helper(`${faces}~tiles`, 'faces-to-tiles', {}, faces) : faces
+  }
+
+  const visit = id => {
+    const s = state.get(id)
+    if (s) return s === 'ok'
+    state.set(id, 'visiting')
+    const n = byId.get(id)
+    const inp = inputOf(n.layer)
+    let input
+    if (inp !== 'none') {
+      const src = n.from && byId.get(n.from.node)
+      const out = src && outputsOf(src.layer).find(o => o.port === n.from.port)
+      let why = null
+      if (!src || !out) why = `Not connected: plug ${TYPE_LABEL[inp] === 'Tiles' ? 'Tiles, Gaps, Centres or Bands' : TYPE_LABEL[inp]} into it`
+      else if (!accepts(inp, out.type)) why = `${out.label} can't feed ${TYPE_LABEL[inp]}`
+      else if (state.get(src.id) === 'visiting') why = 'Wired in a loop'
+      else if (!visit(src.id)) why = 'Its input is not connected'
+      if (why) { problems.set(id, why); state.set(id, 'bad'); return false }
+      input = portEntry(src, out, inp)
+    }
+    const params = { ...n.params }
+    delete params.gapMargin
+    stack.push({ id, layer: n.layer, params, visible: n.visible !== false, ...(input ? { input } : {}) })
+    order.push(id)
+    state.set(id, 'ok')
+    return true
+  }
+  graph.nodes.forEach(n => visit(n.id))
+  return { stack, problems, order }
+}
+
+// Lays nodes out in columns by depth (tiling on the left), keeping the
+// order nodes appear in within a column. Returns a new graph.
+export const NODE_W = 172
+export const NODE_GAP_X = 68
+export const NODE_GAP_Y = 22
+export function nodeHeight(node) {
+  const rows = Math.max(outputsOf(node.layer).length, inputOf(node.layer) === 'none' ? 0 : 1, 1)
+  return 34 + rows * 24 + 8
+}
+export function autoLayout(graph) {
+  const byId = new Map(graph.nodes.map(n => [n.id, n]))
+  const depth = new Map()
+  const d = (n, seen = new Set()) => {
+    if (depth.has(n.id)) return depth.get(n.id)
+    if (seen.has(n.id)) return 0
+    seen.add(n.id)
+    const src = n.from && byId.get(n.from.node)
+    const v = src ? d(src, seen) + 1 : (inputOf(n.layer) === 'none' ? 0 : 1)
+    depth.set(n.id, v)
+    return v
+  }
+  graph.nodes.forEach(n => d(n))
+  const colY = new Map()
+  return {
+    ...graph,
+    nodes: graph.nodes.map(n => {
+      const c = depth.get(n.id)
+      const y = colY.get(c) ?? 16
+      colY.set(c, y + nodeHeight(n) + NODE_GAP_Y)
+      return { ...n, x: 16 + c * (NODE_W + NODE_GAP_X), y }
+    }),
+  }
+}
+
+// ── Presets ─────────────────────────────────────────────────────────────────
+
+const GOLD = 'rgba(255,196,80,0.95)'
+const TEAL = 'rgba(110,230,200,0.9)'
+const BROWN = 'rgba(30,24,18,0.85)'
+const DARK_GOLD = 'rgba(70,40,8,0.9)'
+
+function chain(spec) {
+  // spec: [[layer, params, fromIndex, port, extra], …]
+  const nodes = []
+  for (const [layer, params = {}, from = null, port = null] of spec) {
+    const n = makeNode(layer, params)
+    if (from != null) n.from = { node: nodes[from].id, port }
+    nodes.push(n)
+  }
+  return autoLayout({ nodes })
+}
+
+export const GRAPH_PRESETS = [
+  { id: 'gaps', label: 'Hankin in the gaps', make: () => chain([
+    ['tiles'],
+    ['guides', {}, 0, 'tiles'],
+    ['hankin', { theta: 54 * DEG, thick: true, overlap: true, bandWidth: 0.2, gapMargin: 0.02 }, 0, 'tiles'],
+    ['hankin', { theta: 30 * DEG, color: GOLD }, 2, 'gaps'],
+  ]) },
+  { id: 'zellij', label: 'Zellij shapes', make: () => chain([
+    ['tiles'],
+    ['hankin', { theta: 54 * DEG }, 0, 'tiles'],
+    ['face-fill', { opacity: 0.45 }, 1, 'centres'],
+  ]) },
+  { id: 'celtic-gaps', label: 'Celtic in Hankin gaps', make: () => chain([
+    ['tiles'],
+    ['hankin', { theta: 54 * DEG, thick: true, overlap: true, bandWidth: 0.24, gapMargin: 0.03 }, 0, 'tiles'],
+    ['celtic', { width: 0.08, gap: 0.02, color: TEAL }, 1, 'gaps'],
+  ]) },
+  { id: 'nested', label: 'Three levels deep', make: () => chain([
+    ['tiles'],
+    ['hankin', { theta: 54 * DEG, thick: true, overlap: true, bandWidth: 0.16, gapMargin: 0.02 }, 0, 'tiles'],
+    ['face-fill', { opacity: 0.25 }, 1, 'gaps'],
+    ['hankin', { theta: 36 * DEG, thick: true, overlap: true, bandWidth: 0.06, color: GOLD, gapMargin: 0.01 }, 1, 'gaps'],
+    ['hankin', { theta: 45 * DEG, color: TEAL, lineWidth: 1 }, 3, 'gaps'],
+  ]) },
+  { id: 'bevel', label: 'Bevelled bands', make: () => chain([
+    ['tiles'],
+    ['hankin', { theta: 54 * DEG, thick: true, overlap: true, bandWidth: 0.22, gapMargin: 0, color: BROWN }, 0, 'tiles'],
+    ['bevel', { finish: 'stone' }, 1, 'bands'],
+    ['bevel', { finish: 'stone', profile: 'sunk' }, 1, 'gaps'],
+  ]) },
+  { id: 'gilt', label: 'Gilt bands, echo gaps', make: () => chain([
+    ['tiles'],
+    ['hankin', { theta: 36 * DEG, thick: true, overlap: true, bandWidth: 0.2, gapMargin: 0.02, color: DARK_GOLD }, 0, 'tiles'],
+    ['bevel', { finish: 'gilt' }, 1, 'bands'],
+    ['echo', { finish: 'gilt', count: 3, spacing: 0.07 }, 1, 'gaps'],
+  ]) },
+  { id: 'rope', label: 'Rope in the bands', make: () => chain([
+    ['tiles'],
+    ['guides', {}, 0, 'tiles'],
+    ['hankin', { theta: 54 * DEG, thick: true, overlap: true, bandWidth: 0.26 }, 0, 'tiles'],
+    ['band-pattern', { style: 'twist', color: GOLD }, 2, 'bands'],
+  ]) },
+  { id: 'celtic-plait', label: 'Plaited Celtic', make: () => chain([
+    ['tiles'],
+    ['celtic', { width: 0.3, gap: 0.03 }, 0, 'tiles'],
+    ['bevel', { finish: 'gilt' }, 1, 'bands'],
+    ['band-pattern', { style: 'braid', shape: 'curved', ribbon: false, color: 'rgba(70,40,8,0.9)' }, 1, 'bands'],
+  ]) },
+  { id: 'edge-gaps', label: 'Edge arcs in the gaps', make: () => chain([
+    ['tiles'],
+    ['guides', {}, 0, 'tiles'],
+    ['hankin', { theta: 36 * DEG, thick: true, overlap: true, bandWidth: 0.2, gapMargin: 0.02 }, 0, 'tiles'],
+    ['edge', { k: 2, color: TEAL }, 2, 'gaps'],
+  ]) },
+]
+
+// Graphs are saved as JSON; drop anything the catalogue doesn't know, and
+// wires to nodes that are gone.
+export function sanitizeGraph(g) {
+  if (!g || !Array.isArray(g.nodes)) return null
+  const nodes = g.nodes.filter(n => n && LAYER_UI[n.layer] && (n.layer === 'tiles' || GRAPH_LAYERS.includes(n.layer)))
+    .map(n => ({
+      id: String(n.id), layer: n.layer, visible: n.visible !== false,
+      params: { ...makeNode(n.layer).params, ...(n.params ?? {}) },
+      x: Number.isFinite(n.x) ? n.x : 0, y: Number.isFinite(n.y) ? n.y : 0,
+      from: n.from && typeof n.from.node === 'string' ? { node: n.from.node, port: String(n.from.port) } : null,
+    }))
+  if (!nodes.some(n => n.layer === 'tiles')) return null
+  const ids = new Set(nodes.map(n => n.id))
+  for (const n of nodes) if (n.from && !ids.has(n.from.node)) n.from = null
+  return { nodes }
+}

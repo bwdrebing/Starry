@@ -303,8 +303,14 @@ Taprats), built from the Hankin edge rays so straps leave every edge midpoint at
 
 Style → Render → **Cut paper** draws the motif as one solid region, for cutting
 the pattern out of paper: every point within `cutWidth·refLen/2` of a motif
-centreline (Hankin as thin lines, Celtic and Edge arcs as un-gapped
+line (Hankin / Rosette as thin lines, Celtic and Edge arcs as un-gapped
 centrelines, or the tile edges when the motif is off), with mitred corners.
+Banded motifs — Hankin / Rosette with Band → Thick, Celtic ribbons, Edge-arc
+ribbons — contribute **both** boundary lines of every band instead, woven
+with zero gap (Hankin `overlapGap` 0, Celtic `gap` 0, Edge arcs `weaveGap: 0`):
+an under band's lines stop exactly on the over band's outline (a T-junction
+the planar graph splits at), so the occluded stretch is not cut and the
+paper joins there.
 Not offered for the vertex Truchet tilings.
 
 **Frame** (`cutFrame` prop: `{ shape, width, ratio, portrait, size }`):
@@ -392,12 +398,32 @@ React's value tracker swallows, so it does not change state (e.g.
 ### 9. Rendering (`src/AntwerpCanvas.jsx`)
 
 - `AntwerpCanvas` is a `forwardRef` component that owns the `<canvas>` element.
-- The controls drawer (`.drawer` in `App.css`) is centred at the bottom on narrow screens and docked to the bottom-right at widths ≥ 900 px.
+- The controls drawer (`.drawer` in `App.css`) is centred at the bottom on narrow screens and docked to the bottom-right at widths ≥ 900 px. Below 900 px, App measures the drawer (ResizeObserver) and passes `viewShiftY` = −½ drawer height to the canvas, which shifts the view centre up so the pattern stays centred in the uncovered area (screen only: pointer hit-tests include the shift, SVG export doesn't). The Layers tab widens the drawer (`drawer-wide`).
 - A `requestAnimationFrame` loop calls `drawHankin()` every frame when animated.
 - All mutable props are mirrored into refs so the rAF callback always sees current values without re-subscribing.
 - Polygon colours are looked up by side-count (triangles, squares, hexagons, etc.) from `PALETTE`; quasi-periodic rhombuses are coloured by the angular-step difference between the two multigrid families that produced them.
 - **Tiling menu thumbnails** (`src/TilingThumbnail.jsx`) are drawn once per session into offscreen canvases and cached by config + size; the grid unmounts on every tab switch, so a reopen is just `drawImage`. Uncached thumbnails render one per `setTimeout` task, visible ones first (IntersectionObserver), so opening the menu never blocks.
 - **Export SVG** calls `getHankinSegments()` to collect all segment data and serialises it directly to an SVG `<path>` string.
+
+### 9a. Layer engine (`src/layers/`)
+
+The draw path is being replaced by a stack of layers (plan: "Starry layer pipeline: engineering plan"). Style → **Engine** toggles between **Legacy** (the hand-wired `draw()` in `AntwerpCanvas`) and **Layers**; both must draw identical pixels. `?engine=layers` in the URL, or the saved choice (`localStorage['starry.engine']`), picks the start value, and the canvas sets `data-engine` to the path that drew the last frame.
+
+- **Types** (`types.js`): `Tiles` (today's shapes array + `refLen`, `depth`, memoised `edges` / `boundary`), `Strands` (Hankin's `under` / `over` / `center` segment lists, Celtic polylines, edge-arc Béziers + dots, `halfWidth`, lazy un-gapped `centrelines` for the arrangement, and lazy `cutLines` for cut paper: the centrelines for thin strands, both band boundary lines woven with zero gap for banded ones, matching the legacy path since #69), `Faces` (`{ pts, area, cls }`, positive area; `cls` groups congruent faces by decreasing area), `Paint` (ops). `makeTiles(shapes, { refLen })` registers the length with `setReferenceEdgeLength`, so every motif measures widths in the root's unit at any depth.
+- **Adapters** (`adapters.js`) wrap the motifs without touching them, with one options object instead of 20 positional arguments: `hankinSegments(shapes, o)`, `starPolygons`, `drawHankinMotif`, `celticOptions`; layer converters `hankinStrands`, `celticStrands`, `edgeArcStrands`, `tileEdgeStrands`, `arrange(strands, { mode: 'gap' | 'centre', margin, boundary })` and `facesToTiles(faces)` (recursion: faces → tiles, `cleanFace`d, depth + 1, root refLen).
+- **Engine** (`engine.js`): a layer is `{ id, input, output, volatile?, key?, run, paint? }`; a stack is `[{ id, layer, params, visible, input? }]`. Each entry reads the nearest earlier output of its input type. Results are cached per entry under (input result id, layer id, `keyOf(params)`): pan/zoom re-run nothing, a param change re-runs that layer and its readers, a volatile layer (parquet `fn`) adds the frame time to its key. Hidden layers still feed the next one. `keyOf` hashes plain data by value, Sets sorted, arrays over 64 items (geometry) by identity.
+- **Built-in layers** (`builtin.js`): `tiles` (paints the Tiling view), `guides`, `hankin` (also Rosette, star fill, lacería), `celtic` (regions, break marks), `edge`, `tile-edges`, `arrange`, `faces-to-tiles`, `cut-paper`. Their paint reproduces the legacy calls one for one (Hankin strokes each segment separately, Celtic one round-capped path, …), which is what keeps the paths pixel-identical.
+- **Default stack** (`defaultStack.js`) turns the drawer's props into a stack; it returns `null` for the vertex Truchet tilings and Hankin's debug overlay, which still draw on the legacy path.
+- **Paint and renderers** (`paint.js`): ops are `{ kind: 'stroke' | 'fill' | 'fillStroke', paths, separate, style, group, screenOnly, svgSeparate }` with paths `{ pts, closed }` / `{ bez }` / `{ circle }`; widths in screen pixels. `renderCanvas(ctx, ops, scale)` and `renderSVG(ops, scale)` (one `<g id>` per group, screen-only guides left out, strokes in `exportColor`).
+- **Graph editor** (Layers tab, `src/GraphPanel.jsx`; model in `src/layers/graph.js`; layer controls in `src/layers/catalogue.js` `LAYER_UI`): Draw → *Graph* renders a node graph instead of the Motif / Style controls (and switches the engine to Layers). A graph is `{ nodes: [{ id, layer, params, visible, x, y, from: { node, port } | null }] }`. Nodes have **named outputs** (`outputsOf`): the tiling has *Tiles* and *Edges* (tile outlines as strands), Hankin / Celtic / Edge arcs have *Strands*, *Gaps* and *Centres* (faces); fills, outlines and cut paper only paint. Each node has at most one input; *Shapes* (Gaps / Centres) plug straight into a motif's Tiles input and turn into tiles on the wire (`accepts`). Wiring: tap an output, then an input (incompatible inputs dim, cycles are refused); the pending bar also offers a new node already plugged in; tapping a wired input unplugs it. Drag a node by its header; Tidy = `autoLayout` (columns by depth). `compileGraph(graph)` → `{ stack, problems }`: one engine entry per node in dependency order (`entry.input` names its source), plus hidden helper entries shared per port (`<id>~edges` tile-edges, `<id>~gaps|centres` arrange with the motif's `gapMargin` param, `…~tiles` faces-to-tiles). Unplugged nodes and their readers are left out and flagged (red border, message in the inspector); the rest still draws. The canvas recompiles only when wiring or params change, not on node moves. `GRAPH_PRESETS` compile to exactly the old linear `PRESETS` (unit-tested), so their snapshots are unchanged. Saved in `localStorage['starry.graph']`; `?stack=1` starts in Graph mode. Type language (`src/TypeIcon.jsx`): Tiles blue hexagon / square plug, Strands gold crossing / round plug, Shapes teal star / diamond plug, Paint coral brush. The canvas injects the current tiling into the `tiles` layer (`customStack` prop). Extra layers: `face-fill` (faces by class, `z: -1` so it paints under strands; the engine sorts paint by `entry.z ?? def.z ?? 0`, stable) and `face-outline`; strand layers take `color` / `lineWidth`.
+- **Band faces** (`src/bands.js`): `arrange(strands, { mode: 'band' })` returns the shapes *inside* the bands, one per band piece, as `Faces` with `kind: 'band'`; each face also carries `spine` (its centreline as drawn after the weave), `halfWidth`, and its `left` / `right` side lines. Strands expose them through a lazy `bandSpines` (`{ spines, stopAt }`) that each adapter supplies: Hankin / Rosette thick → the lacería centrelines merged into straight runs (`strapRuns`); Celtic ribbon → line-mode centrelines trimmed at `width/2 + gap`; Edge-arc ribbon → `getEdgeTruchetGeometry(…, { bandCentre: true })` (ribbon centrelines, still cut under). Thin strands have no bands. `bandFaces` thickens each spine: mitred bends, ends where two spines meet mitred along the bisector (squared where they run straight on), ends cut short under another band cut parallel to the over band (the over centreline found about `stopAt` away), else square. Graph motif nodes have a fourth output, **Bands**, next to Gaps / Centres; it can feed any Faces input or (via faces-to-tiles, meta `band: true`) a motif's Tiles input.
+- **Embellishments** (`src/layers/embellish.js`, geometry in `src/ornaments.js` / `src/bandPattern.js`; rebuilt from the parked ornament PR #62 and band-pattern PR #54): Faces → Paint steps that work on Gaps, Centres or Bands alike.
+  - `echo` — nested mitred insets (`echoRings`): zellij borders in gaps, inline lines in bands. Params count / spacing / start (refLen fractions) / tone.
+  - `bevel` — stone or gilt lighting from the upper left, `z: −0.5` (under strands, over face fills at −1). Faces with a spine (bands) become a ridge: two half-strips per spine segment (`bandFacets`) in opaque `strapColor` (gilt facets are split along the spine so the sheen varies). Other faces get a rim (`faceRim`) of translucent `rimColor` quads over a ground fill (`base`): *Sunk* lights the inward slopes, *Raised* flips them (a pillow). Profile *Auto* = ridge for bands, sunk otherwise.
+  - `band-pattern` — rope twist, plait or inline (curved / angular, outlined or single line), laid in each band's arc-length frame (`spineFrame`) and clipped to the band face, so the weave carries over (the face already stops at the over band). Each band fits a whole number of repeats, so φ ≡ 0 at every end and strands meet up across bends; bands shorter than half a repeat carry the strands straight. Internal crossings follow #54's plait rule.
+  - Presets: `bevel`, `gilt`, `rope`, `celtic-plait`. Guilloché and Greek-key / scroll frets from the ornament ideas doc were dropped in #62 for looks and are not ported.
+  - `paint.js`: a `fillStroke` path without a `stroke` colour only fills.
+- **Testing**: `npm run test:layers` runs the whole snapshot suite on the Layers path against the same baselines; the `layer engine` describe block covers the toggle. Engine and adapter unit tests are in `src/layers/*.test.js`.
 
 ### 10. UI (`src/App.jsx`)
 
@@ -433,6 +459,8 @@ All state lives in `App`. Key controls:
 | Per side | `perSideTheta`, `sideThetaDeg` | Separate θ per polygon class |
 | Guides | `showTilingGuide`, `showAmbo` | Tiling outlines on/off; midpoint (ambo) lines |
 | Regions | `regionFill` | Celtic and Edge arcs: two-colour faces |
+| Engine | `engine` | Legacy draw path or the layer engine (identical output) |
+| Layers tab | `layerGraph`, `useStack` | Draw from a node graph of layers instead of the controls |
 | Render | `cutPaper` | Lines, or the motif as one solid cut-paper region |
 | Width | `cutWidth` | Cut-paper strand width (fraction of reference edge length) |
 | Frame / Thickness / Ratio / Orient / Size | `cutFrameShape`, `cutFrameWidth`, `cutFrameRatio`, `cutFramePortrait`, `cutFrameSize` | Cut-paper frame: none, patch outline, rectangle (standard ratios) or circle |
@@ -450,6 +478,7 @@ Screenshot tests use Playwright to render the app in a headless browser and comp
 ```bash
 npm test               # run all tests against committed baselines
 npm run test:update    # re-generate baselines after an intentional visual change
+npm run test:unit      # Node unit tests (Vitest) for src/geom and src/layers
 ```
 
 Each test builds the app (`vite build`) and serves it via `vite preview`, then takes a pixel-exact screenshot of the tiling canvas (composited on black). Tests take ~60 seconds due to the build step.
@@ -481,6 +510,13 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 
 | File | Purpose |
 |---|---|
+| `src/geom/` | Geometry kernel shared by every module: vectors, polygons (area, containment, inset, clip, face cleanup), planar arrangement (noding + face tracing), seeded RNG and hashing |
+| `src/layers/` | Layer engine: geometry types, motif adapters, cached stack evaluator, built-in layers, canvas/SVG renderers, node graph model (`graph.js`) |
+| `src/GraphPanel.jsx` | Layers tab node graph editor (ports, wires, inspector) |
+| `src/bands.js` | Band faces: band spines thickened into mitred faces, ridge facets, spine frames |
+| `src/ornaments.js` | Echo rings, face rims and the stone / gilt lighting colours |
+| `src/bandPattern.js` | Rope / plait / inline patterns along band faces |
+| `src/palette.js` | Tile and region colours shared by both render paths |
 | `src/hankin.js` | All motif geometry: ray construction, intersection, thick bands, painters algorithm |
 | `src/truchet.js` | Triangular Truchet tiling, arc drawing and tile editing |
 | `src/squareTruchet.js` | Square Truchet tiling, arc drawing and tile editing |
@@ -503,6 +539,9 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 ---
 
 ## Geometry Conventions
+
+- **Shared helpers live in `src/geom/`** (import from `./geom/index.js`). Don't re-declare `signedArea`, `pointInPolygon`, `centroid`, a seeded RNG or a string hash in a module; add to the kernel instead. `vec.js` (the `*2D` helpers, `lineIntersect`, `distToSegment`), `polygon.js` (`signedArea`, `centroid` = vertex average, `pointInPolygon`, `ensureClockwise`, `insetConvex`, `insetPolygon` with edge dropping for concave faces, `cleanFace`, `clipToConvex`), `arrangement.js` (`planarGraph`, `traceFaces`, `facesFromSegments`; cut paper is built on it) and `rng.js` (`hashString` FNV-1a, `hashString01`, `mulberry32`, `rngFor`). `hankin.js` re-exports its old vector helpers from the kernel, so existing imports still work.
+- Kernel unit tests run in Node with Vitest: `npm run test:unit` (files `src/**/*.test.js`, no browser, under a second).
 
 - **Canvas coordinates**: origin top-left, y increases downward.
 - **Shapes**: arrays of `[x, y]` vertices. `ensureClockwise()` normalises winding order before ray construction.
