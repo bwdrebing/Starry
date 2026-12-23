@@ -20,39 +20,11 @@
 // meets the stub smoothly at the edge, so the strand simply ends there.
 
 import { referenceEdgeLength } from './hankin.js'
+import { signedArea, hashString, mulberry32, pointInPolygon } from './geom/index.js'
 
 // ── Small vector helpers ────────────────────────────────────────────────────
 
 function len2([x, y]) { return Math.sqrt(x * x + y * y) }
-
-function signedArea(v) {
-  let a = 0
-  for (let i = 0, n = v.length; i < n; i++) {
-    const [ax, ay] = v[i], [bx, by] = v[(i + 1) % n]
-    a += ax * by - bx * ay
-  }
-  return a / 2
-}
-
-// ── Seeded randomness ───────────────────────────────────────────────────────
-
-function hashString(s) {
-  let h = 2166136261 >>> 0
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i)
-    h = Math.imul(h, 16777619) >>> 0
-  }
-  return h
-}
-
-function mulberry32(a) {
-  return function () {
-    a = (a + 0x6D2B79F5) | 0
-    let t = Math.imul(a ^ (a >>> 15), 1 | a)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
 
 // Per-tile RNG keyed by the global seed, the tile's (quantised) centroid and
 // its edit variant. Keying by position rather than array index keeps a tile's
@@ -266,18 +238,9 @@ function hasFlatCorner(v) {
   return false
 }
 
-function pointInPoly([px, py], v) {
-  let inside = false
-  for (let i = 0, j = v.length - 1; i < v.length; j = i++) {
-    const [xi, yi] = v[i], [xj, yj] = v[j]
-    if ((yi > py) !== (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi) inside = !inside
-  }
-  return inside
-}
-
 // True if the curve's interior samples all lie inside the tile.
 function curveInside(B, vertices) {
-  for (let i = 1; i < 24; i++) if (!pointInPoly(bezAt(B, i / 24), vertices)) return false
+  for (let i = 1; i < 24; i++) if (!pointInPolygon(bezAt(B, i / 24), vertices)) return false
   return true
 }
 
@@ -287,7 +250,7 @@ function curveInside(B, vertices) {
 // Returns { beziers: [[P, C1, C2, Q]], polys: [[pt, …]], dots: [[x, y, r]] },
 // in the tile's own (canvas) coordinates.
 export function computeTileGeometry(vertices, opts, variant = 0) {
-  const { k = 1, seed = 1, style = 'line', width = 0.5, weave = false, refLen = null, centerline = false, weaveGap = null } = opts
+  const { k = 1, seed = 1, style = 'line', width = 0.5, weave = false, refLen = null, centerline = false, weaveGap = null, bandCentre = false } = opts
   const out = { beziers: [], polys: [], dots: [] }
   if (!vertices || vertices.length < 3) return out
 
@@ -423,8 +386,10 @@ export function computeTileGeometry(vertices, opts, variant = 0) {
   }
 
   // ── Emit drawable lines ──
+  // `bandCentre` (band faces): each ribbon's centreline only, still cut where
+  // it passes under, as polylines.
   for (const c of curves) {
-    const sides = ribbon ? [-1, 1] : [0]
+    const sides = ribbon && !bandCentre ? [-1, 1] : [0]
     if (!c.hiddenAt && !ribbon) { out.beziers.push(c.B); continue }
     for (const side of sides) {
       const fn = curveLine(c, side)
@@ -444,8 +409,9 @@ export function computeTileGeometry(vertices, opts, variant = 0) {
     cx /= vertices.length; cy /= vertices.length
     const reach = 0.5 * len2([cx - s.p[0], cy - s.p[1]])
     const T = [s.p[0] + s.n[0] * reach, s.p[1] + s.n[1] * reach]
-    if (!ribbon) {
+    if (!ribbon || bandCentre) {
       out.polys.push([s.p, T])
+      if (bandCentre) return out
       out.dots.push([T[0], T[1], Math.max(1.2, 0.08 * (refSpacing ?? s.spacing))])
     } else {
       // Two parallel sides capped by a semicircle around T.
@@ -482,7 +448,7 @@ export function bumpEdgeTruchetVariant(shape, step = 1) {
 }
 
 function optsKey(o) {
-  return `${o.k}|${o.seed}|${o.style}|${o.width}|${o.weave ? 1 : 0}|${o.refLen}|${o.centerline ? 1 : 0}|${o.weaveGap ?? ''}`
+  return `${o.k}|${o.seed}|${o.style}|${o.width}|${o.weave ? 1 : 0}|${o.refLen}|${o.centerline ? 1 : 0}|${o.weaveGap ?? ''}|${o.bandCentre ? 1 : 0}`
 }
 
 export function getEdgeTruchetGeometry(shapes, baseOpts) {

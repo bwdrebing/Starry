@@ -41,13 +41,7 @@ const BASE = {
   rhombus: mkTile([72, 108, 72, 108]),
 }
 
-function centroid(verts) {
-  const n = verts.length
-  return [
-    verts.reduce((s, p) => s + p[0], 0) / n,
-    verts.reduce((s, p) => s + p[1], 0) / n,
-  ]
-}
+import { centroid, pointInPolygon } from './geom/index.js'
 
 // Rigid transform placing tile `kind` so its edge e (v[e] → v[e+1]) lands on
 // the segment B → A. A tile glued onto another tile's CCW edge a → b via
@@ -185,15 +179,6 @@ function symOrbit(tile) {
   return [...seen.values()]
 }
 
-function pointInPoly(px, py, pts) {
-  let inside = false
-  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-    const xi = pts[i][0], yi = pts[i][1], xj = pts[j][0], yj = pts[j][1]
-    if ((yi > py) !== (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi) inside = !inside
-  }
-  return inside
-}
-
 // Interior sample points used for overlap rejection: centroid, edge midpoints
 // nudged inward, and vertices pulled toward the centroid.
 function tileSamples(t) {
@@ -214,8 +199,8 @@ function tileSamples(t) {
 function tilesOverlap(a, b) {
   // tiles reach at most ~1.62 from their centroid, so distant pairs are clear
   if ((a._cx - b._cx) ** 2 + (a._cy - b._cy) ** 2 > 11) return false
-  for (const p of a._samples) if (pointInPoly(p[0], p[1], b.verts)) return true
-  for (const p of b._samples) if (pointInPoly(p[0], p[1], a.verts)) return true
+  for (const p of a._samples) if (pointInPolygon(p, b.verts)) return true
+  for (const p of b._samples) if (pointInPolygon(p, a.verts)) return true
   return false
 }
 

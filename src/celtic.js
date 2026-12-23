@@ -31,6 +31,7 @@
 // ending on it, which is all the weave rule needs.
 
 import { ensureClockwise, buildPairMap, buildThetaAt, referenceEdgeLength } from './hankin.js'
+import { hashString01 as hash01 } from './geom/index.js'
 
 // ── Edge identity ────────────────────────────────────────────────────────────
 // An edge is identified by its midpoint quantised to a 0.5 px grid. The odd
@@ -423,18 +424,6 @@ export function nearestEdge(shapes, px, py, tol) {
 }
 
 // ── Random breaks ────────────────────────────────────────────────────────────
-
-// Deterministic hash of a string + seed to [0, 1).
-function hash01(str, seed) {
-  let h = (2166136261 ^ seed) >>> 0
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i)
-    h = Math.imul(h, 16777619) >>> 0
-  }
-  h = Math.imul(h ^ (h >>> 15), 2246822519)
-  h = Math.imul(h ^ (h >>> 13), 3266489917)
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296
-}
 
 // Detects the rotational order n (and a mirror axis, if any) about the origin
 // under which the set of edge midpoints is invariant, testing midpoints well
