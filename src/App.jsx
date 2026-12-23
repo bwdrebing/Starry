@@ -238,6 +238,7 @@ export default function App() {
   const [zellijFill, setZellijFill] = useState(false)       // Hankin / islimi: colour every region by shape class
   const [islimiTurns, setIslimiTurns] = useState(1.5)       // islimi: spiral turns
   const [islimiDetail, setIslimiDetail] = useState(0.22)    // islimi: smallest side spiral, fraction of the main one
+  const [islimiOrganic, setIslimiOrganic] = useState(0.6)   // islimi: hand-drawn irregularity (0 = perfect curves)
   const [islimiLeaves, setIslimiLeaves] = useState(true)    // islimi: leaves in leftover pockets
   const [islimiSeed, setIslimiSeed] = useState(1)           // islimi: random seed (fixed default → deterministic)
   const [islimiStraps, setIslimiStraps] = useState(true)    // islimi: draw the Hankin straps over the vines
@@ -267,8 +268,8 @@ export default function App() {
   const isIslimi        = motifType === 'islimi'
   const islimiOpts = useMemo(() => ({
     style: islimiStyle, filigree: islimiFiligree, turns: islimiTurns, detail: islimiDetail,
-    leaves: islimiLeaves, seed: islimiSeed, straps: islimiStraps,
-  }), [islimiStyle, islimiFiligree, islimiTurns, islimiDetail, islimiLeaves, islimiSeed, islimiStraps])
+    leaves: islimiLeaves, organic: islimiOrganic, seed: islimiSeed, straps: islimiStraps,
+  }), [islimiStyle, islimiFiligree, islimiTurns, islimiDetail, islimiOrganic, islimiLeaves, islimiSeed, islimiStraps])
   const isRosette       = motifType === 'rosette'
   const isKufic         = motifType === 'kufic'
 
@@ -815,6 +816,15 @@ export default function App() {
                           value={islimiDetail} onChange={e => setIslimiDetail(Number(e.target.value))} />
                       </div>
                       <span className="prop-value">{islimiDetail.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Organic</span>
+                      <div className="prop-control">
+                        <input id="islimi-organic-slider" type="range" min={0} max={1} step={0.05}
+                          title="Hand-drawn irregularity: wobbly spirals, meandering stems, lobed leaves (0 = perfect curves)"
+                          value={islimiOrganic} onChange={e => setIslimiOrganic(Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{islimiOrganic.toFixed(2)}</span>
                     </div>
                     <div className="prop-row">
                       <span className="prop-label">Leaves</span>

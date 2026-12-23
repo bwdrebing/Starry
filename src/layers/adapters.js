@@ -202,7 +202,10 @@ export function arrange(strands, { boundary = [], mode = 'gap', margin = 0, eps 
   }
   const segs = segmentsFromPolylines([...strands.centrelines, ...boundary], e)
   const faces = makeFaces(facesFromSegments(segs, e), { refLen })
-  if (mode !== 'gap') return faces
+  // Centre faces run under the strands: `cover` says how far in from each
+  // outline the strands' bands reach, so a layer growing inside the faces
+  // (islimi) can keep clear of them.
+  if (mode !== 'gap') return { ...faces, cover: strands.halfWidth ?? 0 }
   return insetFaces(faces, strands.halfWidth + margin * refLen, e)
 }
 

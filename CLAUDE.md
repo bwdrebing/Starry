@@ -463,6 +463,20 @@ stop at the band edges; after Wong et al. 1998, simplified):
    nearest vine point, leaning along the vine; three lean angles × four sizes
    are tried before the pocket is given up.
 
+**Organic** (`islimiOrganic` / layer param `organic`, 0–1, default 0.6) roughens
+the drawing without moving any element: spirals get a breathing radius (two
+slow random waves plus a slight oval squash), varying tightness and uneven pace,
+all faded in from the outer end so stem joins stay exact and the radius never
+exceeds its slot; stems meander (sideways sine that vanishes at both ends,
+dropped if it would not fit); vine strokes swell at the outer end and thin into
+the coil (hairline kept underneath, `hair: true`); leaves get gently lobed edges.
+It draws from a second RNG stream (`seed:faceKey:organic`), so placement is the
+same at every setting. 0 is the old perfect geometry.
+
+**Centre faces** carry `cover` (the strands' half-width; `arrange` sets it in
+centre mode), and islimi adds it to its margin, so growth plugged into a banded
+motif's Centres stays off the bands.
+
 Every element carves the field, so later growth keeps a gap. Results are cached
 per **translation**-normalised face outline (`faceKey`, quantised at
 `refLen·2e-3`), so periodic tilings repeat exactly; rotated copies (Penrose)
@@ -492,7 +506,7 @@ off) and a `straps` colour. Growth output is
 with colours as palette keys; strokes with `w0`/`w1` > 0 are drawn as tapered
 filled outlines.
 
-Layer params: `style`, `filigree`, `turns`, `detail`, `leaves`, `seed`,
+Layer params: `style`, `filigree`, `turns`, `detail`, `leaves`, `organic`, `seed`,
 `margin`, `ground`, `lineWidth`.
 
 - `vine` — the original green vine, gold buds, rumi leaves.
@@ -509,7 +523,7 @@ Layer params: `style`, `filigree`, `turns`, `detail`, `leaves`, `seed`,
   with narrow dark leaves and double-teardrop marks as fillers.
 
 Controls: Style, Filigree (Spirals only), Turns (`islimiTurns`, 0.5–3),
-Detail (`islimiDetail`, 0.15–0.8, lower is busier), Leaves, Straps (hide the
+Detail (`islimiDetail`, 0.15–0.8, lower is busier), Organic, Leaves, Straps (hide the
 Hankin lines), Reshuffle (`islimiSeed`); App passes them to the canvas as one
 `islimi` object. SVG export writes `<g id="islimi">` (one path per colour per
 face class, dots as arcs) and the style ground in `<g id="fills">`.
@@ -589,7 +603,7 @@ All state lives in `App`. Key controls:
 | Fill → Regions | `zellijFill` | Hankin / Islimi: colour every region between the straps by shape class |
 | Type → Islimi | `motifType = 'islimi'` | Arabesque vines in every region, straps on top |
 | Style / Filigree | `islimiStyle`, `islimiFiligree` | Islimi look: Vine, Spirals (+ reversed taper), Vase, Blossom |
-| Turns / Detail / Leaves / Straps / Reshuffle | `islimiTurns`, `islimiDetail`, `islimiLeaves`, `islimiStraps`, `islimiSeed` | Islimi controls |
+| Turns / Detail / Organic / Leaves / Straps / Reshuffle | `islimiTurns`, `islimiDetail`, `islimiOrganic`, `islimiLeaves`, `islimiStraps`, `islimiSeed` | Islimi controls |
 | Engine | `engine` | Legacy draw path or the layer engine (identical output) |
 | Layers tab | `layerGraph`, `useStack` | Draw from a node graph of layers instead of the controls |
 | Render | `cutPaper` | Lines, or the motif as one solid cut-paper region |

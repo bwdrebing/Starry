@@ -80,7 +80,7 @@ export function buildDefaultStack(s) {
     stack.push({ id: 'islimi-faces', layer: 'arrange', params: { mode: 'gap', margin: 0.02 }, input: 'motif' })
     stack.push({ id: 'islimi', layer: 'islimi', params: {
       style: isl.style, filigree: isl.filigree, turns: isl.turns, detail: isl.detail,
-      leaves: isl.leaves, seed: isl.seed, ground: !s.zellijFill,
+      leaves: isl.leaves, organic: isl.organic, seed: isl.seed, ground: !s.zellijFill,
     } })
   }
   return stack

@@ -144,6 +144,7 @@ export const LAYER_UI = {
       { key: 'filigree', label: 'Filigree', type: 'toggle', default: false, when: p => p.style === 'bamboo' },
       { key: 'turns', label: 'Turns', type: 'range', min: 0.5, max: 3, step: 0.25, default: 1.5 },
       { key: 'detail', label: 'Detail', type: 'range', min: 0.15, max: 0.8, step: 0.05, default: 0.22 },
+      { key: 'organic', label: 'Organic', type: 'range', min: 0, max: 1, step: 0.05, default: 0.6 },
       { key: 'leaves', label: 'Leaves', type: 'toggle', default: true, when: p => p.style === 'vine' || p.style === 'blossom' },
       { key: 'ground', label: 'Ground', type: 'toggle', default: true, when: p => p.style === 'vase' || p.style === 'blossom' },
       { key: 'seed', label: 'Seed', type: 'range', min: 1, max: 50, step: 1, default: 1 },

@@ -887,6 +887,34 @@ test.describe('regions and islimi', () => {
     await page.waitForTimeout(400)
     expect(await canvasSnapshot(page)).toMatchSnapshot('islimi-graph-488-vase.png')
   })
+
+  test('layers graph — islimi on Hankin centres keeps clear of the bands', async ({ page }) => {
+    await page.goto('/?stack=1&engine=layers')
+    await waitForRender(page)
+    await page.evaluate(() => {
+      const g = { nodes: [
+        { id: 't', layer: 'tiles', params: { view: 'none' }, visible: true, from: null, x: 0, y: 0 },
+        { id: 'h', layer: 'hankin', params: { theta: 0.94, thick: true, overlap: true, bandWidth: 0.2 }, visible: true, from: { node: 't', port: 'tiles' }, x: 1, y: 0 },
+        { id: 'i', layer: 'islimi', params: { style: 'vine' }, visible: true, from: { node: 'h', port: 'centres' }, x: 2, y: 0 },
+      ] }
+      localStorage.setItem('starry.graph', JSON.stringify(g))
+    })
+    await page.reload()
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await page.waitForTimeout(400)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('islimi-graph-488-centres.png')
+  })
+
+  test('islimi — Organic 0 gives perfect curves', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await islimiMotif(page)
+    await setRange(page, '#islimi-organic-slider', 0)
+    await page.waitForTimeout(400)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('islimi-488-organic-0.png')
+  })
 })
 
 // ── Self-similar subdivision tilings ────────────────────────────────────────

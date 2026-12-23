@@ -69,16 +69,61 @@ function bezier(p0, p1, p2, p3, n) {
 
 // ── Growth in one face ──────────────────────────────────────────────────────
 
+// Hand-drawn irregularity ("Organic"). A wobble bends a spiral away from the
+// perfect curve: its radius breathes with two slow random waves and a slight
+// oval squash, its tightness varies, and it coils a little faster or slower
+// along the way. Everything fades in from the outer end, so the entry point
+// and direction (where a stem joins) stay exact, and the radius never exceeds
+// the nominal one, so a spiral still fits the disc it was given.
+const NO_WOBBLE = { k: 1.25, angle: s => s, radius: () => 1 }
+function makeWobble(rng, org) {
+  if (!(org > 0)) return NO_WOBBLE
+  const f1 = 1.2 + rng() * 1.6, p1 = rng() * 2 * Math.PI
+  const f2 = 2.6 + rng() * 2.4, p2 = rng() * 2 * Math.PI
+  const sq = (rng() - 0.5) * 0.3 * org, sp = rng() * Math.PI
+  const amp = 0.1 * org
+  const pace = (rng() - 0.5) * 0.5 * org
+  const fade = s => Math.min(1, s / 0.12)
+  return {
+    k: 1.25 + (rng() - 0.5) * 0.5 * org,
+    // Uneven pace: s + pace·s(1−s) keeps both ends fixed.
+    angle: s => s + pace * s * (1 - s),
+    radius: (s, a) => {
+      const w = amp * (0.6 * Math.sin(2 * Math.PI * f1 * s + p1) + 0.4 * Math.sin(2 * Math.PI * f2 * s + p2)) +
+        sq * Math.cos(2 * (a - sp))
+      // w ∈ [−(amp+|sq|), amp+|sq|], so the factor stays in (1 − 2(amp+|sq|), 1].
+      return 1 + fade(s) * (w - amp - Math.abs(sq))
+    },
+  }
+}
+
+// A polyline nudged sideways by a slow random wave that vanishes at both
+// ends (amplitude `amp`, world units), so stems meander without moving
+// their joins.
+function meander(pts, amp, rng) {
+  if (!(amp > 0) || pts.length < 3) return pts
+  const f = 0.6 + rng() * 1.1, ph = rng() * 2 * Math.PI
+  const n = pts.length - 1
+  return pts.map((p, i) => {
+    if (i === 0 || i === n) return p
+    const a = pts[i - 1], b = pts[i + 1]
+    const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1
+    const t = i / n
+    const o = amp * Math.sin(Math.PI * t) ** 2 * Math.sin(2 * Math.PI * f * t + ph)
+    return [p[0] - dy / l * o, p[1] + dx / l * o]
+  })
+}
+
 // Spiral polyline coiling inward from radius ro at angle a0, turning `turns`
 // times in direction `chir` (+1 / −1). Returns points and unit tangents.
-function spiralPoints(c, ro, a0, chir, turns) {
+function spiralPoints(c, ro, a0, chir, turns, wob = NO_WOBBLE) {
   const n = Math.max(32, Math.round(turns * 56))
   const pts = [], tans = []
   const span = turns * 2 * Math.PI
   for (let i = 0; i <= n; i++) {
     const s = i / n
-    const a = a0 + chir * s * span
-    const r = ro * Math.pow(1 - 0.86 * s, 1.25)
+    const a = a0 + chir * wob.angle(s) * span
+    const r = ro * Math.pow(1 - 0.86 * s, wob.k) * wob.radius(s, a)
     pts.push([c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)])
   }
   for (let i = 0; i <= n; i++) {
@@ -91,7 +136,7 @@ function spiralPoints(c, ro, a0, chir, turns) {
 
 // Asymmetric rumi leaf from base q along unit u, length len, max half-width w,
 // curling sideways by `curl` (signed fraction of length).
-function leafOutline(q, u, len, w, curl, n = 14) {
+function leafOutline(q, u, len, w, curl, n = 14, edge = null) {
   const nx = -u[1], ny = u[0]
   const centre = [], half = []
   for (let i = 0; i <= n; i++) {
@@ -107,8 +152,12 @@ function leafOutline(q, u, len, w, curl, n = 14) {
     const dx = r[0] - p[0], dy = r[1] - p[1], l = Math.hypot(dx, dy) || 1
     const mx = -dy / l, my = dx / l
     // The outer side (away from the curl) swells more: the rumi split-leaf look.
-    const hl = half[i] * (curl >= 0 ? 0.7 : 1.15)
-    const hr = half[i] * (curl >= 0 ? 1.15 : 0.7)
+    // `edge` ({ amp, f, ph }) ripples each side independently: hand-cut lobes.
+    const t = i / n
+    const rl = edge ? 1 + edge.amp * Math.sin(2 * Math.PI * edge.f * t + edge.ph) : 1
+    const rr = edge ? 1 + edge.amp * Math.sin(2 * Math.PI * edge.f * 1.3 * t + edge.ph * 1.7) : 1
+    const hl = half[i] * (curl >= 0 ? 0.7 : 1.15) * rl
+    const hr = half[i] * (curl >= 0 ? 1.15 : 0.7) * rr
     left.push([centre[i][0] + mx * hl, centre[i][1] + my * hl])
     right.push([centre[i][0] - mx * hr, centre[i][1] - my * hr])
   }
@@ -117,15 +166,15 @@ function leafOutline(q, u, len, w, curl, n = 14) {
 
 // Equal-angle (logarithmic) spiral, as in Wong et al.'s "bamboo spirals":
 // r = ro·e^(−bθ), coiling from ro down to 8 % of it over `turns`.
-function logSpiralPoints(c, ro, a0, chir, turns) {
+function logSpiralPoints(c, ro, a0, chir, turns, wob = NO_WOBBLE) {
   const n = Math.max(32, Math.round(turns * 56))
   const span = turns * 2 * Math.PI
   const b = Math.log(1 / 0.08) / span
   const pts = [], tans = []
   for (let i = 0; i <= n; i++) {
-    const th = (i / n) * span
-    const r = ro * Math.exp(-b * th)
-    const a = a0 + chir * th
+    const s = i / n, th = s * span
+    const a = a0 + chir * wob.angle(s) * span
+    const r = ro * Math.exp(-b * th * wob.k / 1.25) * wob.radius(s, a)
     pts.push([c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)])
   }
   for (let i = 0; i <= n; i++) {
@@ -214,7 +263,12 @@ export const ISLIMI_STYLES = {
 //   shapes:  { pts, fill, stroke }   — closed outlines (leaves, petals, drops);
 //   dots:    { x, y, r, color }.
 export function growFace(face, opts, rng) {
-  const { margin, gap, turns, detail, leaves, minR, style = 'vine', filigree = false } = opts
+  const { margin, gap, turns, detail, leaves, minR, style = 'vine', filigree = false, organic = 0 } = opts
+  // Irregularity draws from its own stream, so Organic reshapes curves
+  // without moving where elements grow.
+  const wrng = opts.wrng ?? rng
+  const wob = () => makeWobble(wrng, organic)
+  const leafEdge = () => organic > 0 ? { amp: 0.12 * organic, f: 0.7 + wrng() * 0.8, ph: wrng() * 2 * Math.PI } : null
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
   for (const [x, y] of face) {
     if (x < minX) minX = x; if (x > maxX) maxX = x
@@ -307,15 +361,19 @@ export function growFace(face, opts, rng) {
       const ro = R * (kind === 'main' ? 0.55 : kind === 'side' ? 0.8 : 0.75)
       const tn = kind === 'tendril' ? Math.min(turns, 1.25) : turns
       if (style === 'bamboo') {
-        const sp = logSpiralPoints(c, ro, a0, chir, tn)
+        const sp = logSpiralPoints(c, ro, a0, chir, tn, wob())
         const wo = Math.min(W * (ro / R0) * 2.2, ro * 0.16), wi = wo * 0.12
         out.strokes.push({ pts: sp.pts, w0: filigree ? wi : wo, w1: filigree ? wo * 0.9 : wi, color: 'stem' })
         out.dots.push({ x: sp.pts[sp.pts.length - 1][0], y: sp.pts[sp.pts.length - 1][1], r: (filigree ? wo : wi * 2.2) * 0.6, color: 'bud' })
         addAnchors(sp.pts, sp.tans, chir)
         return { entry: sp.pts[0], dir: sp.tans[0], ro, w: filigree ? wi : wo, sp }
       }
-      const sp = spiralPoints(c, ro, a0, chir, tn)
-      out.strokes.push({ pts: sp.pts, w0: 0, w1: 0, color: 'stem' })
+      const sp = spiralPoints(c, ro, a0, chir, tn, wob())
+      // Organic vines swell at the outer end and thin into the coil, like a
+      // brush stroke; at 0 they stay even hairlines.
+      const tw = style === 'vine' ? organic * W * (kind === 'main' ? 0.75 : 0.55) : 0
+      // `hair` keeps the hairline underneath, so small growths never vanish.
+      out.strokes.push({ pts: sp.pts, w0: tw, w1: tw * 0.25, color: 'stem', hair: true })
       out.dots.push({ x: sp.pts[sp.pts.length - 1][0], y: sp.pts[sp.pts.length - 1][1], r: sp.budR, color: 'bud' })
       addAnchors(sp.pts, sp.tans, chir)
       return { entry: sp.pts[0], dir: sp.tans[0], ro, w: 0, sp }
@@ -369,7 +427,7 @@ export function growFace(face, opts, rng) {
   }
 
   // Stem from anchor `best` to a node's entry; null if it would not fit.
-  const stemWidth = () => (style === 'bamboo' ? W * 0.9 : style === 'blossom' ? W * 0.5 : 0)
+  const stemWidth = () => (style === 'bamboo' ? W * 0.9 : style === 'blossom' ? W * 0.5 : style === 'vine' ? organic * W * 0.5 : 0)
   const makeStem = (best, node, R, strict) => {
     const S = node.entry, d0 = node.dir, P = best.p
     let t = best.t
@@ -377,10 +435,14 @@ export function growFace(face, opts, rng) {
     const L = Math.hypot(S[0] - P[0], S[1] - P[1])
     if (!(L > 1e-6) || L > (strict ? 3 : 2.5) * R0) return null
     const arm = strict ? 0.4 * L : 0.45 * L + 0.1 * node.ro
-    const pl = bezier(P, [P[0] + t[0] * arm, P[1] + t[1] * arm], [S[0] - d0[0] * arm, S[1] - d0[1] * arm], S, strict ? 24 : 16)
-    const ok = strict ? freeOf(pl, margin * 0.5, P, Math.min(0.45 * L, 1.5 * R + gap)) : clearOf(pl, margin * 0.5)
-    if (!ok) return null
+    const raw = bezier(P, [P[0] + t[0] * arm, P[1] + t[1] * arm], [S[0] - d0[0] * arm, S[1] - d0[1] * arm], S, strict ? 24 : 16)
+    // Organic stems meander; if the wavy one does not fit, the smooth one may.
+    const wavy = meander(raw, organic * 0.1 * L, wrng)
+    const fits = pl => strict ? freeOf(pl, margin * 0.5, P, Math.min(0.45 * L, 1.5 * R + gap)) : clearOf(pl, margin * 0.5)
+    const pl = wavy !== raw && fits(wavy) ? wavy : raw
+    if (pl === raw && !fits(raw)) return null
     const w = stemWidth()
+    if (style === 'vine') return { pts: pl, w0: w, w1: w * 0.45, color: 'stem', hair: true }
     return { pts: pl, w0: w, w1: style === 'bamboo' ? Math.max(node.w, w * 0.4) : w, color: 'stem' }
   }
 
@@ -398,7 +460,7 @@ export function growFace(face, opts, rng) {
       // Vine: the main spiral's free outer end finishes in a leaf.
       if (style === 'vine' && leaves && node.sp) {
         const S = node.sp.pts[0], d0 = node.sp.tans[0]
-        const leaf = leafOutline(S, [-d0[0], -d0[1]], node.ro * 0.45, node.ro * 0.13, chir * 0.18)
+        const leaf = leafOutline(S, [-d0[0], -d0[1]], node.ro * 0.45, node.ro * 0.13, chir * 0.18, 14, leafEdge())
         if (clearOf(leaf.outline, margin * 0.6)) {
           out.shapes.push({ pts: leaf.outline, fill: 'leafFill', stroke: 'leafStroke' })
           carvePolyline(leaf.outline)
@@ -481,7 +543,7 @@ export function growFace(face, opts, rng) {
       // out; if that does not fit, try it straighter, then smaller.
       const ur = [(p[0] - best.p[0]) / bd, (p[1] - best.p[1]) / bd]
       const ts = best.t[0] * ur[0] + best.t[1] * ur[1] >= 0 ? 1 : -1
-      const curl = (rng() < 0.5 ? 1 : -1) * (narrow ? 0.08 : 0.12 + 0.12 * rng())
+      const curl = (rng() < 0.5 ? 1 : -1) * (narrow ? 0.08 : 0.12 + 0.12 * rng()) * (1 + 0.5 * organic * (wrng() - 0.5))
       let placed = null
       for (let s = 0; s < 12 && !placed; s++) {
         const lean = [0.55, 0.2, -0.15][s % 3]
@@ -490,7 +552,7 @@ export function growFace(face, opts, rng) {
         const ul = Math.hypot(ux, uy) || 1
         const u = [ux / ul, uy / ul]
         const len = (bd + d * 0.85) * shrink, w = d * (narrow ? 0.42 : 0.7) * shrink
-        const leaf = leafOutline(best.p, u, len, w, curl)
+        const leaf = leafOutline(best.p, u, len, w, curl, 14, leafEdge())
         const ok = clearOf(leaf.outline, margin * 0.6) && leaf.outline.every(([x, y], j) => {
           if (j < 3 || j > leaf.outline.length - 4) return true
           const v = fieldAt(x, y) // −∞: inside the outline margin, already checked above
@@ -526,7 +588,7 @@ export function growFace(face, opts, rng) {
         }
       } else {
         // Hook: a short spiral whose outer end carries a teardrop.
-        const sp = spiralPoints(c, d * 0.75, a, ch, 0.85)
+        const sp = spiralPoints(c, d * 0.75, a, ch, 0.85, wob())
         parts.push({ stroke: { pts: sp.pts, w0: 0, w1: 0, color: 'stem' } })
         const S = sp.pts[0], t0 = sp.tans[0]
         parts.push({ pts: teardrop([S[0] - t0[0] * d * 0.2, S[1] - t0[1] * d * 0.2], [-t0[0], -t0[1]], d * 0.18, d * 0.55), fill: 'leafFill', stroke: null })
@@ -577,16 +639,19 @@ let faceCacheOpts = ''
 // one growth per translation class of faces, placed at every copy.
 export function growIslimi(faces, opts = {}) {
   const refLen = faces.refLen ?? 1
-  const { seed = 1, turns = 1.5, detail = 0.22, leaves = true, margin = 0.03 } = opts
+  const { seed = 1, turns = 1.5, detail = 0.22, leaves = true, margin = 0.03, organic = 0.6 } = opts
   const style = ISLIMI_STYLES[opts.style] ? opts.style : 'vine'
   const filigree = !!opts.filigree
   const gap = 0.05 * refLen
-  const growOpts = { margin: margin * refLen, gap, turns, detail, leaves, minR: 0.045 * refLen, style, filigree }
+  // Centre faces carry `cover`, the strand half-width over their outline;
+  // grow clear of it as well as of the margin.
+  const cover = faces.cover ?? 0
+  const growOpts = { margin: margin * refLen + cover, gap, turns, detail, leaves, minR: 0.045 * refLen, style, filigree, organic }
 
   // Growth depends only on the options and the face outline relative to the
   // reference length, so the cache survives pan/zoom and tiling changes of
   // the same scale.
-  const optsKey = JSON.stringify([seed, turns, detail, leaves, margin, style, filigree, refLen])
+  const optsKey = JSON.stringify([seed, turns, detail, leaves, margin, cover, style, filigree, organic, refLen])
   if (optsKey !== faceCacheOpts || faceCache.size > 20000) {
     faceCache = new Map()
     faceCacheOpts = optsKey
@@ -599,7 +664,7 @@ export function growIslimi(faces, opts = {}) {
     let local = faceCache.get(key)
     if (local === undefined) {
       const rel = shift(face.pts, -origin[0], -origin[1])
-      local = growFace(rel, growOpts, mulberry32(hashString(`${seed}:${key}`)))
+      local = growFace(rel, { ...growOpts, wrng: mulberry32(hashString(`${seed}:${key}:organic`)) }, mulberry32(hashString(`${seed}:${key}`)))
       faceCache.set(key, local)
     }
     if (!local) continue
@@ -636,8 +701,9 @@ function stampLayers(local, pal) {
   const hair = new Map(), fills = new Map(), shapeGroups = new Map(), dots = new Map()
   const push = (m, k, v) => { let a = m.get(k); if (!a) m.set(k, a = []); a.push(v) }
   for (const s of local.strokes) {
-    if (s.w0 === 0 && s.w1 === 0) push(hair, s.color, { pts: s.pts, closed: false })
-    else push(fills, s.color, loop(taperedOutline(s.pts, s.w0, s.w1)))
+    const thin = s.w0 === 0 && s.w1 === 0
+    if (thin || s.hair) push(hair, s.color, { pts: s.pts, closed: false })
+    if (!thin) push(fills, s.color, loop(taperedOutline(s.pts, s.w0, s.w1)))
   }
   for (const s of local.shapes) push(shapeGroups, `${s.fill}|${s.stroke ?? ''}`, loop(s.pts))
   for (const d of local.dots) push(dots, d.color, { circle: [d.x, d.y, d.r] })
