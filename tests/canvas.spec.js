@@ -1063,6 +1063,31 @@ test.describe('kufic labyrinth', () => {
   })
 })
 
+test.describe('tiling menu thumbnails', () => {
+  // Thumbnails render in the background (one per task) and are cached, so
+  // reopening the Tiling tab redraws them from the cache straight away.
+  const inkOf = (page, title) => page.locator(`.tiling-thumb-item[title="${title}"] canvas`).evaluate(el => {
+    const d = el.getContext('2d').getImageData(0, 0, el.width, el.height).data
+    let n = 0
+    for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++
+    return n
+  })
+
+  test('thumbnails fill in and survive reopening the tab', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await openTab(page, 0)
+    const titles = ['1-Uniform: 6³ — Hexagonal', 'Girih: Decagons & Bowties', 'Subdivision: Squares — random depth']
+    for (const t of titles) await expect.poll(() => inkOf(page, t), { timeout: 15000 }).toBeGreaterThan(500)
+    const before = await Promise.all(titles.map(t => inkOf(page, t)))
+    await page.locator('.drawer-tab').nth(0).click()   // close
+    await page.waitForTimeout(200)
+    await page.locator('.drawer-tab').nth(0).click()   // reopen
+    const after = await Promise.all(titles.map(t => inkOf(page, t)))
+    expect(after).toEqual(before)
+  })
+})
+
 // ── Layer engine ──────────────────────────────────────────────────────────────
 // The Layers render path must draw exactly what the legacy path draws, so
 // these compare against the legacy baselines. `npm run test:layers` runs the

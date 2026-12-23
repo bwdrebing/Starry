@@ -14,6 +14,7 @@ Two tiling systems are supported:
 
 **Uniform / Archimedean tilings** (`src/AntwerpCanvas.jsx`)
 - Configurations are string-encoded (e.g. `'6-3/m30/r(h1)'`) and parsed by the `@hhogg/antwerp` library via `toShapes()`.
+- Always import `toShapes` from `src/antwerp.js`, never from the package. That wrapper patches antwerp's `Group` at load: `addShape` de-duplication, `addLineSegments` and `connectLineSegments` were quadratic in tile count (the default tiling took ~6.5 s to build at 1280×800, the triangular one ~160 s in Node) and now use 1 px centroid grids with the same comparisons, so output is byte-identical. It also mutes a leftover debug `console.log` inside `toShapes`.
 - Each shape is an array of 2D vertex coordinates (canvas pixels).
 
 **Quasi-periodic tilings** (`src/penrose.js`)
@@ -438,6 +439,7 @@ React's value tracker swallows, so it does not change state (e.g.
 - A `requestAnimationFrame` loop calls `drawHankin()` every frame when animated.
 - All mutable props are mirrored into refs so the rAF callback always sees current values without re-subscribing.
 - Polygon colours are looked up by side-count (triangles, squares, hexagons, etc.) from `PALETTE`; quasi-periodic rhombuses are coloured by the angular-step difference between the two multigrid families that produced them.
+- **Tiling menu thumbnails** (`src/TilingThumbnail.jsx`) are drawn once per session into offscreen canvases and cached by config + size; the grid unmounts on every tab switch, so a reopen is just `drawImage`. Uncached thumbnails render one per `setTimeout` task, visible ones first (IntersectionObserver), so opening the menu never blocks.
 - **Export SVG** calls `getHankinSegments()` to collect all segment data and serialises it directly to an SVG `<path>` string.
 
 ### 9a. Layer engine (`src/layers/`)
@@ -569,6 +571,8 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 | `src/dual.js` | Dual tilings of the uniform tilings (Laves and k-uniform duals) |
 | `src/subdivide.js` | Self-similar subdivision tilings (Penrose, square, triangle) with mixed depth, plus the T-junction conforming pass |
 | `src/AntwerpCanvas.jsx` | Canvas component, rAF loop, Antwerp tiling, SVG export |
+| `src/antwerp.js` | `toShapes` wrapper: fixes antwerp's quadratic tile building, mutes its debug log |
+| `src/TilingThumbnail.jsx` | Cached, lazily rendered tiling-menu thumbnails |
 | `src/App.jsx` | Root component, all UI controls and state |
 | `src/StarryCanvas.jsx` | Decorative starfield background canvas |
 
