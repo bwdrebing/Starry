@@ -9,8 +9,11 @@
 // separate: begin a new path (and fill / stroke) for each entry. Translucent
 //   strokes that overlap look different drawn one by one, so a motif that has
 //   always been drawn that way keeps it.
-// style: { color, screenWidth (px, divided by the view scale), cap, join,
-//   dash (px), rule: 'nonzero' | 'evenodd', exportColor }
+// style: { color, screenWidth (px, divided by the view scale) or width
+//   (world units, e.g. Kufic corridors), cap, join, miterLimit, dash (px),
+//   rule: 'nonzero' | 'evenodd', exportColor }
+// clip: closed paths the op is clipped to (nonzero), e.g. Kufic corridors
+//   kept inside each tile's frame.
 // group: SVG group id for export (e.g. 'fills', 'under', 'over', 'centre').
 // screenOnly: guides and marks that the SVG export leaves out.
 // svgSeparate: one <path> per entry in the SVG (pen plotters), even where the
@@ -45,9 +48,10 @@ function tracePath(ctx, p) {
 
 function applyStyle(ctx, s, scale) {
   if (s.color) { ctx.strokeStyle = s.color; ctx.fillStyle = s.color }
-  ctx.lineWidth = (s.screenWidth ?? 1) / scale
+  ctx.lineWidth = s.width ?? (s.screenWidth ?? 1) / scale
   ctx.lineCap = s.cap ?? 'butt'
   ctx.lineJoin = s.join ?? 'miter'
+  if (s.miterLimit) ctx.miterLimit = s.miterLimit
   ctx.setLineDash(s.dash ? s.dash.map(d => d / scale) : [])
 }
 
@@ -58,6 +62,11 @@ export function renderCanvas(ctx, ops, scale) {
     const s = op.style ?? {}
     ctx.save()
     applyStyle(ctx, s, scale)
+    if (op.clip) {
+      ctx.beginPath()
+      for (const p of op.clip) tracePath(ctx, p)
+      ctx.clip()
+    }
     const rule = s.rule ?? 'nonzero'
     if (op.kind === 'fillStroke') {
       for (const p of op.paths) {
@@ -105,6 +114,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 export function renderSVG(ops, scale) {
   const out = []
   let open = null
+  let clips = 0
   for (const op of ops) {
     if (op.screenOnly) continue
     const g = op.group ?? null
@@ -116,6 +126,14 @@ export function renderSVG(ops, scale) {
     const s = op.style ?? {}
     const rule = ` fill-rule="${s.rule === 'evenodd' ? 'evenodd' : 'nonzero'}"`
     const split = op.separate || op.svgSeparate
+    const width = s.width ?? (s.screenWidth ?? 1) / scale
+    let clipEnd = null
+    if (op.clip) {
+      const id = `clip-${++clips}`
+      out.push(`    <clipPath id="${id}"><path d="${op.clip.map(pathData).join(' ')}"/></clipPath>`)
+      out.push(`    <g clip-path="url(#${id})">`)
+      clipEnd = '    </g>'
+    }
     if (op.kind === 'fill') {
       const color = esc(s.exportColor ?? s.color ?? '#000')
       const ds = split ? op.paths.map(pathData) : [op.paths.map(pathData).join(' ')]
@@ -123,17 +141,19 @@ export function renderSVG(ops, scale) {
     } else if (op.kind === 'fillStroke') {
       for (const p of op.paths) {
         out.push(p.stroke
-          ? `    <path d="${pathData(p)}" fill="${esc(p.fill)}" stroke="${esc(p.stroke)}" stroke-width="${f((s.screenWidth ?? 1) / scale)}"/>`
+          ? `    <path d="${pathData(p)}" fill="${esc(p.fill)}" stroke="${esc(p.stroke)}" stroke-width="${f(width)}"/>`
           : `    <path d="${pathData(p)}" fill="${esc(p.fill)}" stroke="none"/>`)
       }
     } else {
       const color = esc(s.exportColor ?? '#000')
-      const attrs = `fill="none" stroke="${color}" stroke-width="${f((s.screenWidth ?? 1) / scale)}"` +
+      const attrs = `fill="none" stroke="${color}" stroke-width="${f(width)}"` +
         (s.cap && s.cap !== 'butt' ? ` stroke-linecap="${s.cap}"` : '') +
-        (s.join && s.join !== 'miter' ? ` stroke-linejoin="${s.join}"` : '')
+        (s.join && s.join !== 'miter' ? ` stroke-linejoin="${s.join}"` : '') +
+        (s.miterLimit ? ` stroke-miterlimit="${s.miterLimit}"` : '')
       const ds = split ? op.paths.map(pathData) : [op.paths.map(pathData).join(' ')]
       for (const d of ds) out.push(`    <path d="${d}" ${attrs}/>`)
     }
+    if (clipEnd) out.push(clipEnd)
   }
   if (open) out.push('  </g>')
   return out.join('\n')

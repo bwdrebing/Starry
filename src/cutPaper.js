@@ -137,7 +137,14 @@ export function buildCutRegion(polylines, halfWidth, { eps = 1e-3, miterLimit = 
   const contours = []
   walks.forEach((walk, i) => {
     const d = i === outer ? Math.max(halfWidth, outerHalfWidth) : halfWidth
-    const c = offsetWalk(walk, d, miterLimit, areas[i] > 0)
+    // A tree's walk goes down and back along every edge, so its area is zero
+    // up to rounding: count it as an outer walk, not a bounded face.
+    let per = 0
+    for (let j = 0; j < walk.length; j++) {
+      const p = walk[j], q = walk[(j + 1) % walk.length]
+      per += Math.hypot(q[0] - p[0], q[1] - p[1])
+    }
+    const c = offsetWalk(walk, d, miterLimit, areas[i] > eps * per)
     if (c) contours.push(c)
   })
   return contours

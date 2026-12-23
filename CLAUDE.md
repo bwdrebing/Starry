@@ -266,7 +266,7 @@ joins points on tile edges, so strands flow from tile to tile.
 - **Export** — `getEdgeTruchetSVG` emits plain Béziers as `C` path commands,
   ribbons / gapped strands as polylines and stub dots as `<circle>`s.
 
-The canvas takes `motifType` (`'hankin'` | `'rosette'` | `'celtic'` | `'truchet'` | `'edge'`) and `edgePoints`,
+The canvas takes `motifType` (`'hankin'` | `'rosette'` | `'celtic'` | `'truchet'` | `'edge'` | `'kufic'`) and `edgePoints`,
 `edgeSeed`, `edgeStyle` (`'line'` | `'ribbon'`), `edgeWidth`, `edgeWeave`. The
 vertex Truchet (`truchet` / `squareTruchet` configs) is untouched; Hankin
 output is unchanged (parquet handles are hidden while Edge arcs is active).
@@ -304,7 +304,44 @@ Taprats), built from the Hankin edge rays so straps leave every edge midpoint at
   centreline (gapped under crossings) go through the same path. Star fill
   follows Hankin geometry, so its control is hidden while Rosette is active.
 
-### 7. Motif extras (quick wins from the Dec 2026 motif research)
+### 6c. Kufic labyrinth (`src/kufic.js`)
+
+Motif → Type → **Kufic**: a square-Kufic maze in every tile. Every tile is
+filled with ink and ground-coloured corridors are carved into it. Corridor and
+ink band are both half a cell wide, and the lattice is never warped, so widths
+stay equal everywhere (BD rejected warped spoke/ring grids for this reason).
+
+- **Cells** — one cell size per tiling, `s = referenceEdgeLength / k` (Cells
+  slider, 2–12, default 5). Each tile packs undistorted squares: a cell is kept
+  when its centre is inside the tile and at least `0.75 s` (Frame on) or
+  `0.5 s` (Frame off) from every edge. Frame off makes the ink band across a
+  shared edge `s/2`, like every other band. Corridors are clipped to a mitred
+  inset of the tile (`0.5 s` / `0.25 s`).
+- **Lattice choice** — per tile class (translates share a class: key is the
+  sorted vertex list relative to the vertex centroid), every edge direction
+  mod 90° × four half-cell offsets is tried; most cells wins. *Global* lattice
+  instead uses one axis-aligned lattice through the origin so corridors line up
+  across tiles.
+- **Maze** — seeded DFS with a straightness bias (Straight, default 0.8).
+  *Symmetric* prefers lattices whose cell set is invariant under the two
+  mirrors (D2), a half turn or one mirror, and carves whole orbits. Quarter
+  turns are deliberately excluded: a C4 maze on a small grid is a swastika. A
+  union-find keeps the corridors a forest, so the ink is always one piece
+  (cut paper depends on it). Edges are chained into polylines through
+  degree-2 cells; lone cells draw as an `s/2` square.
+- **Glyphs** — *Repeat* stamps one maze per class (cached); *Vary* (and Global)
+  seed per tile from the centroid. Reshuffle changes the seed (default 1).
+- **Ink** (Style) — gold or each tile's palette colour.
+- **Outline** (Style) — None, Line (black, a twelfth of a cell) or Band (black,
+  `kuficOutlineWidth` cells wide, centred on every tile edge; 0.5 matches a
+  corridor). Drawn over the corridors; not part of the cut-paper region.
+- **Cut paper** — the ink is the paper: tile outlines plus reversed corridor
+  outlines from `buildCutRegion` (dead ends pushed out `s/4` to mimic square
+  caps). Cut-paper Width / Frame controls are hidden for Kufic.
+  `buildCutRegion` treats near-zero-area walks (a tree's down-and-back walk)
+  as outer walks; before, they could be shrunk away as bounded faces.
+- **SVG** — ink paths, then corridors in a `clip-path` group.
+- **Layer engine** (`src/layers/kuficLayer.js`) — layer `kufic` (Tiles → Strands), a graph node and a Motif choice in the default stack. Both render paths draw the same `kuficPaint()` ops, so legacy and Layers are pixel-identical. Strands carry the corridor polylines (`halfWidth` s/4), tile outlines as `centrelines`, corridor spines as `bandSpines` (so the **Bands** output is the corridors, one band face per corridor run) and a `cutRegion()` override that cut paper uses as-is. Graph presets: *Kufic in Hankin gaps* (Hankin thick → Gaps → Kufic, frame off, 9 cells) and *Carved Kufic* (Kufic → Bands → gilt sunk bevel).
 
 ### 7. Cut-paper render (`src/cutPaper.js`)
 
@@ -419,7 +456,7 @@ The draw path is being replaced by a stack of layers (plan: "Starry layer pipeli
 - **Types** (`types.js`): `Tiles` (today's shapes array + `refLen`, `depth`, memoised `edges` / `boundary`), `Strands` (Hankin's `under` / `over` / `center` segment lists, Celtic polylines, edge-arc Béziers + dots, `halfWidth`, lazy un-gapped `centrelines` for the arrangement, and lazy `cutLines` for cut paper: the centrelines for thin strands, both band boundary lines woven with zero gap for banded ones, matching the legacy path since #69), `Faces` (`{ pts, area, cls }`, positive area; `cls` groups congruent faces by decreasing area), `Paint` (ops). `makeTiles(shapes, { refLen })` registers the length with `setReferenceEdgeLength`, so every motif measures widths in the root's unit at any depth.
 - **Adapters** (`adapters.js`) wrap the motifs without touching them, with one options object instead of 20 positional arguments: `hankinSegments(shapes, o)`, `starPolygons`, `drawHankinMotif`, `celticOptions`; layer converters `hankinStrands`, `celticStrands`, `edgeArcStrands`, `tileEdgeStrands`, `arrange(strands, { mode: 'gap' | 'centre', margin, boundary })` and `facesToTiles(faces)` (recursion: faces → tiles, `cleanFace`d, depth + 1, root refLen).
 - **Engine** (`engine.js`): a layer is `{ id, input, output, volatile?, key?, run, paint? }`; a stack is `[{ id, layer, params, visible, input? }]`. Each entry reads the nearest earlier output of its input type. Results are cached per entry under (input result id, layer id, `keyOf(params)`): pan/zoom re-run nothing, a param change re-runs that layer and its readers, a volatile layer (parquet `fn`) adds the frame time to its key. Hidden layers still feed the next one. `keyOf` hashes plain data by value, Sets sorted, arrays over 64 items (geometry) by identity.
-- **Built-in layers** (`builtin.js`): `tiles` (paints the Tiling view), `guides`, `hankin` (also Rosette, star fill, lacería), `celtic` (regions, break marks), `edge`, `tile-edges`, `arrange`, `faces-to-tiles`, `cut-paper`. Their paint reproduces the legacy calls one for one (Hankin strokes each segment separately, Celtic one round-capped path, …), which is what keeps the paths pixel-identical.
+- **Built-in layers** (`builtin.js`): `tiles` (paints the Tiling view), `guides`, `hankin` (also Rosette, star fill, lacería), `celtic` (regions, break marks), `edge`, `kufic`, `tile-edges`, `arrange`, `faces-to-tiles`, `cut-paper`. Their paint reproduces the legacy calls one for one (Hankin strokes each segment separately, Celtic one round-capped path, …), which is what keeps the paths pixel-identical.
 - **Default stack** (`defaultStack.js`) turns the drawer's props into a stack; it returns `null` for the vertex Truchet tilings and Hankin's debug overlay, which still draw on the legacy path.
 - **Paint and renderers** (`paint.js`): ops are `{ kind: 'stroke' | 'fill' | 'fillStroke', paths, separate, style, group, screenOnly, svgSeparate }` with paths `{ pts, closed }` / `{ bez }` / `{ circle }`; widths in screen pixels. `renderCanvas(ctx, ops, scale)` and `renderSVG(ops, scale)` (one `<g id>` per group, screen-only guides left out, strokes in `exportColor`).
 - **Graph editor** (Layers tab, `src/GraphPanel.jsx`; model in `src/layers/graph.js`; layer controls in `src/layers/catalogue.js` `LAYER_UI`): Draw → *Graph* renders a node graph instead of the Motif / Style controls (and switches the engine to Layers). A graph is `{ nodes: [{ id, layer, params, visible, x, y, from: { node, port } | null }] }`. Nodes have **named outputs** (`outputsOf`): the tiling has *Tiles* and *Edges* (tile outlines as strands), Hankin / Celtic / Edge arcs have *Strands*, *Gaps* and *Centres* (faces); fills, outlines and cut paper only paint. Each node has at most one input; *Shapes* (Gaps / Centres) plug straight into a motif's Tiles input and turn into tiles on the wire (`accepts`). Wiring: tap an output, then an input (incompatible inputs dim, cycles are refused); the pending bar also offers a new node already plugged in; tapping a wired input unplugs it. Drag a node by its header; Tidy = `autoLayout` (columns by depth). `compileGraph(graph)` → `{ stack, problems }`: one engine entry per node in dependency order (`entry.input` names its source), plus hidden helper entries shared per port (`<id>~edges` tile-edges, `<id>~gaps|centres` arrange with the motif's `gapMargin` param, `…~tiles` faces-to-tiles). Unplugged nodes and their readers are left out and flagged (red border, message in the inspector); the rest still draws. The canvas recompiles only when wiring or params change, not on node moves. `GRAPH_PRESETS` compile to exactly the old linear `PRESETS` (unit-tested), so their snapshots are unchanged. Saved in `localStorage['starry.graph']`; `?stack=1` starts in Graph mode. Type language (`src/TypeIcon.jsx`): Tiles blue hexagon / square plug, Strands gold crossing / round plug, Shapes teal star / diamond plug, Paint coral brush. The canvas injects the current tiling into the `tiles` layer (`customStack` prop). Extra layers: `face-fill` (faces by class, `z: -1` so it paints under strands; the engine sorts paint by `entry.z ?? def.z ?? 0`, stable) and `face-outline`; strand layers take `color` / `lineWidth`.
@@ -430,6 +467,7 @@ The draw path is being replaced by a stack of layers (plan: "Starry layer pipeli
   - `band-pattern` — rope twist, plait or inline (curved / angular, outlined or single line), laid in each band's arc-length frame (`spineFrame`) and clipped to the band face, so the weave carries over (the face already stops at the over band). Each band fits a whole number of repeats, so φ ≡ 0 at every end and strands meet up across bends; bands shorter than half a repeat carry the strands straight. Internal crossings follow #54's plait rule.
   - Presets: `bevel`, `gilt`, `rope`, `celtic-plait`. Guilloché and Greek-key / scroll frets from the ornament ideas doc were dropped in #62 for looks and are not ported.
   - `paint.js`: a `fillStroke` path without a `stroke` colour only fills.
+  - `paint.js` also takes `style.width` (world units, overrides the screen width), `style.miterLimit`, and `op.clip` (closed paths, nonzero) on both renderers; SVG writes the clip as a `<clipPath>` and wraps the op in a clipped `<g>`.
 - **Testing**: `npm run test:layers` runs the whole snapshot suite on the Layers path against the same baselines; the `layer engine` describe block covers the toggle. Engine and adapter unit tests are in `src/layers/*.test.js`.
 
 ### 10. UI (`src/App.jsx`)
@@ -466,6 +504,7 @@ All state lives in `App`. Key controls:
 | Per side | `perSideTheta`, `sideThetaDeg` | Separate θ per polygon class |
 | Guides | `showTilingGuide`, `showAmbo` | Tiling outlines on/off; midpoint (ambo) lines |
 | Regions | `regionFill` | Celtic and Edge arcs: two-colour faces |
+| Cells / Straight / Frame / Symmetric / Glyphs / Lattice / Reshuffle / Ink | `kuficCells`, `kuficStraight`, `kuficFrame`, `kuficSymmetric`, `kuficVary`, `kuficGlobal`, `kuficSeed`, `kuficInk`, `kuficOutline`, `kuficOutlineWidth` | Kufic labyrinth controls |
 | Engine | `engine` | Legacy draw path or the layer engine (identical output) |
 | Layers tab | `layerGraph`, `useStack` | Draw from a node graph of layers instead of the controls |
 | Render | `cutPaper` | Lines, or the motif as one solid cut-paper region |
@@ -530,6 +569,7 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 | `src/spiral.js` | Spiral Truchet arcs: polyline sampling and spiral-boundary occlusion |
 | `src/celtic.js` | Celtic knot motif: medial-graph pieces, weave trimming, breaklines, random/symmetric breaks |
 | `src/rosette.js` | Lee rosettes in regular 7+-gons: shoulder/petal construction, offset bands, polyline weave |
+| `src/kufic.js` | Kufic labyrinth: packed square cells per tile, symmetric maze carve, clipped corridors |
 | `src/edgeTruchet.js` | Edge-arc Truchet for any tiling: edge points, matchings, Bézier arcs, ribbons, weave |
 | `src/cutPaper.js` | Cut-paper render: centreline network → one mitred region (planar faces + offset) |
 | `src/penrose.js` | Quasi-periodic tiling via de Bruijn multigrid |
