@@ -17,6 +17,7 @@ import { getCelticPolylines, getCelticRegions } from '../celtic.js'
 import { getEdgeTruchetGeometry } from '../edgeTruchet.js'
 import { facesFromSegments, segmentsFromPolylines, cleanFace } from '../geom/index.js'
 import { makeTiles, makeStrands, makeFaces, insetFaces, sampleBezier } from './types.js'
+import { strapRuns, bandFaces } from '../bands.js'
 
 // ── Options ─────────────────────────────────────────────────────────────────
 
@@ -83,7 +84,7 @@ export function celticOptions(o) {
 export function hankinStrands(tiles, o) {
   const h = withDefaults(o)
   const { underSegs, overSegs, centerSegs } = hankinSegments(tiles.shapes, h)
-  return makeStrands({
+  const strands = makeStrands({
     under: underSegs, over: overSegs, center: centerSegs,
     halfWidth: h.thick ? h.bandWidth * tiles.refLen / 2 : 0,
     source: h.rosetteQ != null ? 'rosette' : 'hankin', refLen: tiles.refLen,
@@ -92,7 +93,20 @@ export function hankinStrands(tiles, o) {
       const t = hankinSegments(tiles.shapes, { ...h, thick: false, overlap: false, overlapGap: 0, center: false })
       return [...t.underSegs, ...t.overSegs]
     },
+    cutLines: () => {
+      if (!h.thick) return strands.centrelines
+      const t = hankinSegments(tiles.shapes, { ...h, overlap: true, overlapGap: 0, center: false })
+      return [...t.underSegs, ...t.overSegs]
+    },
+    // The lacería centrelines are the band spines: cut where a band passes
+    // under, ending on the over band's outline.
+    bands: () => {
+      const hw = h.bandWidth * tiles.refLen / 2
+      const segs = centerSegs?.length ? centerSegs : hankinSegments(tiles.shapes, { ...h, center: true }).centerSegs
+      return { spines: strapRuns(segs, tiles.refLen * 1e-3), stopAt: hw }
+    },
   })
+  return strands
 }
 
 export function celticStrands(tiles, o) {
@@ -102,6 +116,16 @@ export function celticStrands(tiles, o) {
     halfWidth: opts.ribbon ? opts.width * tiles.refLen / 2 : 0,
     source: 'celtic', refLen: tiles.refLen,
     centreline: () => getCelticPolylines(tiles.shapes, { ...opts, ribbon: false, gap: 0 }),
+    cutLines: () => getCelticPolylines(tiles.shapes, { ...opts, gap: 0 }),
+    // Line mode trims the centreline at gap·L from the over strand's
+    // centreline: widen it by the half-width so it stops on the over ribbon.
+    bands: () => {
+      const g = opts.width / 2 + opts.gap
+      return {
+        spines: getCelticPolylines(tiles.shapes, { ...opts, ribbon: false, gap: g }),
+        stopAt: g * tiles.refLen,
+      }
+    },
   })
   s.regions = () => getCelticRegions(tiles.shapes, opts)
   return s
@@ -116,10 +140,28 @@ export function edgeArcStrands(tiles, o) {
     dots.push(...g.dots)
   }
   const k = o.k ?? 1
+  const spacing = tiles.refLen / (k + 1)
   return makeStrands({
     beziers, polylines, dots,
-    halfWidth: o.style === 'ribbon' ? (o.width ?? 0.5) * tiles.refLen / (k + 1) / 2 : 0,
+    halfWidth: o.style === 'ribbon' ? (o.width ?? 0.5) * spacing / 2 : 0,
+    // Ribbon centrelines, cut where they pass under (the weave hides an
+    // under strand within the over ribbon's half-width plus 0.06 spacing).
+    bands: () => {
+      const spines = []
+      for (const g of getEdgeTruchetGeometry(tiles.shapes, { ...o, bandCentre: true })) spines.push(...g.polys)
+      return { spines, stopAt: ((o.width ?? 0.5) / 2 + 0.06) * spacing }
+    },
     source: 'edge', refLen: tiles.refLen,
+    // Ribbons: both outlines, woven with zero gap. Lines: the centrelines.
+    cutLines: () => {
+      if (o.style !== 'ribbon') return null
+      const out = []
+      for (const g of getEdgeTruchetGeometry(tiles.shapes, { ...o, weaveGap: 0 })) {
+        for (const B of g.beziers) out.push(sampleBezier(B))
+        out.push(...g.polys)
+      }
+      return out
+    },
     centreline: () => {
       const out = []
       for (const g of getEdgeTruchetGeometry(tiles.shapes, { ...o, style: 'line', centerline: true })) {
@@ -149,9 +191,15 @@ export function tileEdgeStrands(tiles) {
 //                  them continues across faces (and runs under the strands).
 //   mode 'gap':    centre faces inset by the strands' half-width plus
 //                  margin·refLen; the space strictly between strands.
+//   mode 'band':   the faces inside the bands (bands.js), one per band
+//                  piece, each carrying its spine. Empty for thin strands.
 export function arrange(strands, { boundary = [], mode = 'gap', margin = 0, eps = null } = {}) {
   const refLen = strands.refLen ?? 1
   const e = eps ?? refLen * 1e-4
+  if (mode === 'band') {
+    const { spines, stopAt } = strands.bandSpines
+    return makeFaces(bandFaces(spines, strands.halfWidth, { eps: refLen * 1e-3, stopAt }), { refLen, kind: 'band' })
+  }
   const segs = segmentsFromPolylines([...strands.centrelines, ...boundary], e)
   const faces = makeFaces(facesFromSegments(segs, e), { refLen })
   if (mode !== 'gap') return faces
@@ -168,7 +216,7 @@ export function facesToTiles(faces, { refLen = faces.refLen, depth = (faces.dept
   const shapes = []
   for (const f of faces.faces) {
     const pts = cleanFace(f.pts, e)
-    if (pts) shapes.push([pts, { face: true, cls: f.cls, depth }])
+    if (pts) shapes.push([pts, { face: true, cls: f.cls, depth, ...(f.spine ? { band: true } : {}) }])
   }
   return makeTiles(shapes, { refLen, depth })
 }
