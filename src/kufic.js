@@ -29,6 +29,7 @@
 import { referenceEdgeLength } from './hankin.js'
 import { buildCutRegion } from './cutPaper.js'
 import { tileFill } from './palette.js'
+import { fillOp, strokeOp, loop, polyline, renderCanvas, renderSVG } from './layers/paint.js'
 
 export const KUFIC_INK = '#e3bd5f'
 export const KUFIC_GROUND = '#1b2248'
@@ -415,95 +416,54 @@ function cellSquare(p, u, s) {
     [p[0] + (a * u[0] + b * w[0]) * h, p[1] + (a * u[1] + b * w[1]) * h])
 }
 
-function addPoly(path, pts) {
-  path.moveTo(pts[0][0], pts[0][1])
-  for (let i = 1; i < pts.length; i++) path.lineTo(pts[i][0], pts[i][1])
-  path.closePath()
-}
 
-// Draws the motif: ink-filled tiles, then corridors stroked in the ground
-// colour, clipped to each tile's inset. inkFor(shape) picks the ink colour.
-export function drawKufic(ctx, shapes, opts, inkFor = () => KUFIC_INK) {
+// Paint ops for the motif (see layers/paint.js), shared by the legacy draw
+// path and the layer engine so both draw the same pixels: ink-filled tiles
+// (one fill per ink colour), then corridors stroked in the ground colour at
+// half a cell and clipped to each tile's inset, then the optional outline.
+// inkFor(shape) picks the ink colour.
+export function kuficPaint(shapes, opts, inkFor = () => KUFIC_INK) {
   const geom = getKuficGeometry(shapes, opts)
-  if (!geom.length) return
-  const inks = new Map()
-  for (const g of geom) {
-    const col = inkFor(g.shape)
-    if (!inks.has(col)) inks.set(col, new Path2D())
-    addPoly(inks.get(col), g.verts)
-  }
-  ctx.save()
-  for (const [col, path] of inks) { ctx.fillStyle = col; ctx.fill(path) }
-  const clip = new Path2D(), lines = new Path2D(), dots = new Path2D()
-  let any = false
-  for (const g of geom) {
-    if (!g.clip) continue
-    any = true
-    addPoly(clip, g.clip)
-    for (const { pts } of g.lines) {
-      if (pts.length === 1) { addPoly(dots, cellSquare(pts[0], g.u, g.s)); continue }
-      lines.moveTo(pts[0][0], pts[0][1])
-      for (let i = 1; i < pts.length; i++) lines.lineTo(pts[i][0], pts[i][1])
-    }
-  }
-  if (any) {
-    ctx.clip(clip)
-    ctx.strokeStyle = KUFIC_GROUND
-    ctx.fillStyle = KUFIC_GROUND
-    ctx.lineWidth = geom[0].s / 2
-    ctx.lineCap = 'square'
-    ctx.lineJoin = 'miter'
-    ctx.miterLimit = 4
-    ctx.stroke(lines)
-    ctx.fill(dots)
-  }
-  ctx.restore()
-  const ow = outlineWidth(opts, geom[0].s)
-  if (ow > 0) {
-    const edges = new Path2D()
-    for (const g of geom) addPoly(edges, g.verts)
-    ctx.save()
-    ctx.strokeStyle = KUFIC_OUTLINE
-    ctx.lineWidth = ow
-    ctx.lineJoin = 'miter'
-    ctx.miterLimit = 10
-    ctx.stroke(edges)
-    ctx.restore()
-  }
-}
-
-const f = n => n.toFixed(3)
-const polyD = pts => 'M' + pts.map(p => `${f(p[0])},${f(p[1])}`).join('L') + 'Z'
-
-// SVG fragment: ink paths, then clipped corridors.
-export function getKuficSVG(shapes, opts, inkFor = () => KUFIC_INK) {
-  const geom = getKuficGeometry(shapes, opts)
-  if (!geom.length) return ''
-  const inks = new Map()
-  for (const g of geom) {
-    const col = inkFor(g.shape)
-    inks.set(col, (inks.get(col) ?? '') + polyD(g.verts))
-  }
-  let clip = '', lines = '', dots = ''
-  for (const g of geom) {
-    if (!g.clip) continue
-    clip += polyD(g.clip)
-    for (const { pts } of g.lines) {
-      if (pts.length === 1) dots += polyD(cellSquare(pts[0], g.u, g.s))
-      else lines += 'M' + pts.map(p => `${f(p[0])},${f(p[1])}`).join('L')
-    }
-  }
+  if (!geom.length) return []
   const s = geom[0].s
-  return `
-  <defs><clipPath id="kufic-clip"><path d="${clip}"/></clipPath></defs>
-  <g id="kufic-ink" stroke="none">
-${[...inks].map(([col, d]) => `    <path fill="${col}" d="${d}"/>`).join('\n')}
-  </g>
-  <g id="kufic-corridors" clip-path="url(#kufic-clip)">
-    <path fill="none" stroke="${KUFIC_GROUND}" stroke-width="${f(s / 2)}" stroke-linecap="square" stroke-linejoin="miter" d="${lines}"/>
-    <path fill="${KUFIC_GROUND}" stroke="none" d="${dots}"/>
-  </g>${outlineWidth(opts, s) > 0 ? `
-  <path id="kufic-outline" fill="none" stroke="${KUFIC_OUTLINE}" stroke-width="${f(outlineWidth(opts, s))}" stroke-linejoin="miter" stroke-miterlimit="10" d="${geom.map(g => polyD(g.verts)).join('')}"/>` : ''}`
+  const inks = new Map()
+  for (const g of geom) {
+    const col = inkFor(g.shape)
+    if (!inks.has(col)) inks.set(col, [])
+    inks.get(col).push(loop(g.verts))
+  }
+  const ops = [...inks].map(([col, paths]) => fillOp(paths, { color: col, exportColor: col }, { group: 'kufic-ink' }))
+  const clip = [], lines = [], dots = []
+  for (const g of geom) {
+    if (!g.clip) continue
+    clip.push(loop(g.clip))
+    for (const { pts } of g.lines) {
+      if (pts.length === 1) dots.push(loop(cellSquare(pts[0], g.u, g.s)))
+      else lines.push(polyline(pts))
+    }
+  }
+  if (clip.length) {
+    const ground = { color: KUFIC_GROUND, exportColor: KUFIC_GROUND }
+    ops.push(strokeOp(lines, { ...ground, width: s / 2, cap: 'square', join: 'miter', miterLimit: 4 },
+      { clip, group: 'kufic-corridors' }))
+    if (dots.length) ops.push(fillOp(dots, ground, { clip, group: 'kufic-corridors' }))
+  }
+  const ow = outlineWidth(opts, s)
+  if (ow > 0) {
+    ops.push(strokeOp(geom.map(g => loop(g.verts)),
+      { color: KUFIC_OUTLINE, exportColor: KUFIC_OUTLINE, width: ow, join: 'miter', miterLimit: 10 },
+      { group: 'kufic-outline' }))
+  }
+  return ops
+}
+
+export function drawKufic(ctx, shapes, opts, inkFor = () => KUFIC_INK, scale = 1) {
+  renderCanvas(ctx, kuficPaint(shapes, opts, inkFor), scale)
+}
+
+// SVG fragment for the legacy export (the engine path renders kuficPaint itself).
+export function getKuficSVG(shapes, opts, inkFor = () => KUFIC_INK, scale = 1) {
+  return '\n' + renderSVG(kuficPaint(shapes, opts, inkFor), scale)
 }
 
 // Cut paper: the ink is the paper. Returns { tiles, corridors, dots, s } for

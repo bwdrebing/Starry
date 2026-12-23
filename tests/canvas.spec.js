@@ -1153,6 +1153,23 @@ async function pickPreset(page, id) {
 }
 
 test.describe('layer graph editor', () => {
+  test('4.8.8 — Kufic in the gaps between Hankin bands', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await pickPreset(page, 'kufic-gaps')
+    await expect(page.locator(`${CANVAS}[data-engine="layers"]`)).toHaveCount(1)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-488-kufic-gaps.png')
+  })
+
+  test('Penrose — carved Kufic (gilt bevel sunk into the corridors)', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Quasi-periodic: 5-fold (Penrose P3)')
+    await pickPreset(page, 'kufic-carved')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-penrose-kufic-carved.png')
+  })
+
   test('girih — Hankin in the gaps between Hankin bands', async ({ page }) => {
     await page.goto('/')
     await waitForRender(page)

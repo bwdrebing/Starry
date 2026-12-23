@@ -310,7 +310,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
         tension: celticTensionRef.current, gap: celticGapRef.current,
       },
       breaks: celticBreaksRef.current, regionFill: ex.regionFill,
-      edge: edgeOptsRef.current, rev: cutRevRef.current,
+      edge: edgeOptsRef.current, rev: cutRevRef.current, kufic: kuficOptsRef.current,
       hideTiling: ex.hideTiling, showAmbo: ex.showAmbo,
     })
   }, [])
@@ -506,7 +506,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
         ctx.lineWidth = 1.5 / scale
         drawCeltic(ctx, shapesRef.current, celticOpts(performance.now() / 1000, animSpeedRef.current))
       } else if (showMotifRef.current && motifTypeRef.current === 'kufic') {
-        drawKufic(ctx, shapesRef.current, kuficOptsRef.current, kuficInkFor(kuficOptsRef.current))
+        drawKufic(ctx, shapesRef.current, kuficOptsRef.current, kuficInkFor(kuficOptsRef.current), scale)
       } else if (showMotifRef.current && motifTypeRef.current === 'edge') {
         // Edge-arc Truchet strands
         if (ex.regionFill) {
@@ -1105,7 +1105,7 @@ ${renderSVG(ops, scale)}
     <path d="${loopsToSVG(centres)}" fill="${CELTIC_REGION_COLORS[0]}"/>`
         }
       } else if (showMotifRef.current && motifTypeRef.current === 'kufic') {
-        fillContent = getKuficSVG(shapes, kuficOptsRef.current, kuficInkFor(kuficOptsRef.current))
+        fillContent = getKuficSVG(shapes, kuficOptsRef.current, kuficInkFor(kuficOptsRef.current), scale)
       } else if (showMotifRef.current && motifTypeRef.current === 'edge') {
         const { paths, dots } = getEdgeTruchetSVG(shapes, edgeOptsRef.current)
         if (extrasRef.current.regionFill) {
