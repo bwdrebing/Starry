@@ -10,7 +10,8 @@
     "test": "playwright test",
     "test:update": "playwright test --update-snapshots",
     "prepare": "git config core.hooksPath .githooks",
-    "test:unit": "vitest run"
+    "test:unit": "vitest run",
+    "test:layers": "STARRY_ENGINE=layers playwright test"
   },
   "dependencies": {
     "@hhogg/antwerp": "^3.0.6",
