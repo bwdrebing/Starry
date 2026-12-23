@@ -1,5 +1,5 @@
 import { useEffect, useRef, useCallback, forwardRef, useImperativeHandle } from 'react'
-import toShapes from '@hhogg/antwerp/lib/cjs/toShapes'
+import toShapes from './antwerp'
 import { pointInPolygon } from './geom/index.js'
 import { createEngine } from './layers/engine.js'
 import { builtinRegistry } from './layers/builtin.js'
