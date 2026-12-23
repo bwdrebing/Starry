@@ -10,8 +10,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { LAYER_UI, setParam } from './layers/catalogue.js'
 import {
   GRAPH_LAYERS, GRAPH_PARAMS, GRAPH_PRESETS, MOTIF_LAYERS, NODE_GAP_X, NODE_GAP_Y, NODE_W, TYPE_LABEL,
-  accepts, autoLayout, canConnect, connect, disconnect, inputOf, makeNode, nodeHeight, outputsOf,
-  readersOf, removeNode, tilingOf, updateNode, withTiling,
+  accepts, autoLayout, canConnect, connect, disconnect, exportGraph, importGraph, inputOf, makeNode,
+  nodeHeight, outputsOf, readersOf, removeNode, tilingOf, updateNode, withTiling,
 } from './layers/graph.js'
 import { Control } from './LayerControls.jsx'
 import { Plug, TYPE_COLOR, TypeIcon } from './TypeIcon.jsx'
@@ -30,12 +30,32 @@ function nodeType(layer) {
   return outs.length ? outs[0].type : (LAYER_UI[layer]?.output ?? 'paint')
 }
 
+// A file name for an exported graph: tiling + local date and time.
+function graphFileName(tilingName) {
+  const d = new Date()
+  const p = n => String(n).padStart(2, '0')
+  const stamp = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`
+  const slug = (tilingName ?? '').split('—').pop().normalize('NFKD').replace(/[^\w]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase()
+  return `starry-graph${slug ? `-${slug}` : ''}-${stamp}.json`
+}
+
+function downloadText(text, filename) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 0)
+}
+
 function wirePath(x1, y1, x2, y2) {
   const dx = Math.max(36, Math.abs(x2 - x1) / 2)
   return `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`
 }
 
-export default function GraphPanel({ graph, onGraphChange, useGraph, onUseGraphChange, problems, error, tilingName, tilingScale, tilingGrid }) {
+export default function GraphPanel({ graph, onGraphChange, useGraph, onUseGraphChange, problems, error, tilingName, tilingConfig, tilingScale, tilingGrid }) {
   const [selected, setSelected] = useState(null)
   const [pending, setPending] = useState(null)       // { node, port } waiting for an input
   const [adding, setAdding] = useState(false)
@@ -43,6 +63,8 @@ export default function GraphPanel({ graph, onGraphChange, useGraph, onUseGraphC
   const drag = useRef(null)
   const area = useRef(null)
   const [reveal, setReveal] = useState(null)        // node id to scroll into view
+  const [fileNote, setFileNote] = useState(null)    // { error?, text } after an import
+  const fileInput = useRef(null)
 
   useEffect(() => {
     if (!reveal) return
@@ -54,6 +76,27 @@ export default function GraphPanel({ graph, onGraphChange, useGraph, onUseGraphC
   const pos = n => (dragPos && dragPos.id === n.id ? { ...n, x: dragPos.x, y: dragPos.y } : n)
 
   const change = g => { onGraphChange(g); onUseGraphChange(true) }
+
+  // ── Files ─────────────────────────────────────────────────────────────────
+  const exportFile = () => {
+    downloadText(exportGraph(graph, tilingConfig, tilingName), graphFileName(tilingName))
+    setFileNote(null)
+  }
+  const importFile = async e => {
+    const file = e.target.files?.[0]
+    e.target.value = ''                 // so picking the same file again still fires
+    if (!file) return
+    try {
+      const { graph: g, dropped } = importGraph(await file.text())
+      change(tilingOf(g) ? g : withTiling(g, tilingOf(graph)))
+      setSelected(null); setPending(null); setAdding(false)
+      setFileNote(dropped > 0
+        ? { error: true, text: `Opened ${file.name}, but left out ${dropped} node${dropped > 1 ? 's' : ''} this version doesn’t know.` }
+        : null)
+    } catch (err) {
+      setFileNote({ error: true, text: err.message })
+    }
+  }
 
   // ── Wiring ────────────────────────────────────────────────────────────────
   const pendingOut = pending && outputsOf(byId.get(pending.node)?.layer).find(o => o.port === pending.port)
@@ -163,7 +206,12 @@ export default function GraphPanel({ graph, onGraphChange, useGraph, onUseGraphC
         </select>
         <button id="graph-tidy" className="graph-btn" onClick={() => onGraphChange(autoLayout(graph))} title="Tidy the layout">Tidy</button>
         <button id="add-node" className="graph-btn" onClick={() => { setAdding(a => !a); setPending(null) }}>+ Node</button>
+        <button id="graph-export" className="graph-btn" onClick={exportFile} title="Save this graph as a file">Export</button>
+        <button id="graph-import" className="graph-btn" onClick={() => fileInput.current?.click()} title="Open a saved graph file">Import</button>
+        <input id="graph-import-file" ref={fileInput} type="file" accept=".json,application/json" hidden onChange={importFile} />
       </div>
+
+      {fileNote && <div className="layer-error" role="alert" onClick={() => setFileNote(null)}>{fileNote.text}</div>}
 
       {error && <div className="layer-error" role="alert">{error}</div>}
 

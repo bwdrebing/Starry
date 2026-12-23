@@ -1003,7 +1003,7 @@ export default function App() {
                 ? <div className="layer-hint">Layer stacks aren't available on the Truchet tilings yet.</div>
                 : <GraphPanel graph={layerGraph} onGraphChange={setLayerGraph}
                     useGraph={useStack && engine === 'layers'} onUseGraphChange={chooseUseStack}
-                    tilingName={tilingShortLabel(currentTiling.label)} tilingScale={tilingScale} tilingGrid={tilingGrid}
+                    tilingName={tilingShortLabel(currentTiling.label)} tilingConfig={currentTiling.config} tilingScale={tilingScale} tilingGrid={tilingGrid}
                     problems={graphProblems} error={useStack && !compiledGraph.problems.size ? stackError : null} />
             )}
 

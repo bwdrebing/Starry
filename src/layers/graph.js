@@ -331,3 +331,34 @@ export const tilingOf = graph => graph.nodes.find(n => n.layer === 'tiles')?.par
 export function withTiling(graph, config) {
   return { ...graph, nodes: graph.nodes.map(n => n.layer === 'tiles' ? { ...n, params: { ...n.params, config } } : n) }
 }
+
+// ── Files ─────────────────────────────────────────────────────────────────
+// A graph saved to disk: the nodes plus a small header, so a file can be told
+// apart from any other JSON. The Tiling node always carries its config, so
+// opening the file brings back the tiling it was made on.
+export const GRAPH_FILE_KIND = 'starry-layer-graph'
+export const GRAPH_FILE_VERSION = 1
+
+export function exportGraph(graph, tilingConfig = null, name = null) {
+  const g = tilingOf(graph) || !tilingConfig ? graph : withTiling(graph, tilingConfig)
+  const file = {
+    kind: GRAPH_FILE_KIND, version: GRAPH_FILE_VERSION,
+    ...(name ? { name } : {}),
+    nodes: g.nodes.map(({ id, layer, visible, params, from, x, y }) => ({ id, layer, visible, params, from, x, y })),
+  }
+  return JSON.stringify(file, null, 2)
+}
+
+// Parse a saved graph file (or a bare { nodes } graph, as kept in
+// localStorage). Throws an Error whose message can be shown as is.
+export function importGraph(text) {
+  let data
+  try { data = JSON.parse(text) } catch { throw new Error('That file isn’t a saved graph (not JSON).') }
+  if (!data || typeof data !== 'object') throw new Error('That file isn’t a saved graph.')
+  if (data.kind != null && data.kind !== GRAPH_FILE_KIND) throw new Error('That file isn’t a saved graph.')
+  if (Number(data.version) > GRAPH_FILE_VERSION) throw new Error('That graph was saved by a newer version of Starry.')
+  const graph = sanitizeGraph(data)
+  if (!graph) throw new Error('That graph has no Tiling node, so there is nothing to draw.')
+  const dropped = (Array.isArray(data.nodes) ? data.nodes.length : 0) - graph.nodes.length
+  return { graph, name: typeof data.name === 'string' ? data.name : null, dropped }
+}
