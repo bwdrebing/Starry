@@ -13,7 +13,7 @@ import { buildCutRegion, boundaryEdges, tileEdges, contoursToPath, fillContours,
 import { wantsRosette, leeClassicTheta } from './rosette'
 import { generateMultigrid } from './penrose'
 import { generateGirih } from './girih'
-import { getSubgrid } from './subgrid'
+import { getSubgrid } from './subtile'
 import { generateDualTiling, DUAL_PREFIX } from './dual'
 import { generateSubdivision, SUB_COLORS } from './subdivide'
 import { drawKufic, getKuficSVG, getKuficCutContours, kuficInkFor } from './kufic'
@@ -64,7 +64,7 @@ function downloadSVG(svg) {
   URL.revokeObjectURL(url)
 }
 
-const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSize = 48, mode = 'tiling', theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, showMotif = true, parquetDirection = 'none', thetaMin = Math.PI / 4, thetaMax = Math.PI / 4, radius = 1, parquetFunction = 'wave-ltr', animSpeed = 1, onTileClick = null, selectedTileIdx = -1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, onParquetParamChange = null, skip = 0, truchetSpiral = 0, motifType = 'hankin', celticRibbon = true, celticWidth = 0.18, celticTension = 0.66, celticGap = 0.04, edgePoints = 1, edgeSeed = 1, edgeStyle = 'line', edgeWidth = 0.5, edgeWeave = false, subDepth = 2, starFill = false, laceria = false, hideTiling = false, showAmbo = false, thetaBySides = null, regionFill = false, onSideCounts = null, rosetteQ = 1, cutPaper = false, cutWidth = 0.1, cutFrame = DEFAULT_CUT_FRAME, engine = 'legacy', zellijFill = false, islimi = null, customStack = null, onStackError = null, viewShiftY = 0, kuficCells = 5, kuficFrame = true, kuficSymmetric = false, kuficStraight = 0.8, kuficSeed = 1, kuficVary = false, kuficGlobal = false, kuficInk = 'gold', kuficOutline = 'none', kuficOutlineWidth = 0.5 }, ref) {
+const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSize = 48, mode = 'tiling', theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, showMotif = true, parquetDirection = 'none', thetaMin = Math.PI / 4, thetaMax = Math.PI / 4, radius = 1, parquetFunction = 'wave-ltr', animSpeed = 1, onTileClick = null, selectedTileIdx = -1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, onParquetParamChange = null, skip = 0, truchetSpiral = 0, motifType = 'hankin', celticRibbon = true, celticWidth = 0.18, celticTension = 0.66, celticGap = 0.04, edgePoints = 1, edgeSeed = 1, edgeStyle = 'line', edgeWidth = 0.5, edgeWeave = false, subDepth = 2, starFill = false, laceria = false, hideTiling = false, showAmbo = false, thetaBySides = null, regionFill = false, onSideCounts = null, rosetteQ = 1, cutPaper = false, cutWidth = 0.1, cutFrame = DEFAULT_CUT_FRAME, engine = 'legacy', zellijFill = false, islimi = null, customStack = null, onStackError = null, onStackNotes = null, viewShiftY = 0, kuficCells = 5, kuficFrame = true, kuficSymmetric = false, kuficStraight = 0.8, kuficSeed = 1, kuficVary = false, kuficGlobal = false, kuficInk = 'gold', kuficOutline = 'none', kuficOutlineWidth = 0.5 }, ref) {
   const canvasRef = useRef(null)
   const allShapesRef = useRef([])
   const shapesRef = useRef([])
@@ -125,6 +125,8 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
   const islimiRef = useRef(islimi)
   const customStackRef = useRef(customStack)   // Layers tab stack, or null
   const onStackErrorRef = useRef(onStackError)
+  const stackNotesRef = useRef('{}')
+  const onStackNotesRef = useRef(onStackNotes)   // { entry id: why it had nothing to do }
   const stackErrorRef = useRef(null)
   const layerEngineRef = useRef(null)
   if (!layerEngineRef.current) layerEngineRef.current = createEngine(builtinRegistry())
@@ -388,8 +390,15 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
       // draw nothing and report it to the panel.
       let err = null
       try {
-        const { ops } = layerEngineRef.current.evaluate(layerStack, { time: now })
+        const { ops, results } = layerEngineRef.current.evaluate(layerStack, { time: now })
         renderCanvas(ctx, ops, scale)
+        const notes = {}
+        for (const r of results) if (r.layer === 'subtile' && r.value.problem) notes[r.slot] = r.value.problem
+        const key = JSON.stringify(notes)
+        if (key !== stackNotesRef.current) {
+          stackNotesRef.current = key
+          onStackNotesRef.current?.(notes)
+        }
       } catch (e) {
         err = e.message
       }
@@ -676,9 +685,10 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     engineModeRef.current = engine
     customStackRef.current = customStack
     onStackErrorRef.current = onStackError
+    onStackNotesRef.current = onStackNotes
     applyRadius()
     draw()
-  }, [zellijFill, islimi, starFill, laceria, hideTiling, showAmbo, thetaBySides, regionFill, onSideCounts, mode, theta, delta, debug, thick, overlap, overlapGap, bandWidth, showMotif, parquetDirection, thetaMin, thetaMax, radius, parquetFunction, animSpeed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale, onParquetParamChange, skip, truchetSpiral, motifType, celticRibbon, celticWidth, celticTension, celticGap, edgePoints, edgeSeed, edgeStyle, edgeWidth, edgeWeave, rosetteQ, cutPaper, cutWidth, cutFrame, engine, customStack, onStackError, kuficCells, kuficFrame, kuficSymmetric, kuficStraight, kuficSeed, kuficVary, kuficGlobal, kuficInk, kuficOutline, kuficOutlineWidth, applyRadius, draw])
+  }, [zellijFill, islimi, starFill, laceria, hideTiling, showAmbo, thetaBySides, regionFill, onSideCounts, mode, theta, delta, debug, thick, overlap, overlapGap, bandWidth, showMotif, parquetDirection, thetaMin, thetaMax, radius, parquetFunction, animSpeed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale, onParquetParamChange, skip, truchetSpiral, motifType, celticRibbon, celticWidth, celticTension, celticGap, edgePoints, edgeSeed, edgeStyle, edgeWidth, edgeWeave, rosetteQ, cutPaper, cutWidth, cutFrame, engine, customStack, onStackError, onStackNotes, kuficCells, kuficFrame, kuficSymmetric, kuficStraight, kuficSeed, kuficVary, kuficGlobal, kuficInk, kuficOutline, kuficOutlineWidth, applyRadius, draw])
 
   useEffect(() => {
     viewShiftRef.current = viewShiftY

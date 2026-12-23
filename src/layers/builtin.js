@@ -17,6 +17,7 @@ import {
 } from '../cutPaper.js'
 import { tilingViewColors, tileFill, CELTIC_REGION_COLORS } from '../palette.js'
 import { islimiLayer } from './islimi.js'
+import { subtile } from '../subtile.js'
 import { EMBELLISH_LAYERS } from './embellish.js'
 import { kuficLayer } from './kuficLayer.js'
 
@@ -40,16 +41,33 @@ export const tilesLayer = {
   id: 'tiles', input: 'none', output: 'tiles',
   key: p => `${p.shapes ? `#${objId(p.shapes)}` : ''}|${p.refLen ?? ''}|${p.view ?? ''}`,
   run: (_, p) => makeTiles(p.shapes, { refLen: p.refLen ?? null }),
-  paint(tiles, p) {
-    if (p.view !== 'tiling') return []
-    const paths = []
-    for (const [v, meta] of tiles.shapes) {
-      if (!v || v.length < 3) continue
-      const [fill, stroke] = tilingViewColors(v, meta)
-      paths.push({ pts: v, closed: true, fill, stroke })
-    }
-    return [{ kind: 'fillStroke', paths, style: { screenWidth: 1 } }]
+  paint: (tiles, p) => (p.view === 'tiling' ? paintTiles(tiles) : []),
+}
+
+function paintTiles(tiles) {
+  const paths = []
+  for (const [v, meta] of tiles.shapes) {
+    if (!v || v.length < 3) continue
+    const [fill, stroke] = tilingViewColors(v, meta)
+    paths.push({ pts: v, closed: true, fill, stroke })
+  }
+  return [{ kind: 'fillStroke', paths, style: { screenWidth: 1 } }]
+}
+
+// A vocabulary laid over the tiles (subtile.js). params: { fold, spacing,
+// cut, variant, view }. Its tiles are a tiling of their own: widths are
+// measured in their edges, not the guide's. Where the vocabulary doesn't fit,
+// the guide passes through unchanged and `problem` says why.
+export const subtileLayer = {
+  id: 'subtile', input: 'tiles', output: 'tiles',
+  run(tiles, p) {
+    const { shapes, problem } = subtile(tiles.shapes, {
+      fold: p.fold, spacing: p.spacing, cut: p.cut, variant: (p.variant ?? 1) - 1,
+    })
+    if (problem) return Object.create(tiles, { problem: { value: problem, enumerable: true } })
+    return makeTiles(shapes, { depth: tiles.depth })
   },
+  paint: (tiles, p) => (p.view === 'tiling' && !tiles.problem ? paintTiles(tiles) : []),
 }
 
 // Faint tile outlines and dashed midpoint (ambo) polygons.
@@ -253,7 +271,7 @@ export const cutPaperLayer = {
 }
 
 export const BUILTIN_LAYERS = [
-  tilesLayer, guidesLayer, hankinLayer, celticLayer, edgeArcsLayer, kuficLayer, tileEdgesLayer,
+  tilesLayer, subtileLayer, guidesLayer, hankinLayer, celticLayer, edgeArcsLayer, kuficLayer, tileEdgesLayer,
   arrangeLayer, facesToTilesLayer, faceFillLayer, faceOutlineLayer, cutPaperLayer,
   ...EMBELLISH_LAYERS, islimiLayer,
 ]

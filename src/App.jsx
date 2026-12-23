@@ -3,7 +3,7 @@ import StarryCanvas from './StarryCanvas'
 import AntwerpCanvas from './AntwerpCanvas'
 import TilingThumbnail from './TilingThumbnail'
 import GraphPanel from './GraphPanel'
-import { GRAPH_PRESETS, compileGraph, sanitizeGraph } from './layers/graph.js'
+import { GRAPH_PRESETS, compileGraph, sanitizeGraph, tilingOf, withTiling } from './layers/graph.js'
 import { VERTEX_COLORS } from './truchet'
 import { SQUARE_VERTEX_COLORS } from './squareTruchet'
 import './App.css'
@@ -91,6 +91,8 @@ const TILINGS = [
   { label: 'Quasi-periodic: 7-fold',                       config: 'penrose7' },
   { label: 'Quasi-periodic: 8-fold (Ammann-Beenker)',      config: 'penrose8' },
   { label: 'Quasi-periodic: 7-fold sub-grid (14-gons)',    config: 'subgrid7' },
+  { label: 'Quasi-periodic: 5-fold sub-grid (10-gons)',    config: 'subgrid5' },
+  { label: 'Quasi-periodic: 8-fold sub-grid (8-gons)',     config: 'subgrid8' },
   // ── Girih (Persian strapwork tiles) ──────────────────────────────────────
   { label: 'Girih: Decagons & Bowties',                    config: 'girih-db' },
   { label: 'Girih: Decagons, Hexagons & Bowties',          config: 'girih-dhb' },
@@ -142,7 +144,7 @@ TILINGS.push(...TILINGS
 
 export default function App() {
   const canvasRef = useRef(null)
-  const [tilingIndex, setTilingIndex] = useState(0)
+  const [tilingIndex, setTilingIndexState] = useState(0)
   const [motifType, setMotifType] = useState('hankin') // 'hankin' | 'rosette' | 'celtic' | 'truchet' | 'edge' | 'kufic' | 'islimi'
   const [showMotif, setShowMotif] = useState(true)
   const [thetaDeg, setThetaDeg] = useState(45)
@@ -217,6 +219,25 @@ export default function App() {
   // or params do, so dragging a node doesn't redraw the canvas.
   const graphKey = JSON.stringify(layerGraph.nodes.map(({ x, y, ...rest }) => rest)) // eslint-disable-line no-unused-vars
   const compiledGraph = useMemo(() => compileGraph(layerGraph), [graphKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  // What the canvas found out while drawing (a subtiling that doesn't fit),
+  // shown on the nodes next to the wiring problems.
+  const [stackNotes, setStackNotes] = useState({})
+  const graphProblems = useMemo(() => new Map([...Object.entries(stackNotes), ...compiledGraph.problems]),
+    [stackNotes, compiledGraph])
+
+  // The base tiling lives in two places that follow each other: the Tiling tab
+  // and the graph's Tiling node, so a saved graph or preset brings its own.
+  const setTilingIndex = index => {
+    setTilingIndexState(index)
+    setLayerGraph(g => withTiling(g, TILINGS[index].config))
+  }
+  const graphTiling = tilingOf(layerGraph)
+  const graphDraws = useStack && engine === 'layers'
+  useEffect(() => {
+    if (!graphDraws || !graphTiling) return
+    const index = TILINGS.findIndex(t => t.config === graphTiling)
+    if (index >= 0) setTilingIndexState(index)
+  }, [graphDraws, graphTiling])
   const chooseUseStack = on => {
     setUseStack(on)
     if (on) setEngine('layers')   // the stack only exists on the engine path
@@ -402,6 +423,56 @@ export default function App() {
     return () => clearTimeout(timer)
   }, [activeTab])
 
+  // The Tiling tab's controls; the graph's Tiling node shows the same ones.
+  const tilingScale = (
+    <>
+      <div className="prop-row">
+        <span className="prop-label">Scale</span>
+        <div className="prop-control">
+          <input id="radius-slider" type="range" min={0.05} max={1} step={0.05}
+            value={radius} onChange={e => setRadius(Number(e.target.value))} />
+        </div>
+        <span className="prop-value">{Math.round(radius * 100)}%</span>
+      </div>
+
+      {currentTiling.config.startsWith('sub-') && (
+        <div className="prop-row">
+          <span className="prop-label">Depth</span>
+          <div className="prop-control">
+            <input id="sub-depth-slider" type="range" min={0} max={4} step={1}
+              value={subDepth} onChange={e => setSubDepth(Number(e.target.value))} />
+          </div>
+          <span className="prop-value">{subDepth}</span>
+        </div>
+      )}
+    </>
+  )
+  const tilingGrid = TILING_GROUPS.map(group => {
+    const items = TILINGS
+      .map((t, i) => ({ ...t, index: i }))
+      .filter(t => t.label.startsWith(group.prefix))
+    if (items.length === 0) return null
+    return (
+      <div key={group.label} className="tiling-group">
+        <div className="tiling-group-label">{group.label}</div>
+        <div className="tiling-grid">
+          {items.map(({ config, label, index }) => (
+            <button
+              key={index}
+              ref={index === tilingIndex ? selectedTilingRef : null}
+              className={`tiling-thumb-item${index === tilingIndex ? ' selected' : ''}`}
+              onClick={() => setTilingIndex(index)}
+              title={label}
+            >
+              <TilingThumbnail configuration={config} size={72} />
+              <span className="tiling-thumb-label">{tilingShortLabel(label)}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    )
+  })
+
   const panelOpen = activeTab !== null
 
   // On narrow screens the drawer sits over the middle of the canvas: shift the
@@ -468,6 +539,7 @@ export default function App() {
           engine={engine}
           customStack={engine === 'layers' && useStack ? compiledGraph.stack : null}
           onStackError={setStackError}
+          onStackNotes={setStackNotes}
           cutPaper={cutPaper && !isAnyTruchet}
           cutWidth={cutWidth}
           cutFrame={cutFrame}
@@ -520,53 +592,11 @@ export default function App() {
             {/* ── TILING TAB ────────────────────────────────────────────── */}
             {activeTab === 'tiling' && (
               <>
-                <div className="prop-row">
-                  <span className="prop-label">Scale</span>
-                  <div className="prop-control">
-                    <input id="radius-slider" type="range" min={0.05} max={1} step={0.05}
-                      value={radius} onChange={e => setRadius(Number(e.target.value))} />
-                  </div>
-                  <span className="prop-value">{Math.round(radius * 100)}%</span>
-                </div>
-
-                {currentTiling.config.startsWith('sub-') && (
-                  <div className="prop-row">
-                    <span className="prop-label">Depth</span>
-                    <div className="prop-control">
-                      <input id="sub-depth-slider" type="range" min={0} max={4} step={1}
-                        value={subDepth} onChange={e => setSubDepth(Number(e.target.value))} />
-                    </div>
-                    <span className="prop-value">{subDepth}</span>
-                  </div>
-                )}
+                {tilingScale}
 
                 <div className="prop-section" />
 
-                {TILING_GROUPS.map(group => {
-                  const items = TILINGS
-                    .map((t, i) => ({ ...t, index: i }))
-                    .filter(t => t.label.startsWith(group.prefix))
-                  if (items.length === 0) return null
-                  return (
-                    <div key={group.label} className="tiling-group">
-                      <div className="tiling-group-label">{group.label}</div>
-                      <div className="tiling-grid">
-                        {items.map(({ config, label, index }) => (
-                          <button
-                            key={index}
-                            ref={index === tilingIndex ? selectedTilingRef : null}
-                            className={`tiling-thumb-item${index === tilingIndex ? ' selected' : ''}`}
-                            onClick={() => setTilingIndex(index)}
-                            title={label}
-                          >
-                            <TilingThumbnail configuration={config} size={72} />
-                            <span className="tiling-thumb-label">{tilingShortLabel(label)}</span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )
-                })}
+                {tilingGrid}
               </>
             )}
 
@@ -1086,7 +1116,8 @@ export default function App() {
                 ? <div className="layer-hint">Layer stacks aren't available on the Truchet tilings yet.</div>
                 : <GraphPanel graph={layerGraph} onGraphChange={setLayerGraph}
                     useGraph={useStack && engine === 'layers'} onUseGraphChange={chooseUseStack}
-                    problems={compiledGraph.problems} error={useStack && !compiledGraph.problems.size ? stackError : null} />
+                    tilingName={tilingShortLabel(currentTiling.label)} tilingScale={tilingScale} tilingGrid={tilingGrid}
+                    problems={graphProblems} error={useStack && !compiledGraph.problems.size ? stackError : null} />
             )}
 
             {/* ── STYLE TAB ─────────────────────────────────────────────── */}

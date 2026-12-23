@@ -10,8 +10,21 @@ const strandColor = { key: 'color', label: 'Colour', type: 'color', default: nul
 export const LAYER_UI = {
   'tiles': {
     label: 'Tiling', input: 'none', output: 'tiles',
-    hint: 'The tiling picked in the Tiling tab.',
+    hint: 'The base tiling everything else is built on.',
     params: [
+      { key: 'view', label: 'Fill', type: 'select', options: [['none', 'Off'], ['tiling', 'Coloured']], default: 'none' },
+    ],
+    // The tiling's config string; null follows the one picked in the Tiling tab.
+    fixed: { config: null },
+  },
+  'subtile': {
+    label: 'Subtiling', input: 'tiles', output: 'tiles',
+    hint: 'Uses the tiles as a guide for finer ones: a polygon on every corner, and the space between cut up to match. Vocab is that polygon’s number of sides.',
+    params: [
+      { key: 'fold', label: 'Vocab', type: 'select', options: [[0, 'Auto'], [3, '6'], [4, '8'], [5, '10'], [6, '12'], [7, '14']], default: 0 },
+      { key: 'spacing', label: 'Spacing', type: 'select', options: [['edge', 'One edge'], ['touch', 'Touching']], default: 'edge', when: p => p.fold !== 7 },
+      { key: 'cut', label: 'Leftovers', type: 'select', options: [[true, 'Cut up'], [false, 'Whole']], default: true, when: p => p.fold !== 7 },
+      { key: 'variant', label: 'Cut', type: 'range', min: 1, max: 12, step: 1, default: 1, when: p => p.fold !== 7 && p.cut },
       { key: 'view', label: 'Fill', type: 'select', options: [['none', 'Off'], ['tiling', 'Coloured']], default: 'none' },
     ],
   },
