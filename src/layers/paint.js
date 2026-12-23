@@ -18,6 +18,13 @@
 // screenOnly: guides and marks that the SVG export leaves out.
 // svgSeparate: one <path> per entry in the SVG (pen plotters), even where the
 //   canvas strokes them as one path.
+//
+// A stamp op draws the same geometry at many offsets (islimi grows once per
+// translation class of faces): { kind: 'stamp', stamps: [{ layers, at }],
+// style, group } with layers [{ paths, fill?, stroke?, rule? }] in local
+// coordinates and at [[dx, dy], …]. The canvas builds one Path2D per layer
+// with every copy once (cached on the layer object), so a redraw never walks
+// millions of points in JavaScript; the SVG writes every copy.
 
 export function strokeOp(paths, style, extra = {}) { return { kind: 'stroke', paths, style, ...extra } }
 export function fillOp(paths, style, extra = {}) { return { kind: 'fill', paths, style, ...extra } }
@@ -57,6 +64,32 @@ function applyStyle(ctx, s, scale) {
 
 // Draws paint ops in order. `scale` is the view zoom, so screen widths stay
 // constant while zooming.
+// One Path2D per stamp layer holding every copy (addPath with a translation),
+// built once and cached on the layer object: a redraw is one fill / stroke
+// per layer, however many faces share it.
+const stampPaths = new WeakMap()
+function stampPath(layer, at) {
+  let p = stampPaths.get(layer)
+  if (!p) {
+    const one = new Path2D()
+    for (const q of layer.paths) tracePath(one, q)
+    p = new Path2D()
+    for (const [dx, dy] of at) p.addPath(one, new DOMMatrix([1, 0, 0, 1, dx, dy]))
+    stampPaths.set(layer, p)
+  }
+  return p
+}
+
+function renderStamp(ctx, op) {
+  for (const { layers, at } of op.stamps) {
+    for (const L of layers) {
+      const path = stampPath(L, at)
+      if (L.fill) { ctx.fillStyle = L.fill; ctx.fill(path, L.rule ?? 'nonzero') }
+      if (L.stroke) { ctx.strokeStyle = L.stroke; ctx.stroke(path) }
+    }
+  }
+}
+
 export function renderCanvas(ctx, ops, scale) {
   for (const op of ops) {
     const s = op.style ?? {}
@@ -68,7 +101,9 @@ export function renderCanvas(ctx, ops, scale) {
       ctx.clip()
     }
     const rule = s.rule ?? 'nonzero'
-    if (op.kind === 'fillStroke') {
+    if (op.kind === 'stamp') {
+      renderStamp(ctx, op)
+    } else if (op.kind === 'fillStroke') {
       for (const p of op.paths) {
         ctx.beginPath(); tracePath(ctx, p)
         ctx.fillStyle = p.fill; ctx.fill()
@@ -106,6 +141,12 @@ export function pathData(p) {
   return 'M ' + pts.map(([x, y]) => `${f(x)},${f(y)}`).join(' L ') + (p.closed ? ' Z' : '')
 }
 
+function shiftPath(p, dx, dy) {
+  if (p.bez) return { bez: p.bez.map(([x, y]) => [x + dx, y + dy]) }
+  if (p.circle) return { circle: [p.circle[0] + dx, p.circle[1] + dy, p.circle[2]] }
+  return { pts: (p.pts ?? []).map(([x, y]) => [x + dx, y + dy]), closed: p.closed }
+}
+
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 
 // SVG elements for paint ops (screen-only ops left out). Consecutive ops with
@@ -134,7 +175,20 @@ export function renderSVG(ops, scale) {
       out.push(`    <g clip-path="url(#${id})">`)
       clipEnd = '    </g>'
     }
-    if (op.kind === 'fill') {
+    if (op.kind === 'stamp') {
+      const sw = f(width)
+      const cap = s.cap && s.cap !== 'butt' ? ` stroke-linecap="${s.cap}"` : ''
+      const join = s.join && s.join !== 'miter' ? ` stroke-linejoin="${s.join}"` : ''
+      // One <path> per layer per colour class, every copy in its d.
+      for (const { layers, at } of op.stamps) {
+        for (const L of layers) {
+          const d = at.map(([dx, dy]) => L.paths.map(p => pathData(shiftPath(p, dx, dy))).join(' ')).join(' ')
+          const fill = L.fill ? esc(L.fill) : 'none'
+          const stroke = L.stroke ? `stroke="${esc(L.stroke)}" stroke-width="${sw}"${cap}${join}` : 'stroke="none"'
+          out.push(`    <path d="${d}" fill="${fill}" ${stroke}/>`)
+        }
+      }
+    } else if (op.kind === 'fill') {
       const color = esc(s.exportColor ?? s.color ?? '#000')
       const ds = split ? op.paths.map(pathData) : [op.paths.map(pathData).join(' ')]
       for (const d of ds) out.push(`    <path d="${d}" fill="${color}" stroke="none"${rule}/>`)

@@ -26,7 +26,7 @@ const DEG = Math.PI / 180
 export const MOTIF_LAYERS = ['hankin', 'celtic', 'edge', 'kufic']
 
 // The node types the editor offers, in menu order.
-export const GRAPH_LAYERS = ['subtile', 'hankin', 'celtic', 'edge', 'kufic', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'guides', 'cut-paper']
+export const GRAPH_LAYERS = ['subtile', 'hankin', 'celtic', 'edge', 'kufic', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'islimi', 'guides', 'cut-paper']
 
 export const TYPE_LABEL = { tiles: 'Tiles', strands: 'Strands', faces: 'Shapes', paint: 'Paint', region: 'Paint', none: '' }
 

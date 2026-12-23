@@ -268,7 +268,7 @@ joins points on tile edges, so strands flow from tile to tile.
 - **Export** — `getEdgeTruchetSVG` emits plain Béziers as `C` path commands,
   ribbons / gapped strands as polylines and stub dots as `<circle>`s.
 
-The canvas takes `motifType` (`'hankin'` | `'rosette'` | `'celtic'` | `'truchet'` | `'edge'` | `'kufic'`) and `edgePoints`,
+The canvas takes `motifType` (`'hankin'` | `'rosette'` | `'celtic'` | `'truchet'` | `'edge'` | `'kufic'` | `'islimi'`) and `edgePoints`,
 `edgeSeed`, `edgeStyle` (`'line'` | `'ribbon'`), `edgeWidth`, `edgeWeave`. The
 vertex Truchet (`truchet` / `squareTruchet` configs) is untouched; Hankin
 output is unchanged (parquet handles are hidden while Edge arcs is active).
@@ -433,8 +433,109 @@ A-series 1:√2, 9:16), long side : short side, with a portrait/landscape toggle
   makes neighbouring tiles agree. Odd k on non-bipartite tilings and terminal
   stubs leave small seams.
 
-SVG export writes star fills / Celtic / Edge-arc regions in a `<g id="fills">` group and
+SVG export writes star fills / Celtic / Edge-arc / zellij regions in a `<g id="fills">` group and
 lacería centrelines in `<g id="centre">`.
+
+### 7a. Islimi (`src/islimi.js`, engine layer `src/layers/islimi.js`)
+
+Islimi and the drawer's zellij fill exist **only on the layer engine** (they
+were rebuilt on it from the parked PR #60). The canvas uses the engine for
+them whichever Engine is picked (`needsEngine` in `AntwerpCanvas`).
+
+**Zellij fill** — Style → Fill → **Regions** (Hankin and Islimi):
+`defaultStack` adds `arrange` (Centres, read from the motif entry) and
+`face-fill` (zellij palette, opacity 0.55), so every face between the strap
+centrelines is coloured by shape class.
+
+**Islimi** — a Faces → Paint layer (`islimi`, `z: −0.5`, under the straps,
+over face fills): arabesque growth inside every face it is given. In the
+drawer, Motif → Type → **Islimi** builds tiles → guides → Hankin (all Hankin
+Style controls apply; strap colour from the style, hidden when Straps is off)
+→ `arrange` Gaps (margin 0.02) → `islimi`. In the Layers graph it is an
+*Islimi* node: plug a motif's Gaps (or Centres / Bands) into it. Per face,
+`growFace` runs a greedy largest-empty-circle packing on a ~30×30 distance
+field (distance to the outline less a small `margin`, since gap faces already
+stop at the band edges; after Wong et al. 1998, simplified):
+
+1. Main spiral at the deepest point, outer radius 0.55 × free radius, coiling
+   inward (`r ∝ (1 − 0.86 s)^1.25`) to a gold bud; its free outer end gets a
+   terminal leaf.
+2. Side spirals while the deepest point is ≥ Detail × main radius: radius 0.8 ×
+   free radius, opposite chirality to the vine point they join, linked by a
+   cubic S-stem leaving the vine along its tangent and entering the spiral
+   along its start direction (G1 joins). Stems that would cross the outline
+   are dropped.
+3. Tendrils: pockets out of a leaf's reach (≥ 2.5 × their radius from the
+   vine, e.g. star points) get a small curl on a long stem, kept only if the
+   stem stays clear of the outline and earlier growth.
+4. Leaves (rumi): remaining pockets get an asymmetric curled leaf rooted on the
+   nearest vine point, leaning along the vine; three lean angles × four sizes
+   are tried before the pocket is given up.
+
+**Organic** (`islimiOrganic` / layer param `organic`, 0–1, default 0.6) roughens
+the drawing without moving any element: spirals get a breathing radius (two
+slow random waves plus a slight oval squash), varying tightness and uneven pace,
+all faded in from the outer end so stem joins stay exact and the radius never
+exceeds its slot; stems meander (sideways sine that vanishes at both ends,
+dropped if it would not fit); vine strokes swell at the outer end and thin into
+the coil (hairline kept underneath, `hair: true`); leaves get gently lobed edges.
+It draws from a second RNG stream (`seed:faceKey:organic`), so placement is the
+same at every setting. 0 is the old perfect geometry.
+
+**Centre faces** carry `cover` (the strands' half-width; `arrange` sets it in
+centre mode), and islimi adds it to its margin, so growth plugged into a banded
+motif's Centres stays off the bands.
+
+Every element carves the field, so later growth keeps a gap. Results are cached
+per **translation**-normalised face outline (`faceKey`, quantised at
+`refLen·2e-3`), so periodic tilings repeat exactly; rotated copies (Penrose)
+recompute. RNG is the kernel's `mulberry32(hashString(seed:faceKey))`; seed
+1 by default (deterministic snapshots), Reshuffle changes it. A full-canvas
+Penrose patch takes ~1 s to grow; the engine caches the layer, so pan/zoom
+only repaints.
+`growIslimi(faces, opts)` returns `{ style, refLen, outlines, stamps }`, one
+stamp per translation class: `{ local, at: [[dx, dy], …] }`.
+`islimiPaint(r, { ground, lineWidth })` gives the style ground as a fill op
+(group `fills`) and one **stamp** op (group `islimi`). A stamp op
+(`paint.js`) is `{ kind: 'stamp', stamps: [{ layers: [{ paths, fill, stroke }],
+at }] }`: the canvas builds one `Path2D` per layer holding every copy
+(`addPath` with a translation, cached on the layer object), so a redraw is a
+handful of fills instead of walking millions of points (Vase on a dense 4.8.8
+patch has ~5 M); the SVG writes every copy. Perf (Dec 23, headless Chromium,
+4× CPU throttle, 4.8.8 at 1280×800): growing takes 1–2 s after a style
+change; a zoom frame costs ~0.5–1 s against ~0.37 s for plain Hankin, so the
+added cost is rasterising the ornament.
+
+**Styles** (`islimiStyle`, `ISLIMI_STYLES`), after the clip-art styles in
+Wong, Zongker & Salesin, "Computer-Generated Floral Ornament" (SIGGRAPH 1998).
+Each style keeps the same placement loop and swaps the elements and palette;
+a style may carry a `ground` (filled over each region when Fill → Regions is
+off) and a `straps` colour. Growth output is
+`{ strokes: [{pts, w0, w1, color}], shapes: [{pts, fill, stroke}], dots }`
+with colours as palette keys; strokes with `w0`/`w1` > 0 are drawn as tapered
+filled outlines.
+
+Layer params: `style`, `filigree`, `turns`, `detail`, `leaves`, `organic`, `seed`,
+`margin`, `ground`, `lineWidth`.
+
+- `vine` — the original green vine, gold buds, rumi leaves.
+- `bamboo` (UI label *Spirals*, fig. 12) — equal-angle (logarithmic) spirals
+  in ivory, tapering from the outer end to a hairline; each child turns
+  opposite to its parent; every pocket down to a small floor gets its own
+  spiral (no leaves). **Filigree** (`islimiFiligree`, fig. 13) reverses the
+  taper so spirals thicken toward the centre.
+- `vase` (fig. 9) — white on a red ground: chrysanthemum rosettes (two rings
+  of narrow petals and a disc) on hairline stems, hairline tendril spirals,
+  and hook-and-teardrop fillers in leftover space.
+- `blossom` (fig. 10) — cream ground, dark straps: flowers alternate a blue
+  three-petal flower with an orange centre and a pink five-petal flower,
+  with narrow dark leaves and double-teardrop marks as fillers.
+
+Controls: Style, Filigree (Spirals only), Turns (`islimiTurns`, 0.5–3),
+Detail (`islimiDetail`, 0.15–0.8, lower is busier), Organic, Leaves, Straps (hide the
+Hankin lines), Reshuffle (`islimiSeed`); App passes them to the canvas as one
+`islimi` object. SVG export writes `<g id="islimi">` (one path per colour per
+face class, dots as arcs) and the style ground in `<g id="fills">`.
 
 Tests: `setSlider` in `canvas.spec.js` assigns `el.value` directly, which
 React's value tracker swallows, so it does not change state (e.g.
@@ -460,7 +561,7 @@ The draw path is being replaced by a stack of layers (plan: "Starry layer pipeli
 - **Engine** (`engine.js`): a layer is `{ id, input, output, volatile?, key?, run, paint? }`; a stack is `[{ id, layer, params, visible, input? }]`. Each entry reads the nearest earlier output of its input type. Results are cached per entry under (input result id, layer id, `keyOf(params)`): pan/zoom re-run nothing, a param change re-runs that layer and its readers, a volatile layer (parquet `fn`) adds the frame time to its key. Hidden layers still feed the next one. `keyOf` hashes plain data by value, Sets sorted, arrays over 64 items (geometry) by identity.
 - **Built-in layers** (`builtin.js`): `tiles` (paints the Tiling view), `guides`, `hankin` (also Rosette, star fill, lacería), `celtic` (regions, break marks), `edge`, `kufic`, `tile-edges`, `arrange`, `faces-to-tiles`, `cut-paper`. Their paint reproduces the legacy calls one for one (Hankin strokes each segment separately, Celtic one round-capped path, …), which is what keeps the paths pixel-identical.
 - **Default stack** (`defaultStack.js`) turns the drawer's props into a stack; it returns `null` for the vertex Truchet tilings and Hankin's debug overlay, which still draw on the legacy path.
-- **Paint and renderers** (`paint.js`): ops are `{ kind: 'stroke' | 'fill' | 'fillStroke', paths, separate, style, group, screenOnly, svgSeparate }` with paths `{ pts, closed }` / `{ bez }` / `{ circle }`; widths in screen pixels. `renderCanvas(ctx, ops, scale)` and `renderSVG(ops, scale)` (one `<g id>` per group, screen-only guides left out, strokes in `exportColor`).
+- **Paint and renderers** (`paint.js`): ops are `{ kind: 'stroke' | 'fill' | 'fillStroke' | 'stamp', paths, separate, style, group, screenOnly, svgSeparate }` with paths `{ pts, closed }` / `{ bez }` / `{ circle }`; widths in screen pixels. `renderCanvas(ctx, ops, scale)` and `renderSVG(ops, scale)` (one `<g id>` per group, screen-only guides left out, strokes in `exportColor`).
 - **Graph editor** (Layers tab, `src/GraphPanel.jsx`; model in `src/layers/graph.js`; layer controls in `src/layers/catalogue.js` `LAYER_UI`): Draw → *Graph* renders a node graph instead of the Motif / Style controls (and switches the engine to Layers). A graph is `{ nodes: [{ id, layer, params, visible, x, y, from: { node, port } | null }] }`. Nodes have **named outputs** (`outputsOf`): the tiling and *Subtiling* have *Tiles* and *Edges* (tile outlines as strands), Hankin / Celtic / Edge arcs have *Strands*, *Gaps* and *Centres* (faces); fills, outlines and cut paper only paint. Each node has at most one input; *Shapes* (Gaps / Centres) plug straight into a motif's Tiles input and turn into tiles on the wire (`accepts`). Wiring: tap an output, then an input (incompatible inputs dim, cycles are refused); the pending bar also offers a new node already plugged in; tapping a wired input unplugs it. Drag a node by its header; Tidy = `autoLayout` (columns by depth). `compileGraph(graph)` → `{ stack, problems }`: one engine entry per node in dependency order (`entry.input` names its source), plus hidden helper entries shared per port (`<id>~edges` tile-edges, `<id>~gaps|centres` arrange with the motif's `gapMargin` param, `…~tiles` faces-to-tiles). Unplugged nodes and their readers are left out and flagged (red border, message in the inspector); the rest still draws. The canvas recompiles only when wiring or params change, not on node moves. `GRAPH_PRESETS` compile to exactly the old linear `PRESETS` (unit-tested), so their snapshots are unchanged. The Tiling node's inspector shows the Tiling tab's picker, and its `config` param and `tilingIndex` follow each other, so saved graphs and presets bring their base tiling (`config: null` = keep the current one). Subtiling widths are measured in the new tiles' edges, not the guide's. Saved in `localStorage['starry.graph']`; `?stack=1` starts in Graph mode. Type language (`src/TypeIcon.jsx`): Tiles blue hexagon / square plug, Strands gold crossing / round plug, Shapes teal star / diamond plug, Paint coral brush. The canvas injects the current tiling into the `tiles` layer (`customStack` prop). Extra layers: `face-fill` (faces by class, `z: -1` so it paints under strands; the engine sorts paint by `entry.z ?? def.z ?? 0`, stable) and `face-outline`; strand layers take `color` / `lineWidth`.
 - **Band faces** (`src/bands.js`): `arrange(strands, { mode: 'band' })` returns the shapes *inside* the bands, one per band piece, as `Faces` with `kind: 'band'`; each face also carries `spine` (its centreline as drawn after the weave), `halfWidth`, and its `left` / `right` side lines. Strands expose them through a lazy `bandSpines` (`{ spines, stopAt }`) that each adapter supplies: Hankin / Rosette thick → the lacería centrelines merged into straight runs (`strapRuns`); Celtic ribbon → line-mode centrelines trimmed at `width/2 + gap`; Edge-arc ribbon → `getEdgeTruchetGeometry(…, { bandCentre: true })` (ribbon centrelines, still cut under). Thin strands have no bands. `bandFaces` thickens each spine: mitred bends, ends where two spines meet mitred along the bisector (squared where they run straight on), ends cut short under another band cut parallel to the over band (the over centreline found about `stopAt` away), else square. Graph motif nodes have a fourth output, **Bands**, next to Gaps / Centres; it can feed any Faces input or (via faces-to-tiles, meta `band: true`) a motif's Tiles input.
 - **Embellishments** (`src/layers/embellish.js`, geometry in `src/ornaments.js` / `src/bandPattern.js`; rebuilt from the parked ornament PR #62 and band-pattern PR #54): Faces → Paint steps that work on Gaps, Centres or Bands alike.
@@ -470,6 +571,7 @@ The draw path is being replaced by a stack of layers (plan: "Starry layer pipeli
   - Presets: `bevel`, `gilt`, `rope`, `celtic-plait`. Guilloché and Greek-key / scroll frets from the ornament ideas doc were dropped in #62 for looks and are not ported.
   - `paint.js`: a `fillStroke` path without a `stroke` colour only fills.
   - `paint.js` also takes `style.width` (world units, overrides the screen width), `style.miterLimit`, and `op.clip` (closed paths, nonzero) on both renderers; SVG writes the clip as a `<clipPath>` and wraps the op in a clipped `<g>`.
+- **Islimi** (`src/layers/islimi.js`): Faces → Paint, see §7a. Graph node and Add-menu entry; uses the `stamp` op.
 - **Testing**: `npm run test:layers` runs the whole snapshot suite on the Layers path against the same baselines; the `layer engine` describe block covers the toggle. Engine and adapter unit tests are in `src/layers/*.test.js`.
 
 ### 10. UI (`src/App.jsx`)
@@ -507,6 +609,10 @@ All state lives in `App`. Key controls:
 | Guides | `showTilingGuide`, `showAmbo` | Tiling outlines on/off; midpoint (ambo) lines |
 | Regions | `regionFill` | Celtic and Edge arcs: two-colour faces |
 | Cells / Straight / Frame / Symmetric / Glyphs / Lattice / Reshuffle / Ink | `kuficCells`, `kuficStraight`, `kuficFrame`, `kuficSymmetric`, `kuficVary`, `kuficGlobal`, `kuficSeed`, `kuficInk`, `kuficOutline`, `kuficOutlineWidth` | Kufic labyrinth controls |
+| Fill → Regions | `zellijFill` | Hankin / Islimi: colour every region between the straps by shape class |
+| Type → Islimi | `motifType = 'islimi'` | Arabesque vines in every region, straps on top |
+| Style / Filigree | `islimiStyle`, `islimiFiligree` | Islimi look: Vine, Spirals (+ reversed taper), Vase, Blossom |
+| Turns / Detail / Organic / Leaves / Straps / Reshuffle | `islimiTurns`, `islimiDetail`, `islimiOrganic`, `islimiLeaves`, `islimiStraps`, `islimiSeed` | Islimi controls |
 | Engine | `engine` | Legacy draw path or the layer engine (identical output) |
 | Layers tab | `layerGraph`, `useStack` | Draw from a node graph of layers instead of the controls |
 | Render | `cutPaper` | Lines, or the motif as one solid cut-paper region |
@@ -573,6 +679,7 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 | `src/rosette.js` | Lee rosettes in regular 7+-gons: shoulder/petal construction, offset bands, polyline weave |
 | `src/kufic.js` | Kufic labyrinth: packed square cells per tile, symmetric maze carve, clipped corridors |
 | `src/edgeTruchet.js` | Edge-arc Truchet for any tiling: edge points, matchings, Bézier arcs, ribbons, weave |
+| `src/islimi.js` | Islimi arabesque growth per face (spirals, stems, tendrils, leaves, flowers; 4 styles) and its paint ops; engine layer in `src/layers/islimi.js` |
 | `src/cutPaper.js` | Cut-paper render: centreline network → one mitred region (planar faces + offset) |
 | `src/penrose.js` | Quasi-periodic tiling via de Bruijn multigrid |
 | `src/girih.js` | Periodic girih tilings (decagon / hexagon / bow tie) |

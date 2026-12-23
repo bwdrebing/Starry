@@ -16,6 +16,7 @@ import {
   insetConvex, clipToConvex, closedPolyline,
 } from '../cutPaper.js'
 import { tilingViewColors, tileFill, CELTIC_REGION_COLORS } from '../palette.js'
+import { islimiLayer } from './islimi.js'
 import { subtile } from '../subtile.js'
 import { EMBELLISH_LAYERS } from './embellish.js'
 import { kuficLayer } from './kuficLayer.js'
@@ -272,7 +273,7 @@ export const cutPaperLayer = {
 export const BUILTIN_LAYERS = [
   tilesLayer, subtileLayer, guidesLayer, hankinLayer, celticLayer, edgeArcsLayer, kuficLayer, tileEdgesLayer,
   arrangeLayer, facesToTilesLayer, faceFillLayer, faceOutlineLayer, cutPaperLayer,
-  ...EMBELLISH_LAYERS,
+  ...EMBELLISH_LAYERS, islimiLayer,
 ]
 
 export function builtinRegistry() {

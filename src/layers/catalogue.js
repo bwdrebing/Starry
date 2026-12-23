@@ -149,6 +149,20 @@ export const LAYER_UI = {
       strandColor,
     ],
   },
+  'islimi': {
+    label: 'Islimi', input: 'faces', output: 'paint',
+    hint: 'Arabesque growth in each shape (after Wong et al. 1998). Plug a motif\'s Gaps into it.',
+    params: [
+      { key: 'style', label: 'Style', type: 'select', options: [['vine', 'Vine'], ['bamboo', 'Spirals'], ['vase', 'Vase'], ['blossom', 'Blossom']], default: 'vine' },
+      { key: 'filigree', label: 'Filigree', type: 'toggle', default: false, when: p => p.style === 'bamboo' },
+      { key: 'turns', label: 'Turns', type: 'range', min: 0.5, max: 3, step: 0.25, default: 1.5 },
+      { key: 'detail', label: 'Detail', type: 'range', min: 0.15, max: 0.8, step: 0.05, default: 0.22 },
+      { key: 'organic', label: 'Organic', type: 'range', min: 0, max: 1, step: 0.05, default: 0.6 },
+      { key: 'leaves', label: 'Leaves', type: 'toggle', default: true, when: p => p.style === 'vine' || p.style === 'blossom' },
+      { key: 'ground', label: 'Ground', type: 'toggle', default: true, when: p => p.style === 'vase' || p.style === 'blossom' },
+      { key: 'seed', label: 'Seed', type: 'range', min: 1, max: 50, step: 1, default: 1 },
+    ],
+  },
   'cut-paper': {
     label: 'Cut paper', input: 'strands', output: 'region',
     hint: 'The strands above as one solid region.',
@@ -159,7 +173,7 @@ export const LAYER_UI = {
   },
 }
 
-export const ADDABLE = ['guides', 'hankin', 'celtic', 'edge', 'kufic', 'tile-edges', 'arrange', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'faces-to-tiles', 'cut-paper']
+export const ADDABLE = ['guides', 'hankin', 'celtic', 'edge', 'kufic', 'tile-edges', 'arrange', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'islimi', 'faces-to-tiles', 'cut-paper']
 
 let counter = 0
 const newId = layer => `${layer}-${Date.now().toString(36)}-${(counter++).toString(36)}`

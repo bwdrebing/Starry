@@ -4,9 +4,15 @@
 //   Tiling view   tiles (coloured)
 //   Motif view    tiles → guides → motif (Hankin / Rosette / Celtic / Edge arcs / Kufic)
 //   Cut paper     tiles → motif or tile edges (hidden) → cut-paper region
+//   Islimi        tiles → guides → Hankin (straps, optional) → gap faces →
+//                 islimi growth (painted under the straps)
+//   Fill Regions  … → Hankin → centre faces → face-fill (zellij), Hankin and
+//                 Islimi only
 //
 // Returns null for what the engine does not draw yet (the vertex Truchet
 // tilings and Hankin's debug overlay); the canvas then uses the legacy path.
+
+import { ISLIMI_STYLES } from '../islimi.js'
 
 export function buildDefaultStack(s) {
   if (s.isTruchet || (s.debug && s.mode !== 'tiling')) return null
@@ -55,6 +61,27 @@ export function buildDefaultStack(s) {
   }
 
   stack.push({ id: 'guides', layer: 'guides', params: { outline: !s.hideTiling, ambo: s.showAmbo } })
-  if (s.showMotif) stack.push(motif())
+  if (!s.showMotif) return stack
+  const m = motif()
+  const isl = s.motifType === 'islimi' ? (s.islimi ?? {}) : null
+  if (isl) {
+    // Straps in the style's colour (dark on Blossom's pale ground), or
+    // hidden: the gap faces still come from them.
+    const strapColor = ISLIMI_STYLES[isl.style]?.straps
+    if (strapColor) m.params.color = strapColor
+    if (isl.straps === false) m.visible = false
+  }
+  stack.push(m)
+  if (s.zellijFill && (s.motifType === 'hankin' || isl)) {
+    stack.push({ id: 'zellij-faces', layer: 'arrange', params: { mode: 'centre' }, input: 'motif' })
+    stack.push({ id: 'zellij', layer: 'face-fill', params: { palette: 'zellij', opacity: 0.55 } })
+  }
+  if (isl) {
+    stack.push({ id: 'islimi-faces', layer: 'arrange', params: { mode: 'gap', margin: 0.02 }, input: 'motif' })
+    stack.push({ id: 'islimi', layer: 'islimi', params: {
+      style: isl.style, filigree: isl.filigree, turns: isl.turns, detail: isl.detail,
+      leaves: isl.leaves, organic: isl.organic, seed: isl.seed, ground: !s.zellijFill,
+    } })
+  }
   return stack
 }

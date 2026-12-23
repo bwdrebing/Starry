@@ -790,6 +790,162 @@ test.describe('motif quick wins', () => {
   })
 })
 
+async function islimiMotif(page) {
+  await openTab(page, 1) // Motif tab
+  await page.locator('#motif-islimi').click()
+  await page.waitForTimeout(150)
+}
+
+test.describe('regions and islimi', () => {
+  test('4.8.8 — zellij region fill', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await openTab(page, 2)
+    await page.locator('#region-fill-on').click()
+    await page.waitForTimeout(120)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('regions-488-zellij.png')
+  })
+
+  test('4.8.8 — islimi default', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await islimiMotif(page)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('islimi-488-default.png')
+  })
+
+  test('4.6.12 — islimi, thick straps, regions, busier detail', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.6.12 — Truncated Trihexagonal')
+    await islimiMotif(page)
+    await setRange(page, '#islimi-detail-slider', 0.2)
+    await setRange(page, '#islimi-turns-slider', 2)
+    await openTab(page, 2)
+    await page.locator('.prop-row').filter({ hasText: 'Band' }).getByText('Thick', { exact: true }).click()
+    await page.locator('#region-fill-on').click()
+    await page.waitForTimeout(150)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('islimi-4612-thick-regions.png')
+  })
+
+  test('penrose — islimi without straps, reshuffled', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Quasi-periodic: 5-fold (Penrose P3)')
+    await islimiMotif(page)
+    await page.locator('#islimi-straps-toggle').click()
+    await page.locator('#islimi-reshuffle').click()
+    await page.waitForTimeout(400)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('islimi-penrose-no-straps.png')
+  })
+
+  test('girih decagons-bowties — islimi at density 2', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Girih: Decagons & Bowties')
+    await islimiMotif(page)
+    await openTab(page, 2)
+    await page.locator('.prop-row').filter({ hasText: 'Density' }).getByText('2', { exact: true }).click()
+    await page.waitForTimeout(150)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('islimi-girih-db-density-2.png')
+  })
+
+  for (const [style, tiling, file] of [
+    ['bamboo', 'Girih: Decagons & Bowties', 'islimi-girih-db-spirals.png'],
+    ['vase', '1-Uniform: 4.8² — Truncated Square', 'islimi-488-vase.png'],
+    ['blossom', '1-Uniform: 4.6.12 — Truncated Trihexagonal', 'islimi-4612-blossom.png'],
+  ]) {
+    test(`islimi style ${style}`, async ({ page }) => {
+      await page.goto('/')
+      await waitForRender(page)
+      await selectTiling(page, tiling)
+      await islimiMotif(page)
+      await page.locator(`#islimi-style-${style}`).click()
+      await page.waitForTimeout(400)
+      expect(await canvasSnapshot(page)).toMatchSnapshot(file)
+    })
+  }
+
+  test('penrose — islimi spirals with filigree', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Quasi-periodic: 5-fold (Penrose P3)')
+    await islimiMotif(page)
+    await page.locator('#islimi-style-bamboo').click()
+    await page.locator('#islimi-filigree-toggle').click()
+    await page.waitForTimeout(400)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('islimi-penrose-filigree.png')
+  })
+
+  test('SVG export includes islimi vines and zellij fills', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await islimiMotif(page)
+    await openTab(page, 2)
+    await page.locator('#region-fill-on').click()
+    await page.waitForTimeout(120)
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('.export-btn').click(),
+    ])
+    const fs = await import('fs')
+    const svg = fs.readFileSync(await download.path(), 'utf8')
+    expect(svg).toContain('<g id="islimi"')
+    expect(svg).toContain('<g id="fills"')
+    expect(svg).toMatch(/ A [\d.]+,[\d.]+ 0 1 0/)   // bud dots as arcs
+  })
+
+  test('layers graph — islimi node fed by Hankin gaps', async ({ page }) => {
+    await page.goto('/?stack=1&engine=layers')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    // Wire a graph by hand through the model: tiling → Hankin (thick) → Gaps → Islimi.
+    await page.evaluate(() => {
+      const g = { nodes: [
+        { id: 't', layer: 'tiles', params: { view: 'none' }, visible: true, from: null, x: 0, y: 0 },
+        { id: 'h', layer: 'hankin', params: { theta: 0.94, thick: true, overlap: true, bandWidth: 0.2, gapMargin: 0.02 }, visible: true, from: { node: 't', port: 'tiles' }, x: 1, y: 0 },
+        { id: 'i', layer: 'islimi', params: { style: 'vase' }, visible: true, from: { node: 'h', port: 'gaps' }, x: 2, y: 0 },
+      ] }
+      localStorage.setItem('starry.graph', JSON.stringify(g))
+    })
+    await page.reload()
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await page.waitForTimeout(400)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('islimi-graph-488-vase.png')
+  })
+
+  test('layers graph — islimi on Hankin centres keeps clear of the bands', async ({ page }) => {
+    await page.goto('/?stack=1&engine=layers')
+    await waitForRender(page)
+    await page.evaluate(() => {
+      const g = { nodes: [
+        { id: 't', layer: 'tiles', params: { view: 'none' }, visible: true, from: null, x: 0, y: 0 },
+        { id: 'h', layer: 'hankin', params: { theta: 0.94, thick: true, overlap: true, bandWidth: 0.2 }, visible: true, from: { node: 't', port: 'tiles' }, x: 1, y: 0 },
+        { id: 'i', layer: 'islimi', params: { style: 'vine' }, visible: true, from: { node: 'h', port: 'centres' }, x: 2, y: 0 },
+      ] }
+      localStorage.setItem('starry.graph', JSON.stringify(g))
+    })
+    await page.reload()
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await page.waitForTimeout(400)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('islimi-graph-488-centres.png')
+  })
+
+  test('islimi — Organic 0 gives perfect curves', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await islimiMotif(page)
+    await setRange(page, '#islimi-organic-slider', 0)
+    await page.waitForTimeout(400)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('islimi-488-organic-0.png')
+  })
+})
+
 // ── Self-similar subdivision tilings ────────────────────────────────────────
 //
 // Substitution tilings with mixed depth (src/subdivide.js). Coarse tiles meet
