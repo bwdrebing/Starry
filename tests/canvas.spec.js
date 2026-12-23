@@ -1109,6 +1109,113 @@ test.describe('cut paper', () => {
   })
 })
 
+// ── Kufic labyrinth ─────────────────────────────────────────────────────────
+//
+// Seeded (default seed 1) and deterministic, so pixel baselines work.
+async function kufic(page, tiling) {
+  if (tiling) {
+    await openTab(page, 0)
+    await page.locator(`.tiling-thumb-item[title="${tiling}"]`).click()
+    await waitForRender(page)
+  }
+  await openTab(page, 1)
+  await page.locator('#motif-kufic').click()
+  await page.waitForTimeout(120)
+}
+
+test.describe('kufic labyrinth', () => {
+  test('4.8.8 — symmetric repeated glyphs with frames', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await kufic(page, '1-Uniform: 4.8² — Truncated Square')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('kufic-488-default.png')
+  })
+
+  test('Penrose — no frame, even bands across edges', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await kufic(page, 'Quasi-periodic: 5-fold (Penrose P3)')
+    await page.locator('#kufic-frame-toggle').click()
+    await page.waitForTimeout(80)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('kufic-penrose-no-frame.png')
+  })
+
+  test('girih — decagons, hexagons and bow ties', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await kufic(page, 'Girih: Decagons, Hexagons & Bowties')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('kufic-girih-dhb.png')
+  })
+
+  test('square — 8 cells, varied glyphs, global lattice, tile ink', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await kufic(page, '1-Uniform: 4⁴ — Square')
+    await setRange(page, '#kufic-cells-slider', 8)
+    await page.locator('#kufic-vary').click()
+    await page.locator('#kufic-lattice-global').click()
+    await openTab(page, 2)
+    await page.locator('#kufic-ink-tiles').click()
+    await page.waitForTimeout(80)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('kufic-square-vary-global.png')
+  })
+
+  test('4.8.8 — cut paper (ink is the paper)', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await kufic(page, '1-Uniform: 4.8² — Truncated Square')
+    await openTab(page, 2)
+    await page.locator('#render-cut').click()
+    await page.waitForTimeout(150)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('kufic-488-cut-paper.png')
+  })
+
+  test('4.8.8 — black outline band', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await kufic(page, '1-Uniform: 4.8² — Truncated Square')
+    await openTab(page, 2)
+    await page.locator('#kufic-outline-band').click()
+    await page.waitForTimeout(80)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('kufic-488-outline-band.png')
+  })
+
+  test('4.8.8 — black outline line', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await kufic(page, '1-Uniform: 4.8² — Truncated Square')
+    await openTab(page, 2)
+    await page.locator('#kufic-outline-line').click()
+    await page.waitForTimeout(80)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('kufic-488-outline-line.png')
+  })
+})
+
+test.describe('tiling menu thumbnails', () => {
+  // Thumbnails render in the background (one per task) and are cached, so
+  // reopening the Tiling tab redraws them from the cache straight away.
+  const inkOf = (page, title) => page.locator(`.tiling-thumb-item[title="${title}"] canvas`).evaluate(el => {
+    const d = el.getContext('2d').getImageData(0, 0, el.width, el.height).data
+    let n = 0
+    for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++
+    return n
+  })
+
+  test('thumbnails fill in and survive reopening the tab', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await openTab(page, 0)
+    const titles = ['1-Uniform: 6³ — Hexagonal', 'Girih: Decagons & Bowties', 'Subdivision: Squares — random depth']
+    for (const t of titles) await expect.poll(() => inkOf(page, t), { timeout: 15000 }).toBeGreaterThan(500)
+    const before = await Promise.all(titles.map(t => inkOf(page, t)))
+    await page.locator('.drawer-tab').nth(0).click()   // close
+    await page.waitForTimeout(200)
+    await page.locator('.drawer-tab').nth(0).click()   // reopen
+    const after = await Promise.all(titles.map(t => inkOf(page, t)))
+    expect(after).toEqual(before)
+  })
+})
+
 // ── Layer engine ──────────────────────────────────────────────────────────────
 // The Layers render path must draw exactly what the legacy path draws, so
 // these compare against the legacy baselines. `npm run test:layers` runs the
@@ -1199,6 +1306,23 @@ async function pickPreset(page, id) {
 }
 
 test.describe('layer graph editor', () => {
+  test('4.8.8 — Kufic in the gaps between Hankin bands', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await pickPreset(page, 'kufic-gaps')
+    await expect(page.locator(`${CANVAS}[data-engine="layers"]`)).toHaveCount(1)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-488-kufic-gaps.png')
+  })
+
+  test('Penrose — carved Kufic (gilt bevel sunk into the corridors)', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Quasi-periodic: 5-fold (Penrose P3)')
+    await pickPreset(page, 'kufic-carved')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-penrose-kufic-carved.png')
+  })
+
   test('girih — Hankin in the gaps between Hankin bands', async ({ page }) => {
     await page.goto('/')
     await waitForRender(page)

@@ -60,6 +60,22 @@ export const LAYER_UI = {
       strandColor,
     ],
   },
+  'kufic': {
+    label: 'Kufic', input: 'tiles', output: 'strands',
+    hint: 'A square-Kufic maze in every tile: even corridors on an ink fill.',
+    params: [
+      { key: 'k', label: 'Cells', type: 'range', min: 2, max: 16, step: 1, default: 5 },
+      { key: 'straight', label: 'Straight', type: 'range', min: 0, max: 1, step: 0.05, default: 0.8 },
+      { key: 'frame', label: 'Frame', type: 'toggle', default: true },
+      { key: 'symmetric', label: 'Symmetric', type: 'toggle', default: true },
+      { key: 'vary', label: 'Vary', type: 'toggle', default: false },
+      { key: 'global', label: 'Global grid', type: 'toggle', default: false },
+      { key: 'seed', label: 'Seed', type: 'range', min: 1, max: 50, step: 1, default: 1 },
+      { key: 'ink', label: 'Ink', type: 'select', options: [['gold', 'Gold'], ['tiles', 'Tiles']], default: 'gold' },
+      { key: 'outline', label: 'Outline', type: 'select', options: [['none', 'None'], ['line', 'Line'], ['band', 'Band']], default: 'none' },
+      { key: 'outlineWidth', label: 'Band', type: 'range', min: 0.1, max: 1.5, step: 0.05, default: 0.5, when: p => p.outline === 'band' },
+    ],
+  },
   'tile-edges': {
     label: 'Tile edges as strands', input: 'tiles', output: 'strands',
     hint: 'Treats the tile outlines as lines, e.g. for cut paper.',
@@ -143,7 +159,7 @@ export const LAYER_UI = {
   },
 }
 
-export const ADDABLE = ['guides', 'hankin', 'celtic', 'edge', 'tile-edges', 'arrange', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'islimi', 'faces-to-tiles', 'cut-paper']
+export const ADDABLE = ['guides', 'hankin', 'celtic', 'edge', 'kufic', 'tile-edges', 'arrange', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'islimi', 'faces-to-tiles', 'cut-paper']
 
 let counter = 0
 const newId = layer => `${layer}-${Date.now().toString(36)}-${(counter++).toString(36)}`

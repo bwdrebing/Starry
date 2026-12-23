@@ -5,7 +5,7 @@
 // reads from: from = { node, port }. Nodes have named outputs:
 //
 //   Tiling                    → Tiles, Edges (the tile outlines as strands)
-//   Hankin / Celtic / Edges   → Strands, Gaps, Centres, Bands (faces)
+//   Hankin / Celtic / Edges / Kufic → Strands, Gaps, Centres, Bands (faces)
 //   fills, outlines, cut paper → nothing (they only paint)
 //
 // Gaps, Centres and Bands (the shapes inside the bands, empty for thin
@@ -23,10 +23,10 @@ import { LAYER_UI, defaultParams } from './catalogue.js'
 
 const DEG = Math.PI / 180
 
-export const MOTIF_LAYERS = ['hankin', 'celtic', 'edge']
+export const MOTIF_LAYERS = ['hankin', 'celtic', 'edge', 'kufic']
 
 // The node types the editor offers, in menu order.
-export const GRAPH_LAYERS = ['hankin', 'celtic', 'edge', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'islimi', 'guides', 'cut-paper']
+export const GRAPH_LAYERS = ['hankin', 'celtic', 'edge', 'kufic', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'islimi', 'guides', 'cut-paper']
 
 export const TYPE_LABEL = { tiles: 'Tiles', strands: 'Strands', faces: 'Shapes', paint: 'Paint', region: 'Paint', none: '' }
 
@@ -284,6 +284,16 @@ export const GRAPH_PRESETS = [
     ['guides', {}, 0, 'tiles'],
     ['hankin', { theta: 36 * DEG, thick: true, overlap: true, bandWidth: 0.2, gapMargin: 0.02 }, 0, 'tiles'],
     ['edge', { k: 2, color: TEAL }, 2, 'gaps'],
+  ]) },
+  { id: 'kufic-gaps', label: 'Kufic in Hankin gaps', make: () => chain([
+    ['tiles'],
+    ['hankin', { theta: 54 * DEG, thick: true, overlap: true, bandWidth: 0.12, gapMargin: 0.02 }, 0, 'tiles'],
+    ['kufic', { k: 9, frame: false }, 1, 'gaps'],
+  ]) },
+  { id: 'kufic-carved', label: 'Carved Kufic', make: () => chain([
+    ['tiles'],
+    ['kufic', { frame: false }, 0, 'tiles'],
+    ['bevel', { finish: 'gilt', profile: 'sunk', base: false }, 1, 'bands'],
   ]) },
 ]
 

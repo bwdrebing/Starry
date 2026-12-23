@@ -18,6 +18,7 @@ import {
 import { tilingViewColors, tileFill, CELTIC_REGION_COLORS } from '../palette.js'
 import { islimiLayer } from './islimi.js'
 import { EMBELLISH_LAYERS } from './embellish.js'
+import { kuficLayer } from './kuficLayer.js'
 
 const STRAND = 'rgba(255,255,255,0.85)'
 const LACERIA = 'rgba(255,196,80,0.95)'
@@ -225,6 +226,8 @@ export const faceOutlineLayer = {
 export const cutPaperLayer = {
   id: 'cut-paper', input: 'strands', output: 'region',
   run(s, p) {
+    // Kufic: the ink is the paper (tile outlines minus the corridors).
+    if (s.cutRegion) return s.cutRegion()
     const shapes = s.tiles.shapes
     const R = s.tiles.refLen
     const half = p.width * R / 2
@@ -250,7 +253,7 @@ export const cutPaperLayer = {
 }
 
 export const BUILTIN_LAYERS = [
-  tilesLayer, guidesLayer, hankinLayer, celticLayer, edgeArcsLayer, tileEdgesLayer,
+  tilesLayer, guidesLayer, hankinLayer, celticLayer, edgeArcsLayer, kuficLayer, tileEdgesLayer,
   arrangeLayer, facesToTilesLayer, faceFillLayer, faceOutlineLayer, cutPaperLayer,
   ...EMBELLISH_LAYERS, islimiLayer,
 ]
