@@ -26,7 +26,9 @@
 // its own maze. Global lattice uses one axis-aligned lattice for the whole
 // patch, so corridors in neighbouring tiles line up.
 
-import { referenceEdgeLength } from './hankin'
+import { referenceEdgeLength } from './hankin.js'
+import { buildCutRegion } from './cutPaper.js'
+import { tileFill } from './palette.js'
 
 export const KUFIC_INK = '#e3bd5f'
 export const KUFIC_GROUND = '#1b2248'
@@ -527,4 +529,27 @@ export function getKuficCutInput(shapes, opts) {
     }
   }
   return { tiles, corridors, dots, s }
+}
+
+// Kufic ink colour: gold, or each tile's own palette colour.
+export function kuficInkFor(opts) {
+  return opts.ink === 'tiles' ? shape => tileFill(shape, 0.9) : () => KUFIC_INK
+}
+
+// Cut-paper contours: the ink is the paper. Tile outlines all take the
+// winding of the corridor outlines; reversed corridor outlines and lone-cell
+// squares cut the holes (nonzero rule).
+export function getKuficCutContours(shapes, opts) {
+  const { tiles, corridors, dots, s } = getKuficCutInput(shapes, opts)
+  if (!tiles.length) return []
+  const area = c => { let a = 0; for (let i = 0; i < c.length; i++) { const p = c[i], q = c[(i + 1) % c.length]; a += p[0] * q[1] - q[0] * p[1] } return a / 2 }
+  const holes = corridors.length ? buildCutRegion(corridors, s / 4, { eps: s * 1e-4 }) : []
+  let sign = -1, best = 0
+  for (const c of holes) { const a = area(c); if (Math.abs(a) > best) { best = Math.abs(a); sign = Math.sign(a) } }
+  const orient = (c, sg) => Math.sign(area(c)) === sg ? c : c.slice().reverse()
+  return [
+    ...tiles.map(t => orient(t, sign)),
+    ...holes.map(c => c.slice().reverse()),
+    ...dots.map(d => orient(d, -sign)),
+  ]
 }

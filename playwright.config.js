@@ -15,6 +15,11 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:4173',
     trace: 'on-first-retry',
+    // STARRY_ENGINE=layers runs every test on the layer engine's render path
+    // against the same baselines, which checks that it matches the legacy path.
+    ...(process.env.STARRY_ENGINE === 'layers' ? {
+      storageState: { cookies: [], origins: [{ origin: 'http://localhost:4173', localStorage: [{ name: 'starry.engine', value: 'layers' }] }] },
+    } : {}),
   },
   projects: [
     {

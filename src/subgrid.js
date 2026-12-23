@@ -32,20 +32,14 @@
 // 'bowtie' | 'interstice'.
 
 import { generateMultigrid } from './penrose'
+import { signedArea, centroid } from './geom/index.js'
+
+export { signedArea }
 
 // ── small vector helpers ─────────────────────────────────────────────────
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1]]
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1]
 const cross = (a, b) => a[0] * b[1] - a[1] * b[0]
-
-export function signedArea(poly) {
-  let s = 0
-  for (let i = 0; i < poly.length; i++) {
-    const a = poly[i], b = poly[(i + 1) % poly.length]
-    s += a[0] * b[1] - b[0] * a[1]
-  }
-  return s / 2
-}
 
 const ptKey = (p, q) => `${Math.round(p[0] / q)},${Math.round(p[1] / q)}`
 
@@ -219,10 +213,6 @@ function convexOverlap(A, B, tol) {
     }
   }
   return true
-}
-
-function centroid(poly) {
-  return poly.reduce((s, p) => [s[0] + p[0] / poly.length, s[1] + p[1] / poly.length], [0, 0])
 }
 
 // ── interstice refinement ───────────────────────────────────────────────

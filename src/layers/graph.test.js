@@ -1,0 +1,79 @@
+import { describe, it, expect } from 'vitest'
+import {
+  compileGraph, makeNode, connect, canConnect, disconnect, removeNode, outputsOf, accepts,
+  GRAPH_PRESETS, sanitizeGraph, autoLayout,
+} from './graph.js'
+import { PRESETS } from './catalogue.js'
+
+const strip = stack => stack.map(e => ({ layer: e.layer, visible: e.visible !== false, params: e.params }))
+
+describe('layer graph', () => {
+  it('names outputs per layer', () => {
+    expect(outputsOf('tiles').map(o => o.port)).toEqual(['tiles', 'edges'])
+    expect(outputsOf('hankin').map(o => o.port)).toEqual(['strands', 'gaps', 'centres', 'bands'])
+    expect(outputsOf('face-fill')).toEqual([])
+    expect(accepts('tiles', 'faces')).toBe(true)
+    expect(accepts('faces', 'tiles')).toBe(false)
+  })
+
+  it('compiles gaps into a Tiles input as arrange + faces-to-tiles, shared per port', () => {
+    const t = makeNode('tiles'), h = makeNode('hankin'), a = makeNode('celtic'), f = makeNode('face-fill')
+    let g = { nodes: [t, h, a, f] }
+    g = connect(g, t.id, 'tiles', h.id)
+    g = connect(g, h.id, 'gaps', a.id)
+    g = connect(g, h.id, 'gaps', f.id)
+    const { stack, problems } = compileGraph(g)
+    expect(problems.size).toBe(0)
+    expect(stack.map(e => e.layer)).toEqual(['tiles', 'hankin', 'arrange', 'faces-to-tiles', 'celtic', 'face-fill'])
+    const arrange = stack.find(e => e.layer === 'arrange')
+    expect(arrange.input).toBe(h.id)
+    expect(arrange.visible).toBe(false)
+    expect(stack.find(e => e.layer === 'face-fill').input).toBe(arrange.id)
+    expect(stack.find(e => e.layer === 'hankin').params.gapMargin).toBeUndefined()
+  })
+
+  it('refuses type mismatches and cycles; flags unplugged nodes and their readers', () => {
+    const t = makeNode('tiles'), h = makeNode('hankin'), h2 = makeNode('hankin'), f = makeNode('face-fill')
+    let g = { nodes: [t, h, h2, f] }
+    expect(canConnect(g, t.id, 'tiles', f.id)).toBe(false)   // fill needs shapes
+    g = connect(g, h.id, 'gaps', h2.id)
+    expect(canConnect(g, h2.id, 'gaps', h.id)).toBe(false)   // loop
+    g = connect(g, h2.id, 'centres', f.id)
+    const { problems, stack } = compileGraph(g)
+    expect([...problems.keys()].sort()).toEqual([h.id, h2.id, f.id].sort())
+    expect(stack.map(e => e.layer)).toEqual(['tiles'])
+    g = connect(g, t.id, 'tiles', h.id)
+    expect(compileGraph(g).problems.size).toBe(0)
+    expect(compileGraph(disconnect(g, h.id)).problems.size).toBe(3)
+    expect(removeNode(g, h.id).nodes.find(n => n.id === h2.id).from).toBe(null)
+  })
+
+  it('edges port feeds strand readers through tile-edges', () => {
+    const t = makeNode('tiles'), c = makeNode('cut-paper')
+    const g = connect({ nodes: [t, c] }, t.id, 'edges', c.id)
+    expect(compileGraph(g).stack.map(e => e.layer)).toEqual(['tiles', 'tile-edges', 'cut-paper'])
+  })
+
+  it('presets compile to the same stacks as the old list presets', () => {
+    for (const id of ['gaps', 'zellij', 'celtic-gaps', 'nested', 'edge-gaps']) {
+      const g = GRAPH_PRESETS.find(p => p.id === id).make()
+      const { stack, problems } = compileGraph(g)
+      expect(problems.size).toBe(0)
+      const old = PRESETS.find(p => p.id === id).make()
+      const hide = new Set(['arrange', 'faces-to-tiles'])
+      expect(strip(stack).map(e => ({ ...e, visible: hide.has(e.layer) ? true : e.visible })))
+        .toEqual(strip(old).map(e => ({ ...e })))
+    }
+  })
+
+  it('sanitizes saved graphs and lays nodes out by depth', () => {
+    const g = GRAPH_PRESETS[0].make()
+    const back = sanitizeGraph(JSON.parse(JSON.stringify(g)))
+    expect(compileGraph(back).stack.map(e => e.layer)).toEqual(compileGraph(g).stack.map(e => e.layer))
+    expect(sanitizeGraph({ nodes: [{ id: 'x', layer: 'bogus' }] })).toBe(null)
+    const laid = autoLayout(g)
+    const xs = laid.nodes.map(n => n.x)
+    expect(xs[0]).toBeLessThan(xs[2])
+    expect(xs[2]).toBeLessThan(xs[3])
+  })
+})

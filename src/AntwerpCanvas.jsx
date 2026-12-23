@@ -1,5 +1,11 @@
 import { useEffect, useRef, useCallback, forwardRef, useImperativeHandle } from 'react'
 import toShapes from '@hhogg/antwerp/lib/cjs/toShapes'
+import { pointInPolygon } from './geom/index.js'
+import { createEngine } from './layers/engine.js'
+import { builtinRegistry } from './layers/builtin.js'
+import { buildDefaultStack } from './layers/defaultStack.js'
+import { renderCanvas, renderSVG } from './layers/paint.js'
+import { PALETTE, DEFAULT_COLOR, MULTIGRID_COLORS, GIRIH_COLORS, SUBGRID_COLORS, CELTIC_REGION_COLORS, tileFill } from './palette.js'
 import { drawHankin, getHankinSegments, getStarPolygons, referenceEdgeLength } from './hankin'
 import { drawCeltic, getCelticPaths, getCelticPolylines, getCelticRegions, nearestEdge, randomCelticBreaks, edgeKey } from './celtic'
 import { buildCutRegion, boundaryEdges, tileEdges, contoursToPath, fillContours,
@@ -10,95 +16,17 @@ import { generateGirih } from './girih'
 import { getSubgrid } from './subgrid'
 import { generateDualTiling, DUAL_PREFIX } from './dual'
 import { generateSubdivision, SUB_COLORS } from './subdivide'
-import { drawKufic, getKuficSVG, getKuficCutInput, KUFIC_INK } from './kufic'
+import { drawKufic, getKuficSVG, getKuficCutContours, kuficInkFor } from './kufic'
 import { drawEdgeTruchet, getEdgeTruchetSVG, getEdgeTruchetGeometry, getEdgeTruchetRegions, bumpEdgeTruchetVariant } from './edgeTruchet'
 import { generateTruchetTiling, drawTruchetShapes, getTruchetPaths, VERTEX_COLORS,
          subdivideTruchetShapes, canMergeTruchetShapes, mergeTruchetShapes } from './truchet'
 import { generateSquareTruchetTiling, drawSquareTruchetShapes, getSquareTruchetPaths,
          subdivideSquareTruchetShapes, canMergeSquareTruchetShapes, mergeSquareTruchetShapes } from './squareTruchet'
 
-const PALETTE = {
-  3:  ['rgba(255,107, 87,0.2)', 'rgba(255,107, 87,0.9)'],
-  4:  ['rgba( 72,149,239,0.2)', 'rgba( 72,149,239,0.9)'],
-  5:  ['rgba( 67,210,163,0.2)', 'rgba( 67,210,163,0.9)'],
-  6:  ['rgba(167, 86,255,0.2)', 'rgba(167, 86,255,0.9)'],
-  8:  ['rgba( 67,210,163,0.2)', 'rgba( 67,210,163,0.9)'],
-  12: ['rgba(255,200, 55,0.2)', 'rgba(255,200, 55,0.9)'],
-}
 // Cut-paper frame: shape 'none' | 'outline' (patch outline) | 'rect' | 'circle';
 // width = total frame thickness (fraction of reference edge length);
 // ratio = FRAME_RATIOS key; size = fraction of the largest frame the patch covers.
 const DEFAULT_CUT_FRAME = { shape: 'outline', width: 0.1, ratio: '5:4', portrait: true, size: 0.9 }
-const DEFAULT_COLOR = ['rgba(200,200,255,0.2)', 'rgba(200,200,255,0.8)']
-
-// Rhombus colours indexed by angular-step difference between line families.
-// diff=1 → most acute rhombus; higher diff → closer to a square.
-const MULTIGRID_COLORS = [
-  ['rgba(255,195, 40,0.28)', 'rgba(255,195, 40,0.90)'],  // diff 1 — gold
-  ['rgba(255,120, 40,0.22)', 'rgba(255,140, 50,0.85)'],  // diff 2 — amber
-  ['rgba(220,  60, 60,0.22)', 'rgba(230,  80, 80,0.85)'], // diff 3 — red
-  ['rgba(140,  60,220,0.22)', 'rgba(160,  80,230,0.85)'], // diff 4 — purple
-]
-
-// Girih tiles coloured by kind (bow tie and hexagon both have 6 sides, so the
-// side-count palette cannot distinguish them).
-const GIRIH_COLORS = {
-  decagon: ['rgba(255,195, 40,0.24)', 'rgba(255,195, 40,0.90)'],  // gold
-  hexagon: ['rgba( 67,210,163,0.22)', 'rgba( 67,210,163,0.85)'],  // teal
-  bowtie:  ['rgba(220,  70, 60,0.22)', 'rgba(230,  90, 75,0.85)'], // red
-  pentagon: ['rgba( 72,149,239,0.22)', 'rgba( 72,149,239,0.85)'],  // blue
-  rhombus: ['rgba(167,  86,255,0.22)', 'rgba(167,  86,255,0.85)'], // purple
-}
-
-// Sub-grid tiles (quasi-periodic rhombi refined into 2n-gons etc.) by kind.
-const SUBGRID_COLORS = {
-  rosette:    ['rgba(255,195, 40,0.24)', 'rgba(255,195, 40,0.90)'],  // gold
-  union:      ['rgba(255,120, 40,0.22)', 'rgba(255,140, 50,0.85)'],  // amber
-  shield:     ['rgba( 72,149,239,0.22)', 'rgba( 72,149,239,0.85)'],  // blue
-  bowtie:     ['rgba(220,  70, 60,0.22)', 'rgba(230,  90, 75,0.85)'],  // red
-  interstice: ['rgba( 67,210,163,0.22)', 'rgba( 67,210,163,0.85)'],  // teal
-}
-
-// Base [fill, stroke] colours of a tile, as the tiling view colours it.
-function tileColors(vertices, meta) {
-  let c = PALETTE[vertices.length] ?? DEFAULT_COLOR
-  if (meta?.multigrid) c = MULTIGRID_COLORS[meta.diff - 1] ?? DEFAULT_COLOR
-  if (meta?.girih) c = GIRIH_COLORS[meta.kind] ?? DEFAULT_COLOR
-  if (meta?.subgrid) c = SUBGRID_COLORS[meta.kind] ?? DEFAULT_COLOR
-  return c
-}
-
-// The tile's stroke colour with a new alpha (star-only fill).
-function tileFill(shape, alpha) {
-  const stroke = tileColors(shape[0], shape[1])[1]
-  return stroke.replace(/,\s*[\d.]+\)$/, `,${alpha})`)
-}
-
-// Two-colour Celtic regions: tile-centre faces and vertex faces.
-const CELTIC_REGION_COLORS = ['rgba( 72,149,239,0.38)', 'rgba(255,195, 40,0.26)']
-
-// Kufic ink colour: gold, or each tile's own palette colour.
-function kuficInkFor(opts) {
-  return opts.ink === 'tiles' ? shape => tileFill(shape, 0.9) : () => KUFIC_INK
-}
-
-// Kufic cut paper: the ink is the paper. Tile outlines all take the winding
-// of the corridor outlines; reversed corridor outlines and lone-cell squares
-// cut the holes (nonzero rule).
-function kuficCutContours({ tiles, corridors, dots, s }) {
-  if (!tiles.length) return []
-  const area = c => { let a = 0; for (let i = 0; i < c.length; i++) { const p = c[i], q = c[(i + 1) % c.length]; a += p[0] * q[1] - q[0] * p[1] } return a / 2 }
-  const holes = corridors.length ? buildCutRegion(corridors, s / 4, { eps: s * 1e-4 }) : []
-  let sign = -1, best = 0
-  for (const c of holes) { const a = area(c); if (Math.abs(a) > best) { best = Math.abs(a); sign = Math.sign(a) } }
-  const orient = (c, sg) => Math.sign(area(c)) === sg ? c : c.slice().reverse()
-  return [
-    ...tiles.map(t => orient(t, sign)),
-    ...holes.map(c => c.slice().reverse()),
-    ...dots.map(d => orient(d, -sign)),
-  ]
-}
-
 function polyPath(ctx, pts) {
   ctx.moveTo(pts[0][0], pts[0][1])
   for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1])
@@ -136,22 +64,15 @@ function downloadSVG(svg) {
   URL.revokeObjectURL(url)
 }
 
-function pointInPoly(px, py, pts) {
-  let inside = false
-  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-    const xi = pts[i][0], yi = pts[i][1]
-    const xj = pts[j][0], yj = pts[j][1]
-    if ((yi > py) !== (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi)
-      inside = !inside
-  }
-  return inside
-}
-
-const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSize = 48, mode = 'tiling', theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, showMotif = true, parquetDirection = 'none', thetaMin = Math.PI / 4, thetaMax = Math.PI / 4, radius = 1, parquetFunction = 'wave-ltr', animSpeed = 1, onTileClick = null, selectedTileIdx = -1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, onParquetParamChange = null, skip = 0, truchetSpiral = 0, motifType = 'hankin', celticRibbon = true, celticWidth = 0.18, celticTension = 0.66, celticGap = 0.04, edgePoints = 1, edgeSeed = 1, edgeStyle = 'line', edgeWidth = 0.5, edgeWeave = false, subDepth = 2, starFill = false, laceria = false, hideTiling = false, showAmbo = false, thetaBySides = null, regionFill = false, onSideCounts = null, rosetteQ = 1, cutPaper = false, cutWidth = 0.1, cutFrame = DEFAULT_CUT_FRAME, kuficCells = 5, kuficFrame = true, kuficSymmetric = false, kuficStraight = 0.8, kuficSeed = 1, kuficVary = false, kuficGlobal = false, kuficInk = 'gold', kuficOutline = 'none', kuficOutlineWidth = 0.5 }, ref) {
+const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSize = 48, mode = 'tiling', theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, showMotif = true, parquetDirection = 'none', thetaMin = Math.PI / 4, thetaMax = Math.PI / 4, radius = 1, parquetFunction = 'wave-ltr', animSpeed = 1, onTileClick = null, selectedTileIdx = -1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, onParquetParamChange = null, skip = 0, truchetSpiral = 0, motifType = 'hankin', celticRibbon = true, celticWidth = 0.18, celticTension = 0.66, celticGap = 0.04, edgePoints = 1, edgeSeed = 1, edgeStyle = 'line', edgeWidth = 0.5, edgeWeave = false, subDepth = 2, starFill = false, laceria = false, hideTiling = false, showAmbo = false, thetaBySides = null, regionFill = false, onSideCounts = null, rosetteQ = 1, cutPaper = false, cutWidth = 0.1, cutFrame = DEFAULT_CUT_FRAME, engine = 'legacy', customStack = null, onStackError = null, viewShiftY = 0, kuficCells = 5, kuficFrame = true, kuficSymmetric = false, kuficStraight = 0.8, kuficSeed = 1, kuficVary = false, kuficGlobal = false, kuficInk = 'gold', kuficOutline = 'none', kuficOutlineWidth = 0.5 }, ref) {
   const canvasRef = useRef(null)
   const allShapesRef = useRef([])
   const shapesRef = useRef([])
   const transformRef = useRef({ x: 0, y: 0, scale: 1 })
+  // Vertical offset of the view centre in CSS px (negative = up), so the
+  // pattern stays centred in the part of the canvas the drawer doesn't cover.
+  // Screen only: SVG export stays centred.
+  const viewShiftRef = useRef(viewShiftY)
   const gestureRef = useRef(null)
   const modeRef = useRef(mode)
   const thetaRef = useRef(theta)
@@ -197,6 +118,15 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
   // layers, per-side-count θ and two-colour Celtic regions.
   const extrasRef = useRef({ starFill, laceria, hideTiling, showAmbo, thetaBySides, regionFill })
   const onSideCountsRef = useRef(onSideCounts)
+  // Render path: 'legacy' (the hand-wired draw below) or 'layers' (the layer
+  // engine, src/layers). Both draw the same pixels; the toggle is for A/B
+  // comparison while the engine takes over.
+  const engineModeRef = useRef(engine)
+  const customStackRef = useRef(customStack)   // Layers tab stack, or null
+  const onStackErrorRef = useRef(onStackError)
+  const stackErrorRef = useRef(null)
+  const layerEngineRef = useRef(null)
+  if (!layerEngineRef.current) layerEngineRef.current = createEngine(builtinRegistry())
   const boundsRef = useRef({ minX: -200, maxX: 200, minY: -200, maxY: 200, maxR: 200 })
   const isTruchetRef        = useRef(false)
   const selectedTileIdxRef  = useRef(-1)
@@ -257,17 +187,23 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     }
   }, [])
 
-  // Centrelines of the current motif (or the tile edges when the motif is
-  // off), as polylines for the cut-paper outline.
+  // Lines of the current motif (or the tile edges when the motif is off), as
+  // polylines for the cut-paper outline. Thin motifs give their whole
+  // centrelines; banded ones (Hankin Thick, Celtic / Edge-arc ribbons) give
+  // both boundary lines of every band, woven with zero gap: an under band's
+  // lines stop exactly on the over band's outline, so the paper joins there
+  // and the occluded stretch is left out.
   const cutCenterlines = useCallback((time, speed) => {
     const shapes = shapesRef.current
     const lines = []
     if (!showMotifRef.current) {
       lines.push(...tileEdges(shapes))
     } else if (motifTypeRef.current === 'celtic') {
-      lines.push(...getCelticPolylines(shapes, { ...celticOpts(time, speed), ribbon: false, gap: 0 }))
+      lines.push(...getCelticPolylines(shapes, { ...celticOpts(time, speed), gap: 0 }))
     } else if (motifTypeRef.current === 'edge') {
-      for (const g of getEdgeTruchetGeometry(shapes, { ...edgeOptsRef.current, style: 'line', centerline: true })) {
+      for (const g of getEdgeTruchetGeometry(shapes, edgeOptsRef.current.style === 'ribbon'
+        ? { ...edgeOptsRef.current, weaveGap: 0 }
+        : { ...edgeOptsRef.current, centerline: true })) {
         for (const B of g.beziers) {
           const pts = []
           for (let i = 0; i <= 24; i++) {
@@ -281,9 +217,10 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
         lines.push(...g.polys)
       }
     } else {
-      // Thin Hankin lines: the strand is the region, so Band/overlap are ignored.
+      // Hankin / Rosette: thin centrelines, or with Thick both boundary lines
+      // of each band, woven with no extra gap.
       const { underSegs, overSegs } = getHankinSegments(
-        shapes, thetaRef.current, deltaRef.current, false, false, 0, bandWidthRef.current,
+        shapes, thetaRef.current, deltaRef.current, thickRef.current, thickRef.current, 0, bandWidthRef.current,
         parquetDirectionRef.current, thetaMinRef.current, thetaMaxRef.current,
         parquetFunctionRef.current, time, speed,
         linearAngleRef.current, centerXRef.current, centerYRef.current,
@@ -303,6 +240,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     const key = JSON.stringify([
       showMotifRef.current, motifTypeRef.current, cutWidthRef.current, cutFrameRef.current,
       thetaRef.current, deltaRef.current, skipRef.current,
+      thickRef.current, bandWidthRef.current, celticRibbonRef.current, celticWidthRef.current,
       parquetDirectionRef.current, thetaMinRef.current, thetaMaxRef.current, parquetFunctionRef.current,
       linearAngleRef.current, centerXRef.current, centerYRef.current,
       ellipseAngleRef.current, ellipseMajorScaleRef.current, ellipseMinorScaleRef.current,
@@ -312,7 +250,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     const cache = cutCacheRef.current
     if (cache.shapes === shapes && cache.key === key) return cache.contours
     if (showMotifRef.current && motifTypeRef.current === 'kufic') {
-      const contours = kuficCutContours(getKuficCutInput(shapes, kuficOptsRef.current))
+      const contours = getKuficCutContours(shapes, kuficOptsRef.current)
       cutCacheRef.current = { shapes, key, contours }
       return contours
     }
@@ -341,6 +279,42 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     return contours
   }, [cutCenterlines, hankinExtra])
 
+  // The layer stack for the current controls (null where the engine falls
+  // back to the legacy path). time: seconds, for the animated parquet mode.
+  const currentStack = useCallback((time, isTruchet) => {
+    const custom = customStackRef.current
+    if (custom && !isTruchet) {
+      // The tiling layer reads the current tiling; everything else is as the
+      // panel set it.
+      return custom.map(e => e.layer === 'tiles'
+        ? { ...e, params: { ...e.params, shapes: shapesRef.current } }
+        : e)
+    }
+    const ex = extrasRef.current
+    return buildDefaultStack({
+      shapes: shapesRef.current, mode: modeRef.current, isTruchet, debug: debugRef.current,
+      cutPaper: cutPaperRef.current, cutWidth: cutWidthRef.current, cutFrame: cutFrameRef.current,
+      showMotif: showMotifRef.current, motifType: motifTypeRef.current,
+      theta: thetaRef.current, delta: deltaRef.current, thick: thickRef.current, overlap: overlapRef.current,
+      overlapGap: overlapGapRef.current, bandWidth: bandWidthRef.current, skip: skipRef.current,
+      parquet: {
+        direction: parquetDirectionRef.current, thetaMin: thetaMinRef.current, thetaMax: thetaMaxRef.current,
+        fn: parquetFunctionRef.current, time, speed: animSpeedRef.current,
+        linearAngle: linearAngleRef.current, centerX: centerXRef.current, centerY: centerYRef.current,
+        ellipseAngle: ellipseAngleRef.current, ellipseMajorScale: ellipseMajorScaleRef.current,
+        ellipseMinorScale: ellipseMinorScaleRef.current,
+      },
+      thetaBySides: ex.thetaBySides, laceria: ex.laceria, starFill: ex.starFill, rosetteQ: rosetteQRef.current,
+      celtic: {
+        ribbon: celticRibbonRef.current, width: celticWidthRef.current,
+        tension: celticTensionRef.current, gap: celticGapRef.current,
+      },
+      breaks: celticBreaksRef.current, regionFill: ex.regionFill,
+      edge: edgeOptsRef.current, rev: cutRevRef.current,
+      hideTiling: ex.hideTiling, showAmbo: ex.showAmbo,
+    })
+  }, [])
+
   const draw = useCallback(() => {
     const canvas = canvasRef.current
     if (!canvas) return
@@ -355,9 +329,11 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     const firstMeta = shapesRef.current[0]?.[1]
     const isTruchet = firstMeta?.truchet === true || firstMeta?.squareTruchet === true
     isTruchetRef.current = isTruchet
+    const now = performance.now() / 1000
+    const layerStack = engineModeRef.current === 'layers' ? currentStack(now, isTruchet) : null
 
     ctx.save()
-    ctx.translate(W / 2 + x, H / 2 + y)
+    ctx.translate(W / 2 + x, H / 2 + y + viewShiftRef.current)
     ctx.scale(scale, scale)
 
     if (isTruchet) {
@@ -398,6 +374,20 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
         } else {
           drawTruchetShapes(ctx, shapesRef.current, selectedTileIdxRef.current, spiral)
         }
+      }
+    } else if (layerStack) {
+      // A hand-built stack can be incomplete (a layer with nothing to read):
+      // draw nothing and report it to the panel.
+      let err = null
+      try {
+        const { ops } = layerEngineRef.current.evaluate(layerStack, { time: now })
+        renderCanvas(ctx, ops, scale)
+      } catch (e) {
+        err = e.message
+      }
+      if (err !== stackErrorRef.current) {
+        stackErrorRef.current = err
+        onStackErrorRef.current?.(err)
       }
     } else if (currentMode === 'tiling') {
       for (const shape of shapesRef.current) {
@@ -630,8 +620,10 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     }
 
     ctx.restore()
+    // Which path drew this frame (tests and A/B checks read it).
+    canvas.dataset.engine = layerStack ? 'layers' : 'legacy'
     if (shapesRef.current.length > 0) canvas.dataset.rendered = '1'
-  }, [celticOpts, hankinExtra, getCutContours])
+  }, [celticOpts, hankinExtra, getCutContours, currentStack])
 
   // Keep refs in sync and redraw when display props change
   useEffect(() => {
@@ -672,9 +664,17 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     cutPaperRef.current = cutPaper
     cutWidthRef.current = cutWidth
     cutFrameRef.current = cutFrame
+    engineModeRef.current = engine
+    customStackRef.current = customStack
+    onStackErrorRef.current = onStackError
     applyRadius()
     draw()
-  }, [starFill, laceria, hideTiling, showAmbo, thetaBySides, regionFill, onSideCounts, mode, theta, delta, debug, thick, overlap, overlapGap, bandWidth, showMotif, parquetDirection, thetaMin, thetaMax, radius, parquetFunction, animSpeed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale, onParquetParamChange, skip, truchetSpiral, motifType, celticRibbon, celticWidth, celticTension, celticGap, edgePoints, edgeSeed, edgeStyle, edgeWidth, edgeWeave, rosetteQ, cutPaper, cutWidth, cutFrame, kuficCells, kuficFrame, kuficSymmetric, kuficStraight, kuficSeed, kuficVary, kuficGlobal, kuficInk, kuficOutline, kuficOutlineWidth, applyRadius, draw])
+  }, [starFill, laceria, hideTiling, showAmbo, thetaBySides, regionFill, onSideCounts, mode, theta, delta, debug, thick, overlap, overlapGap, bandWidth, showMotif, parquetDirection, thetaMin, thetaMax, radius, parquetFunction, animSpeed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale, onParquetParamChange, skip, truchetSpiral, motifType, celticRibbon, celticWidth, celticTension, celticGap, edgePoints, edgeSeed, edgeStyle, edgeWidth, edgeWeave, rosetteQ, cutPaper, cutWidth, cutFrame, engine, customStack, onStackError, kuficCells, kuficFrame, kuficSymmetric, kuficStraight, kuficSeed, kuficVary, kuficGlobal, kuficInk, kuficOutline, kuficOutlineWidth, applyRadius, draw])
+
+  useEffect(() => {
+    viewShiftRef.current = viewShiftY
+    draw()
+  }, [viewShiftY, draw])
 
   // Animation loop for time-based function mode
   useEffect(() => {
@@ -757,7 +757,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     function cssToWorld(cssX, cssY) {
       const rect = canvas.getBoundingClientRect()
       const { x: px, y: py, scale } = transformRef.current
-      return [(cssX - rect.width / 2 - px) / scale, (cssY - rect.height / 2 - py) / scale]
+      return [(cssX - rect.width / 2 - px) / scale, (cssY - rect.height / 2 - viewShiftRef.current - py) / scale]
     }
 
     function getHandleHit(wx, wy) {
@@ -885,7 +885,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
       const [wx, wy] = cssToWorld(cssX, cssY)
       for (const shape of shapesRef.current) {
         const pts = shape[0]
-        if (pts?.length >= 3 && pointInPoly(wx, wy, pts)) {
+        if (pts?.length >= 3 && pointInPolygon([wx, wy], pts)) {
           bumpEdgeTruchetVariant(shape, back ? -1 : 1)
           cutRevRef.current++
           draw()
@@ -913,9 +913,9 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
         const cy = g.startClientY - rect.top
         const { x, y, scale } = transformRef.current
         const dx = (cx - rect.width / 2 - x) / scale
-        const dy = (cy - rect.height / 2 - y) / scale
+        const dy = (cy - rect.height / 2 - viewShiftRef.current - y) / scale
         for (const [pts, meta] of shapesRef.current) {
-          if (pts?.length >= 3 && pointInPoly(dx, dy, pts)) {
+          if (pts?.length >= 3 && pointInPolygon([dx, dy], pts)) {
             onTileClickRef.current?.(meta._idx ?? -1, { ...meta })
             gestureRef.current = null
             return
@@ -1007,9 +1007,9 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
       const cy = e.clientY - rect.top
       const { x, y, scale } = transformRef.current
       const dx = (cx - rect.width / 2 - x) / scale
-      const dy = (cy - rect.height / 2 - y) / scale
+      const dy = (cy - rect.height / 2 - viewShiftRef.current - y) / scale
       for (const [pts, meta] of shapesRef.current) {
-        if (pts?.length >= 3 && pointInPoly(dx, dy, pts)) {
+        if (pts?.length >= 3 && pointInPolygon([dx, dy], pts)) {
           onTileClickRef.current?.(meta._idx ?? -1, { ...meta })
           return
         }
@@ -1062,6 +1062,19 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
       let fillContent = ''
       const firstMetaSVG = shapes[0]?.[1]
       const isTruchetSVG = firstMetaSVG?.squareTruchet || firstMetaSVG?.truchet
+      const layerStack = engineModeRef.current === 'layers' ? currentStack(0, isTruchetSVG) : null
+      if (layerStack) {
+        // Layers path: one group per paint group; screen-only guides left out.
+        let ops = []
+        try { ops = layerEngineRef.current.evaluate(layerStack, { time: 0 }).ops } catch { /* incomplete stack */ }
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">
+<g transform="translate(${px(W / 2 + x)},${px(H / 2 + y)}) scale(${px(scale)})">
+${renderSVG(ops, scale)}
+</g>
+</svg>`
+        downloadSVG(svg)
+        return
+      }
       if (cutPaperRef.current && !isTruchetSVG) {
         // One filled region: outer outlines and holes in a single path.
         const d = contoursToPath(getCutContours(0, 1))

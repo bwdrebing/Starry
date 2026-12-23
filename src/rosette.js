@@ -33,10 +33,8 @@
 // counted per centre-line crossing, because a bent rosette strap can cross the
 // same partner twice.
 
-import {
-  makeEdgeRays, centroid, pointInPolygon, bandCrossParam, mergeIntervals, pushWithGaps,
-  sub2D, add2D, scale2D, norm2D, cross2D,
-} from './hankin'
+import { makeEdgeRays, bandCrossParam, mergeIntervals, pushWithGaps } from './hankin'
+import { centroid, pointInPolygon, sub2D, add2D, scale2D, norm2D, cross2D } from './geom/index.js'
 
 export const ROSETTE_MIN_SIDES = 7
 

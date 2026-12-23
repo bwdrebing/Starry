@@ -38,15 +38,7 @@ export const SUB_COLORS = {
   triangle:  ['rgba(255,107, 87,0.22)', 'rgba(255,107, 87,0.90)'],
 }
 
-const lerp = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]
-const dist = (p, q) => Math.hypot(q[0] - p[0], q[1] - p[1])
-const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]
-
-function centroid(pts) {
-  let x = 0, y = 0
-  for (const p of pts) { x += p[0]; y += p[1] }
-  return [x / pts.length, y / pts.length]
-}
+import { lerp, dist, mid, centroid } from './geom/index.js'
 
 // Deterministic hash of a point and level → [0, 1).
 function hash01(p, level, seed = 1) {

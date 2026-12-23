@@ -910,6 +910,23 @@ test.describe('cut paper', () => {
     expect(await canvasSnapshot(page)).toMatchSnapshot('cut-paper-hankin-default.png')
   })
 
+  test('hankin thick — cut paper cuts both band lines', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await openTab(page, 2) // Style tab
+    await page.locator('.prop-row').filter({ hasText: 'Band' }).getByText('Thick').click()
+    await cutPaper(page)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('cut-paper-hankin-thick.png')
+  })
+
+  test('hexagonal woven edge-arc ribbons — cut paper cuts both ribbon lines', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await edgeArcs(page, { tiling: '1-Uniform: 6³ — Hexagonal', points: '2', paths: 'Woven', band: 'Ribbon' })
+    await cutPaper(page)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('cut-paper-edge-ribbon-woven-hex.png')
+  })
+
   test('square celtic — cut paper, no frame', async ({ page }) => {
     await page.goto('/')
     await waitForRender(page)
@@ -1043,5 +1060,279 @@ test.describe('kufic labyrinth', () => {
     await page.locator('#kufic-outline-line').click()
     await page.waitForTimeout(80)
     expect(await canvasSnapshot(page)).toMatchSnapshot('kufic-488-outline-line.png')
+  })
+})
+
+// ── Layer engine ──────────────────────────────────────────────────────────────
+// The Layers render path must draw exactly what the legacy path draws, so
+// these compare against the legacy baselines. `npm run test:layers` runs the
+// whole suite this way; these few guard the drawer toggle itself.
+
+async function useLayers(page) {
+  await openTab(page, 2) // Style tab
+  await page.locator('#engine-layers').click()
+  await page.waitForTimeout(120)
+  await expect(page.locator(`${CANVAS}[data-engine="layers"]`)).toHaveCount(1)
+}
+
+test.describe('layer engine', () => {
+  test('toggle switches paths; default tiling matches legacy', async ({ page }) => {
+    await page.goto('/?engine=legacy')
+    await waitForRender(page)
+    await expect(page.locator(`${CANVAS}[data-engine="legacy"]`)).toHaveCount(1)
+    await useLayers(page)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('default-tiling.png')
+    await page.locator('#engine-legacy').click()
+    await expect(page.locator(`${CANVAS}[data-engine="legacy"]`)).toHaveCount(1)
+  })
+
+  test('thick lacería and star fill match legacy', async ({ page }) => {
+    await page.goto('/?engine=layers')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await openTab(page, 2)
+    await page.locator('.prop-row').filter({ hasText: 'Band' }).getByText('Thick', { exact: true }).click()
+    await page.locator('#laceria-toggle').click()
+    await page.waitForTimeout(80)
+    await expect(page.locator(`${CANVAS}[data-engine="layers"]`)).toHaveCount(1)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('quick-488-laceria.png')
+  })
+
+  test('celtic regions match legacy', async ({ page }) => {
+    await page.goto('/?engine=layers')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await celticMotif(page)
+    await page.locator('#celtic-regions-toggle').click()
+    await page.locator('#celtic-random-breaks').click()
+    await page.waitForTimeout(80)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('quick-488-celtic-regions.png')
+  })
+
+  test('cut paper matches legacy', async ({ page }) => {
+    await page.goto('/?engine=layers')
+    await waitForRender(page)
+    await selectTiling(page, 'Quasi-periodic: 5-fold (Penrose P3)')
+    await cutPaper(page)
+    await page.locator('#cut-frame-circle').click()
+    await page.waitForTimeout(150)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('cut-paper-penrose-circle.png')
+  })
+
+  test('SVG export on the layers path keeps fills and centre groups', async ({ page }) => {
+    await page.goto('/?engine=layers')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await openTab(page, 2)
+    await page.locator('.prop-row').filter({ hasText: 'Band' }).getByText('Thick', { exact: true }).click()
+    await page.locator('#laceria-toggle').click()
+    await page.locator('#star-fill-on').click()
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('.export-btn').click(),
+    ])
+    const fs = await import('fs')
+    const svg = fs.readFileSync(await download.path(), 'utf8')
+    expect(svg).toContain('<g id="fills"')
+    expect(svg).toContain('<g id="centre"')
+    expect(svg).toContain('<g id="over"')
+  })
+})
+
+// ── Layer stack panel ─────────────────────────────────────────────────────────
+// Layers tab: a hand-built stack drawn instead of the Motif / Style controls.
+
+async function openLayers(page) {
+  await openTab(page, 3)
+}
+
+async function pickPreset(page, id) {
+  await openLayers(page)
+  await page.locator('#stack-preset').selectOption(id)
+  await page.waitForTimeout(400)
+}
+
+test.describe('layer graph editor', () => {
+  test('girih — Hankin in the gaps between Hankin bands', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Girih: Decagons & Bowties')
+    await pickPreset(page, 'gaps')
+    await expect(page.locator(`${CANVAS}[data-engine="layers"]`)).toHaveCount(1)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-girih-hankin-gaps.png')
+  })
+
+  test('girih — three levels deep', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Girih: Decagons & Bowties')
+    await pickPreset(page, 'nested')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-girih-nested.png')
+  })
+
+  test('penrose — zellij face fill', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Quasi-periodic: 5-fold (Penrose P3)')
+    await pickPreset(page, 'zellij')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-penrose-zellij.png')
+  })
+
+  // Embellishments: Faces → Paint steps fed by a motif's Bands or Gaps.
+  for (const [id, file] of [
+    ['bevel', 'stack-bevel-bands-gaps.png'],
+    ['gilt', 'stack-gilt-bands-echo.png'],
+    ['rope', 'stack-rope-bands.png'],
+    ['celtic-plait', 'stack-celtic-plait.png'],
+  ]) {
+    test(`embellish preset — ${id}`, async ({ page }) => {
+      await page.goto('/')
+      await waitForRender(page)
+      await pickPreset(page, id)
+      expect(await canvasSnapshot(page)).toMatchSnapshot(file)
+    })
+  }
+
+  test('gap margin works from the motif in the gaps too', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await pickPreset(page, 'gaps')
+    // Selecting the inner Hankin (it reads the outer one's Gaps) shows the
+    // outer one's margin, and moving it changes the drawing.
+    await page.locator('.gnode[data-layer="hankin"] .gnode-head').nth(1).click()
+    const slider = page.locator('.graph-inspector input[id$="-in-gapMargin"]')
+    await expect(slider).toHaveCount(1)
+    // Its own Gaps go nowhere, so it has no margin of its own.
+    await expect(page.locator('.graph-inspector input[id$="-gapMargin"]')).toHaveCount(1)
+    const before = await canvasInk(page)
+    await setRange(page, '.graph-inspector input[id$="-in-gapMargin"]', 0.15)
+    await page.waitForTimeout(300)
+    expect((await canvasInk(page)).hash).not.toBe(before.hash)
+  })
+
+  test('weave gap slider closes the gap where bands cross', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await pickPreset(page, 'gaps')
+    await page.locator('.gnode[data-layer="hankin"] .gnode-head').nth(0).click()
+    const sel = '.graph-inspector input[id$="-overlapGap"]'
+    await expect(page.locator(sel)).toHaveCount(1)
+    const before = await canvasInk(page)
+    await setRange(page, sel, 0)
+    await page.waitForTimeout(300)
+    expect((await canvasInk(page)).hash).not.toBe(before.hash)
+  })
+
+  test('wire Bands into a bevel by hand', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await pickPreset(page, 'rope')
+    const before = await canvasInk(page)
+    await page.locator('.gnode[data-layer="hankin"] .gport-out[data-port="bands"]').click()
+    await page.locator('#plug-bevel').click()
+    await page.waitForTimeout(300)
+    await expect(page.locator('.gnode.unfed')).toHaveCount(0)
+    const after = await canvasInk(page)
+    expect(after.count).toBeGreaterThan(before.count)
+  })
+
+  test('hiding a node keeps it feeding the next; Controls switches back', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Girih: Decagons & Bowties')
+    await pickPreset(page, 'gaps')
+    const before = await canvasInk(page)
+    // Hide the outer Hankin: the inner one (fed by its Gaps) still draws.
+    await page.locator('.gnode[data-layer="hankin"] .gnode-eye').first().click()
+    await page.waitForTimeout(200)
+    const hidden = await canvasInk(page)
+    expect(hidden.count).toBeGreaterThan(0)
+    expect(hidden.count).toBeLessThan(before.count)
+    await page.locator('#stack-off').click()
+    await page.waitForTimeout(200)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('girih-db-default-layers.png')
+  })
+
+  test('wire Gaps into a new node, unplug and replug it', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Girih: Decagons & Bowties')
+    await pickPreset(page, 'zellij')
+    await expect(page.locator('.gnode')).toHaveCount(3)
+    const before = await canvasInk(page)
+    // Tap Hankin's Gaps output, then make a Celtic node plugged into it.
+    await page.locator('.gnode[data-layer="hankin"] .gport-out[data-port="gaps"]').click()
+    await expect(page.locator('.graph-plugbar')).toHaveCount(1)
+    await page.locator('#plug-celtic').click()
+    await page.waitForTimeout(300)
+    await expect(page.locator('.gnode')).toHaveCount(4)
+    await expect(page.locator('.gnode.unfed')).toHaveCount(0)
+    await expect(page.locator('.graph-inspector[data-layer="celtic"]')).toHaveCount(1)
+    const wired = await canvasInk(page)
+    expect(wired.count).toBeGreaterThan(before.count)
+    // Tapping a wired input unplugs it: the node is flagged and draws nothing.
+    await page.locator('.gnode[data-layer="celtic"] .gport-in').click()
+    await expect(page.locator('.gnode.unfed')).toHaveCount(1)
+    await expect(page.locator('.graph-inspector .layer-error')).toHaveCount(1)
+    await page.waitForTimeout(300)
+    expect((await canvasInk(page)).count).toBe(before.count)
+    // Plug the tiling's Tiles straight back into it.
+    await page.locator('.gnode[data-layer="tiles"] .gport-out[data-port="tiles"]').click()
+    await page.locator('.gnode[data-layer="celtic"] .gport-in').click()
+    await expect(page.locator('.gnode.unfed')).toHaveCount(0)
+  })
+
+  test('outputs only plug into inputs that take them; deleting unplugs readers', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await pickPreset(page, 'zellij')
+    // Strands can't feed a fill (it takes shapes).
+    await page.locator('.gnode[data-layer="hankin"] .gport-out[data-port="strands"]').click()
+    await expect(page.locator('.gnode[data-layer="face-fill"] .gport-in.cant')).toHaveCount(1)
+    await expect(page.locator('#plug-face-fill')).toHaveCount(0)
+    await page.locator('.gnode[data-layer="face-fill"] .gport-in').click()
+    await expect(page.locator('.gnode.unfed')).toHaveCount(0)
+    // Delete Hankin: the fill is left unplugged and flagged.
+    await page.locator('.gnode[data-layer="hankin"] .gnode-del').click()
+    await expect(page.locator('.gnode')).toHaveCount(2)
+    await expect(page.locator('.gnode.unfed[data-layer="face-fill"]')).toHaveCount(1)
+  })
+
+  test('dragging a node moves it without redrawing differently', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Girih: Decagons & Bowties')
+    await pickPreset(page, 'gaps')
+    const head = page.locator('.gnode[data-layer="guides"] .gnode-head')
+    const box = await head.boundingBox()
+    await page.mouse.move(box.x + 40, box.y + 10)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 60, box.y + 90, { steps: 5 })
+    await page.mouse.up()
+    const after = await head.boundingBox()
+    expect(after.y - box.y).toBeGreaterThan(60)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-girih-hankin-gaps.png')
+  })
+
+  test('on a phone the view shifts up so the pattern clears the drawer', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/')
+    await waitForRender(page)
+    const inkCentreY = () => page.locator(CANVAS).evaluate(el => {
+      const o = document.createElement('canvas')
+      o.width = el.width; o.height = el.height
+      const ctx = o.getContext('2d')
+      ctx.drawImage(el, 0, 0)
+      const d = ctx.getImageData(0, 0, o.width, o.height).data
+      let sum = 0, n = 0
+      for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 128) { sum += Math.floor(i / 4 / o.width); n++ }
+      return sum / n
+    })
+    await pickPreset(page, 'gaps')
+    await page.waitForTimeout(500)
+    const drawerTop = (await page.locator('.drawer').boundingBox()).y
+    const y = await inkCentreY()
+    expect(y).toBeLessThan(drawerTop)
+    expect(Math.abs(y - drawerTop / 2)).toBeLessThan(12)
   })
 })
