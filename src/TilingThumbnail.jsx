@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import toShapes from '@hhogg/antwerp/lib/cjs/toShapes'
 import { generateMultigrid } from './penrose'
 import { generateGirih } from './girih'
+import { getSubgrid } from './subgrid'
 import { generateDualTiling, DUAL_PREFIX } from './dual'
 import { generateSubdivision, SUB_COLORS } from './subdivide'
 import { generateTruchetTiling, drawTruchetShapes } from './truchet'
@@ -29,6 +30,15 @@ const GIRIH_COLORS = {
   bowtie:  ['rgba(220,  70, 60,0.22)', 'rgba(230,  90, 75,0.85)'],
   pentagon: ['rgba( 72,149,239,0.22)', 'rgba( 72,149,239,0.85)'],
   rhombus: ['rgba(167,  86,255,0.22)', 'rgba(167,  86,255,0.85)'],
+}
+
+// Sub-grid tiles (quasi-periodic rhombi refined into 2n-gons etc.) by kind.
+const SUBGRID_COLORS = {
+  rosette:    ['rgba(255,195, 40,0.24)', 'rgba(255,195, 40,0.90)'],  // gold
+  union:      ['rgba(255,120, 40,0.22)', 'rgba(255,140, 50,0.85)'],  // amber
+  shield:     ['rgba( 72,149,239,0.22)', 'rgba( 72,149,239,0.85)'],  // blue
+  bowtie:     ['rgba(220,  70, 60,0.22)', 'rgba(230,  90, 75,0.85)'],  // red
+  interstice: ['rgba( 67,210,163,0.22)', 'rgba( 67,210,163,0.85)'],  // teal
 }
 
 export default function TilingThumbnail({ configuration, size = 88 }) {
@@ -65,6 +75,9 @@ export default function TilingThumbnail({ configuration, size = 88 }) {
       shapes = generateMultigrid(size * 4, size * 4, sym)
     } else if (configuration.startsWith('girih-')) {
       shapes = generateGirih(size, size, configuration.slice(6))
+    } else if (configuration.startsWith('subgrid')) {
+      // Same zoom-in as the multigrid thumbnails above.
+      shapes = getSubgrid(size * 4, size * 4, parseInt(configuration.slice(7)) || 7)
     } else if (configuration.startsWith(DUAL_PREFIX)) {
       // Boundary vertices yield no dual face, so generate the base tiling a
       // little larger than the thumbnail to keep its corners filled.
@@ -98,6 +111,7 @@ export default function TilingThumbnail({ configuration, size = 88 }) {
       if (meta?.multigrid) [fill, stroke] = MULTIGRID_COLORS[meta.diff - 1] ?? DEFAULT_COLOR
       if (meta?.girih) [fill, stroke] = GIRIH_COLORS[meta.kind] ?? DEFAULT_COLOR
       if (meta?.sub) [fill, stroke] = SUB_COLORS[meta.kind] ?? DEFAULT_COLOR
+      if (meta?.subgrid) [fill, stroke] = SUBGRID_COLORS[meta.kind] ?? DEFAULT_COLOR
       ctx.beginPath()
       ctx.moveTo(vertices[0][0], vertices[0][1])
       for (let i = 1; i < vertices.length; i++) ctx.lineTo(vertices[i][0], vertices[i][1])

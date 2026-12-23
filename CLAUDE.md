@@ -30,6 +30,14 @@ Two tiling systems are supported:
 - Tile meta is `{ girih: true, kind }`. Girih tiles follow the global Density (skip) setting like any other polygon: at Density 2 the decagon pairs edge *i* with edge *i+3*, producing the classic {10/3} ten-pointed star, while hexagons and bow ties (cycles of 6 edges or fewer) keep their adjacent-edge knots at every Density. The canonical girih angle is θ = 36° (straps cross edges at 54°).
 - Both arrangements are verified combinatorially (interior vertex angles sum to 360°, every interior edge shared by exactly two tiles); the bow tie is non-convex and gets special motif handling (see edge pairing below).
 
+**7-fold sub-grid** (`src/subgrid.js`, config `subgrid7`)
+- After Bonner & Pelletier, *A 7-Fold System for Creating Islamic Geometric Patterns* (Bridges 2012): the 7-fold rhombus tiling is only a guide ("super tiles") for a finer sub-grid.
+- A regular 14-gon (circumradius R) sits on every rhombus vertex with a **vertex** pointing along every rhombus edge direction, so a corner of angle k·π/7 holds exactly k of its edges.
+- **Shield** tiles — heptagon vertices 1,2,4,5,7, same edge length a as the 14-gon (`shieldOnEdge`) — stand on 14-gon edges: base 4–5 on the edge, walls 2–4 / 5–7 (short diagonals, d = 2a·cos(π/7)) along the 14-gon's radial lines, so neighbouring shields share walls. In the narrowest rhombus the acute corner holds one 14-gon edge whose shield's walls run along both rhombus edges to the obtuse corners' 14-gon vertices, giving **S = 2R + d** and `rosetteRadius(S) = S / (2 + 4·sin(π/14)·cos(π/7)) ≈ 0.357·S`.
+- Overlapping 14-gons (only across the narrow rhombus's short diagonal) merge into **union** tiles (the "8"); the shields nestle into their crooks.
+- Shields are placed per rhombus, corners in order of increasing angle, each kept only if it stays inside its rhombus and overlaps no 14-gon or earlier shield. What remains of each rhombus is, in 7-fold, one of two shapes (all edges a, all angles multiples of π/7): an S-shaped 10-gon, kept as an **interstice** tile, or a 12-gon (angles 3,6,9,6,3,8,3,6,9,6,3,8 in π/7, recognised by `splitInterstice` from its angle signature). The 12-gon is split into two **bow ties** — each end v3…v7 (and v9…v1) closed by reflecting its notch vertex v5 (v11) across the line through the midpoints of v3v4 & v6v7 (v9v10 & v0v1) — plus a middle equilateral 8-gon interstice.
+- Meta `{ subgrid: true, kind: 'rosette' | 'union' | 'shield' | 'bowtie' | 'interstice' }`. Tiles scale with min(W, H) only, so `getSubgrid` generates once per symmetry at a reference size and rescales (~1 s cold).
+
 **Dual tilings** (`src/dual.js`)
 - Menu groups *Dual 1-Uniform (Laves)*, *Dual 2-Uniform*, *Dual 3-Uniform* are generated in `App.jsx` from the uniform entries; config strings are `dual:<antwerp config>`.
 - `dualShapes(shapes)` puts a vertex at each tile's centre and emits one face per fully surrounded vertex of the base tiling (centres of the tiles meeting there, in angular order). Boundary vertices give no face. Meta is `{ dual: true, degree }`.
@@ -51,7 +59,9 @@ The core algorithm. For every polygon in the tiling:
 
 #### Edge pairing (`buildPairMap`)
 
-Ray pairing is computed by `buildPairMap(vertices, skip)`. Convex tiles pair edge *i* with edge *i+1+skip* around a single cycle (skip only activates for cycles with strictly more than 6 edges, so hexagons and smaller polygons always pair adjacent edges). Tiles with **exactly two reflex vertices** — the girih bow tie — are split at the reflex vertices into two 3-edge chains, and each chain pairs as its own closed cycle: the chain-closing pair meets across the waist, so each lobe gets a self-contained motif instead of straps straddling the concave pinch. The detection is purely geometric (no tile metadata), so it works identically through the motif cache's canonical frame.
+Ray pairing is computed by `buildPairMap(vertices, skip)`. Convex tiles pair edge *i* with edge *i+1+skip* around a single cycle (skip only activates for cycles with strictly more than 6 edges, so hexagons and smaller polygons always pair adjacent edges). Tiles with **exactly two reflex vertices** — the girih bow tie — are split at the reflex vertices into two 3-edge chains, and each chain pairs as its own closed cycle: the chain-closing pair meets across the waist, so each lobe gets a self-contained motif instead of straps straddling the concave pinch. Only short chains (≤ 6 edges each) use this; any other non-convex tile — 2n-gon unions, the sub-grid's irregular interstices — **infers** its pairing (`inferPairMap`, after Kaplan & Salesin): every left/right ray pair that meets inside the tile with both legs inside it is a candidate, taken greedily shortest-combined-length first, never pairing the two edges either side of a reflex corner (their rays diverge into a spike), so waist rays run on across the tile. Before inference, any convex run of more than 6 full-length edges (cut at reflex corners and at partial, clipped edges) — e.g. each lobe of a 2n-gon union, which is consecutive edges of one regular polygon — pairs like a convex tile, *i* → *i+1+skip*, so the Density setting applies to unions too; only the run-end rays left unpaired go through inference. The detection is purely geometric (no tile metadata), so it works identically through the motif cache's canonical frame. Inward edge normals come from the polygon's winding, not a centroid test, so they are right for non-convex tiles too.
+
+For the 7-fold sub-grid, the paper's 14-s*k* pattern families correspond to θ = 90° − k·(180°/14): 14-s2 = 64.29°, s3 = 51.43°, s4 = 38.57°, s5 = 25.71°.
 
 #### Thick mode
 
@@ -292,8 +302,14 @@ Taprats), built from the Hankin edge rays so straps leave every edge midpoint at
 
 Style → Render → **Cut paper** draws the motif as one solid region, for cutting
 the pattern out of paper: every point within `cutWidth·refLen/2` of a motif
-centreline (Hankin as thin lines, Celtic and Edge arcs as un-gapped
+line (Hankin / Rosette as thin lines, Celtic and Edge arcs as un-gapped
 centrelines, or the tile edges when the motif is off), with mitred corners.
+Banded motifs — Hankin / Rosette with Band → Thick, Celtic ribbons, Edge-arc
+ribbons — contribute **both** boundary lines of every band instead, woven
+with zero gap (Hankin `overlapGap` 0, Celtic `gap` 0, Edge arcs `weaveGap: 0`):
+an under band's lines stop exactly on the over band's outline (a T-junction
+the planar graph splits at), so the occluded stretch is not cut and the
+paper joins there.
 Not offered for the vertex Truchet tilings.
 
 **Frame** (`cutFrame` prop: `{ shape, width, ratio, portrait, size }`):
@@ -373,29 +389,26 @@ A-series 1:√2, 9:16), long side : short side, with a portrait/landscape toggle
 SVG export writes star fills / Celtic / Edge-arc / zellij regions in a `<g id="fills">` group and
 lacería centrelines in `<g id="centre">`.
 
-### 7a. Filled regions (`src/regions.js`) and islimi (`src/islimi.js`)
+### 7a. Islimi (`src/islimi.js`, engine layer `src/layers/islimi.js`)
 
-**Regions (zellij colouring)** — Style → Fill → **Regions**, for Hankin and
-Islimi. `getHankinRegions(shapes, hankinArgs)` takes the *thin* Hankin
-centrelines (thick/overlap flags ignored) plus the patch boundary
-(`patchBoundary`: edges used by one tile only), nodes them into a planar graph
-(split at crossings, T-junctions and shared endpoints; grid-bucketed pair
-tests; split points snapped at `refLen·1e-3`) and traces every face. The
-largest walk is always an outer one; walks with its area sign are dropped, the
-rest are the bounded faces, rewound to positive area. Flat corners and
-zero-width spikes (dangling rays that stop on a tile edge) are removed for
-classification only. Faces are classed by `corners|round(area/refLen²·200)`
-and classes numbered by decreasing area, so colours (`ZELLIJ_COLORS`) do not
-depend on tile order. Cached per shapes array + argument list. `hankinArgs`
-is the getHankinSegments argument list after `shapes`; AntwerpCanvas builds it
-with `hankinArgs(time, speed)`. (PR #58's `cutPaper.js` has its own copy of
-the noding/face walk; worth merging into `regions.js` once both land.)
+Islimi and the drawer's zellij fill exist **only on the layer engine** (they
+were rebuilt on it from the parked PR #60). The canvas uses the engine for
+them whichever Engine is picked (`needsEngine` in `AntwerpCanvas`).
 
-**Islimi** — Motif → Type → **Islimi**: arabesque vines grown inside every
-region, with the Hankin straps drawn over them (all Hankin Style controls
-apply). Per face, `growFace` runs a greedy largest-empty-circle packing on a
-~30×30 distance field (distance to the outline less a margin of half the strap
-width plus a gap; after Wong et al. 1998, simplified):
+**Zellij fill** — Style → Fill → **Regions** (Hankin and Islimi):
+`defaultStack` adds `arrange` (Centres, read from the motif entry) and
+`face-fill` (zellij palette, opacity 0.55), so every face between the strap
+centrelines is coloured by shape class.
+
+**Islimi** — a Faces → Paint layer (`islimi`, `z: −0.5`, under the straps,
+over face fills): arabesque growth inside every face it is given. In the
+drawer, Motif → Type → **Islimi** builds tiles → guides → Hankin (all Hankin
+Style controls apply; strap colour from the style, hidden when Straps is off)
+→ `arrange` Gaps (margin 0.02) → `islimi`. In the Layers graph it is an
+*Islimi* node: plug a motif's Gaps (or Centres / Bands) into it. Per face,
+`growFace` runs a greedy largest-empty-circle packing on a ~30×30 distance
+field (distance to the outline less a small `margin`, since gap faces already
+stop at the band edges; after Wong et al. 1998, simplified):
 
 1. Main spiral at the deepest point, outer radius 0.55 × free radius, coiling
    inward (`r ∝ (1 − 0.86 s)^1.25`) to a gold bud; its free outer end gets a
@@ -415,15 +428,22 @@ width plus a gap; after Wong et al. 1998, simplified):
 Every element carves the field, so later growth keeps a gap. Results are cached
 per **translation**-normalised face outline (`faceKey`, quantised at
 `refLen·2e-3`), so periodic tilings repeat exactly; rotated copies (Penrose)
-recompute. RNG is mulberry32 seeded by the global seed and the face key; seed
+recompute. RNG is the kernel's `mulberry32(hashString(seed:faceKey))`; seed
 1 by default (deterministic snapshots), Reshuffle changes it. A full-canvas
-Penrose patch takes ~1 s to grow; pan/zoom reuses the cached result.
-`getIslimi` returns one item per face as `{ local, dx, dy }`: the cached
-growth plus a translation, never copied. `drawIslimi` builds one `Path2D`
-per colour per distinct face (`facePaths`, WeakMap) and stamps it with
-`setTransform`, so a redraw does not walk the points again (Vase on a dense
-4.8.8 patch has ~5 M points; merging them into one path per frame froze the
-page). SVG export expands the instances (`placedBatches`).
+Penrose patch takes ~1 s to grow; the engine caches the layer, so pan/zoom
+only repaints.
+`growIslimi(faces, opts)` returns `{ style, refLen, outlines, stamps }`, one
+stamp per translation class: `{ local, at: [[dx, dy], …] }`.
+`islimiPaint(r, { ground, lineWidth })` gives the style ground as a fill op
+(group `fills`) and one **stamp** op (group `islimi`). A stamp op
+(`paint.js`) is `{ kind: 'stamp', stamps: [{ layers: [{ paths, fill, stroke }],
+at }] }`: the canvas builds one `Path2D` per layer holding every copy
+(`addPath` with a translation, cached on the layer object), so a redraw is a
+handful of fills instead of walking millions of points (Vase on a dense 4.8.8
+patch has ~5 M); the SVG writes every copy. Perf (Dec 23, headless Chromium,
+4× CPU throttle, 4.8.8 at 1280×800): growing takes 1–2 s after a style
+change; a zoom frame costs ~0.5–1 s against ~0.37 s for plain Hankin, so the
+added cost is rasterising the ornament.
 
 **Styles** (`islimiStyle`, `ISLIMI_STYLES`), after the clip-art styles in
 Wong, Zongker & Salesin, "Computer-Generated Floral Ornament" (SIGGRAPH 1998).
@@ -433,6 +453,9 @@ off) and a `straps` colour. Growth output is
 `{ strokes: [{pts, w0, w1, color}], shapes: [{pts, fill, stroke}], dots }`
 with colours as palette keys; strokes with `w0`/`w1` > 0 are drawn as tapered
 filled outlines.
+
+Layer params: `style`, `filigree`, `turns`, `detail`, `leaves`, `seed`,
+`margin`, `ground`, `lineWidth`.
 
 - `vine` — the original green vine, gold buds, rumi leaves.
 - `bamboo` (UI label *Spirals*, fig. 12) — equal-angle (logarithmic) spirals
@@ -449,9 +472,9 @@ filled outlines.
 
 Controls: Style, Filigree (Spirals only), Turns (`islimiTurns`, 0.5–3),
 Detail (`islimiDetail`, 0.15–0.8, lower is busier), Leaves, Straps (hide the
-Hankin lines), Reshuffle (`islimiSeed`). SVG export writes
-`<g id="islimi" data-style=…>` (one path per colour, dot circles) and the
-style ground in `<g id="fills">`.
+Hankin lines), Reshuffle (`islimiSeed`); App passes them to the canvas as one
+`islimi` object. SVG export writes `<g id="islimi">` (one path per colour per
+face class, dots as arcs) and the style ground in `<g id="fills">`.
 
 Tests: `setSlider` in `canvas.spec.js` assigns `el.value` directly, which
 React's value tracker swallows, so it does not change state (e.g.
@@ -461,11 +484,32 @@ React's value tracker swallows, so it does not change state (e.g.
 ### 9. Rendering (`src/AntwerpCanvas.jsx`)
 
 - `AntwerpCanvas` is a `forwardRef` component that owns the `<canvas>` element.
-- The controls drawer (`.drawer` in `App.css`) is centred at the bottom on narrow screens and docked to the bottom-right at widths ≥ 900 px.
+- The controls drawer (`.drawer` in `App.css`) is centred at the bottom on narrow screens and docked to the bottom-right at widths ≥ 900 px. Below 900 px, App measures the drawer (ResizeObserver) and passes `viewShiftY` = −½ drawer height to the canvas, which shifts the view centre up so the pattern stays centred in the uncovered area (screen only: pointer hit-tests include the shift, SVG export doesn't). The Layers tab widens the drawer (`drawer-wide`).
 - A `requestAnimationFrame` loop calls `drawHankin()` every frame when animated.
 - All mutable props are mirrored into refs so the rAF callback always sees current values without re-subscribing.
 - Polygon colours are looked up by side-count (triangles, squares, hexagons, etc.) from `PALETTE`; quasi-periodic rhombuses are coloured by the angular-step difference between the two multigrid families that produced them.
 - **Export SVG** calls `getHankinSegments()` to collect all segment data and serialises it directly to an SVG `<path>` string.
+
+### 9a. Layer engine (`src/layers/`)
+
+The draw path is being replaced by a stack of layers (plan: "Starry layer pipeline: engineering plan"). Style → **Engine** toggles between **Legacy** (the hand-wired `draw()` in `AntwerpCanvas`) and **Layers**; both must draw identical pixels. `?engine=layers` in the URL, or the saved choice (`localStorage['starry.engine']`), picks the start value, and the canvas sets `data-engine` to the path that drew the last frame.
+
+- **Types** (`types.js`): `Tiles` (today's shapes array + `refLen`, `depth`, memoised `edges` / `boundary`), `Strands` (Hankin's `under` / `over` / `center` segment lists, Celtic polylines, edge-arc Béziers + dots, `halfWidth`, lazy un-gapped `centrelines` for the arrangement, and lazy `cutLines` for cut paper: the centrelines for thin strands, both band boundary lines woven with zero gap for banded ones, matching the legacy path since #69), `Faces` (`{ pts, area, cls }`, positive area; `cls` groups congruent faces by decreasing area), `Paint` (ops). `makeTiles(shapes, { refLen })` registers the length with `setReferenceEdgeLength`, so every motif measures widths in the root's unit at any depth.
+- **Adapters** (`adapters.js`) wrap the motifs without touching them, with one options object instead of 20 positional arguments: `hankinSegments(shapes, o)`, `starPolygons`, `drawHankinMotif`, `celticOptions`; layer converters `hankinStrands`, `celticStrands`, `edgeArcStrands`, `tileEdgeStrands`, `arrange(strands, { mode: 'gap' | 'centre', margin, boundary })` and `facesToTiles(faces)` (recursion: faces → tiles, `cleanFace`d, depth + 1, root refLen).
+- **Engine** (`engine.js`): a layer is `{ id, input, output, volatile?, key?, run, paint? }`; a stack is `[{ id, layer, params, visible, input? }]`. Each entry reads the nearest earlier output of its input type. Results are cached per entry under (input result id, layer id, `keyOf(params)`): pan/zoom re-run nothing, a param change re-runs that layer and its readers, a volatile layer (parquet `fn`) adds the frame time to its key. Hidden layers still feed the next one. `keyOf` hashes plain data by value, Sets sorted, arrays over 64 items (geometry) by identity.
+- **Built-in layers** (`builtin.js`): `tiles` (paints the Tiling view), `guides`, `hankin` (also Rosette, star fill, lacería), `celtic` (regions, break marks), `edge`, `tile-edges`, `arrange`, `faces-to-tiles`, `cut-paper`. Their paint reproduces the legacy calls one for one (Hankin strokes each segment separately, Celtic one round-capped path, …), which is what keeps the paths pixel-identical.
+- **Default stack** (`defaultStack.js`) turns the drawer's props into a stack; it returns `null` for the vertex Truchet tilings and Hankin's debug overlay, which still draw on the legacy path.
+- **Paint and renderers** (`paint.js`): ops are `{ kind: 'stroke' | 'fill' | 'fillStroke' | 'stamp', paths, separate, style, group, screenOnly, svgSeparate }` with paths `{ pts, closed }` / `{ bez }` / `{ circle }`; widths in screen pixels. `renderCanvas(ctx, ops, scale)` and `renderSVG(ops, scale)` (one `<g id>` per group, screen-only guides left out, strokes in `exportColor`).
+- **Graph editor** (Layers tab, `src/GraphPanel.jsx`; model in `src/layers/graph.js`; layer controls in `src/layers/catalogue.js` `LAYER_UI`): Draw → *Graph* renders a node graph instead of the Motif / Style controls (and switches the engine to Layers). A graph is `{ nodes: [{ id, layer, params, visible, x, y, from: { node, port } | null }] }`. Nodes have **named outputs** (`outputsOf`): the tiling has *Tiles* and *Edges* (tile outlines as strands), Hankin / Celtic / Edge arcs have *Strands*, *Gaps* and *Centres* (faces); fills, outlines and cut paper only paint. Each node has at most one input; *Shapes* (Gaps / Centres) plug straight into a motif's Tiles input and turn into tiles on the wire (`accepts`). Wiring: tap an output, then an input (incompatible inputs dim, cycles are refused); the pending bar also offers a new node already plugged in; tapping a wired input unplugs it. Drag a node by its header; Tidy = `autoLayout` (columns by depth). `compileGraph(graph)` → `{ stack, problems }`: one engine entry per node in dependency order (`entry.input` names its source), plus hidden helper entries shared per port (`<id>~edges` tile-edges, `<id>~gaps|centres` arrange with the motif's `gapMargin` param, `…~tiles` faces-to-tiles). Unplugged nodes and their readers are left out and flagged (red border, message in the inspector); the rest still draws. The canvas recompiles only when wiring or params change, not on node moves. `GRAPH_PRESETS` compile to exactly the old linear `PRESETS` (unit-tested), so their snapshots are unchanged. Saved in `localStorage['starry.graph']`; `?stack=1` starts in Graph mode. Type language (`src/TypeIcon.jsx`): Tiles blue hexagon / square plug, Strands gold crossing / round plug, Shapes teal star / diamond plug, Paint coral brush. The canvas injects the current tiling into the `tiles` layer (`customStack` prop). Extra layers: `face-fill` (faces by class, `z: -1` so it paints under strands; the engine sorts paint by `entry.z ?? def.z ?? 0`, stable) and `face-outline`; strand layers take `color` / `lineWidth`.
+- **Band faces** (`src/bands.js`): `arrange(strands, { mode: 'band' })` returns the shapes *inside* the bands, one per band piece, as `Faces` with `kind: 'band'`; each face also carries `spine` (its centreline as drawn after the weave), `halfWidth`, and its `left` / `right` side lines. Strands expose them through a lazy `bandSpines` (`{ spines, stopAt }`) that each adapter supplies: Hankin / Rosette thick → the lacería centrelines merged into straight runs (`strapRuns`); Celtic ribbon → line-mode centrelines trimmed at `width/2 + gap`; Edge-arc ribbon → `getEdgeTruchetGeometry(…, { bandCentre: true })` (ribbon centrelines, still cut under). Thin strands have no bands. `bandFaces` thickens each spine: mitred bends, ends where two spines meet mitred along the bisector (squared where they run straight on), ends cut short under another band cut parallel to the over band (the over centreline found about `stopAt` away), else square. Graph motif nodes have a fourth output, **Bands**, next to Gaps / Centres; it can feed any Faces input or (via faces-to-tiles, meta `band: true`) a motif's Tiles input.
+- **Embellishments** (`src/layers/embellish.js`, geometry in `src/ornaments.js` / `src/bandPattern.js`; rebuilt from the parked ornament PR #62 and band-pattern PR #54): Faces → Paint steps that work on Gaps, Centres or Bands alike.
+  - `echo` — nested mitred insets (`echoRings`): zellij borders in gaps, inline lines in bands. Params count / spacing / start (refLen fractions) / tone.
+  - `bevel` — stone or gilt lighting from the upper left, `z: −0.5` (under strands, over face fills at −1). Faces with a spine (bands) become a ridge: two half-strips per spine segment (`bandFacets`) in opaque `strapColor` (gilt facets are split along the spine so the sheen varies). Other faces get a rim (`faceRim`) of translucent `rimColor` quads over a ground fill (`base`): *Sunk* lights the inward slopes, *Raised* flips them (a pillow). Profile *Auto* = ridge for bands, sunk otherwise.
+  - `band-pattern` — rope twist, plait or inline (curved / angular, outlined or single line), laid in each band's arc-length frame (`spineFrame`) and clipped to the band face, so the weave carries over (the face already stops at the over band). Each band fits a whole number of repeats, so φ ≡ 0 at every end and strands meet up across bends; bands shorter than half a repeat carry the strands straight. Internal crossings follow #54's plait rule.
+  - Presets: `bevel`, `gilt`, `rope`, `celtic-plait`. Guilloché and Greek-key / scroll frets from the ornament ideas doc were dropped in #62 for looks and are not ported.
+  - `paint.js`: a `fillStroke` path without a `stroke` colour only fills.
+- **Islimi** (`src/layers/islimi.js`): Faces → Paint, see §7a. Graph node and Add-menu entry; uses the `stamp` op.
+- **Testing**: `npm run test:layers` runs the whole snapshot suite on the Layers path against the same baselines; the `layer engine` describe block covers the toggle. Engine and adapter unit tests are in `src/layers/*.test.js`.
 
 ### 10. UI (`src/App.jsx`)
 
@@ -505,6 +549,8 @@ All state lives in `App`. Key controls:
 | Type → Islimi | `motifType = 'islimi'` | Arabesque vines in every region, straps on top |
 | Style / Filigree | `islimiStyle`, `islimiFiligree` | Islimi look: Vine, Spirals (+ reversed taper), Vase, Blossom |
 | Turns / Detail / Leaves / Straps / Reshuffle | `islimiTurns`, `islimiDetail`, `islimiLeaves`, `islimiStraps`, `islimiSeed` | Islimi controls |
+| Engine | `engine` | Legacy draw path or the layer engine (identical output) |
+| Layers tab | `layerGraph`, `useStack` | Draw from a node graph of layers instead of the controls |
 | Render | `cutPaper` | Lines, or the motif as one solid cut-paper region |
 | Width | `cutWidth` | Cut-paper strand width (fraction of reference edge length) |
 | Frame / Thickness / Ratio / Orient / Size | `cutFrameShape`, `cutFrameWidth`, `cutFrameRatio`, `cutFramePortrait`, `cutFrameSize` | Cut-paper frame: none, patch outline, rectangle (standard ratios) or circle |
@@ -522,6 +568,7 @@ Screenshot tests use Playwright to render the app in a headless browser and comp
 ```bash
 npm test               # run all tests against committed baselines
 npm run test:update    # re-generate baselines after an intentional visual change
+npm run test:unit      # Node unit tests (Vitest) for src/geom and src/layers
 ```
 
 Each test builds the app (`vite build`) and serves it via `vite preview`, then takes a pixel-exact screenshot of the tiling canvas (composited on black). Tests take ~60 seconds due to the build step.
@@ -553,6 +600,13 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 
 | File | Purpose |
 |---|---|
+| `src/geom/` | Geometry kernel shared by every module: vectors, polygons (area, containment, inset, clip, face cleanup), planar arrangement (noding + face tracing), seeded RNG and hashing |
+| `src/layers/` | Layer engine: geometry types, motif adapters, cached stack evaluator, built-in layers, canvas/SVG renderers, node graph model (`graph.js`) |
+| `src/GraphPanel.jsx` | Layers tab node graph editor (ports, wires, inspector) |
+| `src/bands.js` | Band faces: band spines thickened into mitred faces, ridge facets, spine frames |
+| `src/ornaments.js` | Echo rings, face rims and the stone / gilt lighting colours |
+| `src/bandPattern.js` | Rope / plait / inline patterns along band faces |
+| `src/palette.js` | Tile and region colours shared by both render paths |
 | `src/hankin.js` | All motif geometry: ray construction, intersection, thick bands, painters algorithm |
 | `src/truchet.js` | Triangular Truchet tiling, arc drawing and tile editing |
 | `src/squareTruchet.js` | Square Truchet tiling, arc drawing and tile editing |
@@ -560,11 +614,11 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 | `src/celtic.js` | Celtic knot motif: medial-graph pieces, weave trimming, breaklines, random/symmetric breaks |
 | `src/rosette.js` | Lee rosettes in regular 7+-gons: shoulder/petal construction, offset bands, polyline weave |
 | `src/edgeTruchet.js` | Edge-arc Truchet for any tiling: edge points, matchings, Bézier arcs, ribbons, weave |
-| `src/regions.js` | Planar face extraction from Hankin centrelines; zellij region classes and colours |
-| `src/islimi.js` | Islimi arabesque infill: spirals, stems, tendrils, leaves per region |
+| `src/islimi.js` | Islimi arabesque growth per face (spirals, stems, tendrils, leaves, flowers; 4 styles) and its paint ops; engine layer in `src/layers/islimi.js` |
 | `src/cutPaper.js` | Cut-paper render: centreline network → one mitred region (planar faces + offset) |
 | `src/penrose.js` | Quasi-periodic tiling via de Bruijn multigrid |
 | `src/girih.js` | Periodic girih tilings (decagon / hexagon / bow tie) |
+| `src/subgrid.js` | 7-fold sub-grid: 14-gons, unions, shields, interstices over the rhombus tiling |
 | `src/dual.js` | Dual tilings of the uniform tilings (Laves and k-uniform duals) |
 | `src/subdivide.js` | Self-similar subdivision tilings (Penrose, square, triangle) with mixed depth, plus the T-junction conforming pass |
 | `src/AntwerpCanvas.jsx` | Canvas component, rAF loop, Antwerp tiling, SVG export |
@@ -574,6 +628,9 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 ---
 
 ## Geometry Conventions
+
+- **Shared helpers live in `src/geom/`** (import from `./geom/index.js`). Don't re-declare `signedArea`, `pointInPolygon`, `centroid`, a seeded RNG or a string hash in a module; add to the kernel instead. `vec.js` (the `*2D` helpers, `lineIntersect`, `distToSegment`), `polygon.js` (`signedArea`, `centroid` = vertex average, `pointInPolygon`, `ensureClockwise`, `insetConvex`, `insetPolygon` with edge dropping for concave faces, `cleanFace`, `clipToConvex`), `arrangement.js` (`planarGraph`, `traceFaces`, `facesFromSegments`; cut paper is built on it) and `rng.js` (`hashString` FNV-1a, `hashString01`, `mulberry32`, `rngFor`). `hankin.js` re-exports its old vector helpers from the kernel, so existing imports still work.
+- Kernel unit tests run in Node with Vitest: `npm run test:unit` (files `src/**/*.test.js`, no browser, under a second).
 
 - **Canvas coordinates**: origin top-left, y increases downward.
 - **Shapes**: arrays of `[x, y]` vertices. `ensureClockwise()` normalises winding order before ray construction.

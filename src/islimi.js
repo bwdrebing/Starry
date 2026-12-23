@@ -3,7 +3,8 @@
 // Islimi is the vegetal half of Islamic ornament: a vine that coils into
 // spirals, throws off smaller counter-turning spirals, and fills the leftover
 // space with split leaves (rumi) and buds. Here it grows inside every region
-// between the Hankin straps (see regions.js), so the geometric strapwork and
+// between the Hankin straps (an engine Faces → Paint layer, see
+// src/layers/islimi.js), so the geometric strapwork and
 // the vine read as two layers, as on a tiled dado or a carved minbar panel.
 //
 // Growth, per region, is a greedy "largest empty circle" packing on a small
@@ -11,8 +12,8 @@
 // Ornament", 1998, simplified):
 //
 //   1. The field holds, at each grid point inside the face, the distance to
-//      the face outline less a clearance margin (half the strap width plus a
-//      gap), so nothing grows into the straps.
+//      the face outline less a clearance margin (the gap faces it gets already
+//      stop at the band edges), so nothing grows into the straps.
 //   2. The deepest point seeds the main spiral, coiling inward from almost the
 //      full free radius to a bud.
 //   3. While the deepest remaining point is at least `detail` × the main
@@ -33,36 +34,10 @@
 // from the global seed and the face's shape, so a reshuffle changes all of
 // them at once and the first render is deterministic.
 
-import { getHankinRegions } from './regions'
+import { loop } from './layers/paint.js'
+import { mulberry32, hashString, pointInPolygon } from './geom/index.js'
 
 // ── Small helpers ───────────────────────────────────────────────────────────
-
-function mulberry32(a) {
-  return function () {
-    a |= 0; a = a + 0x6D2B79F5 | 0
-    let t = Math.imul(a ^ a >>> 15, 1 | a)
-    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t
-    return ((t ^ t >>> 14) >>> 0) / 4294967296
-  }
-}
-
-function hashString(s, seed) {
-  let h = 2166136261 ^ seed
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i)
-    h = Math.imul(h, 16777619)
-  }
-  return h >>> 0
-}
-
-function pointInPolygon(x, y, pts) {
-  let inside = false
-  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-    const xi = pts[i][0], yi = pts[i][1], xj = pts[j][0], yj = pts[j][1]
-    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside
-  }
-  return inside
-}
 
 function distToOutline(x, y, pts) {
   let best = Infinity
@@ -255,7 +230,7 @@ export function growFace(face, opts, rng) {
   for (let r = 0; r < rows; r++) {
     for (let q = 0; q < cols; q++) {
       const x = minX + (q + 0.5) * h, y = minY + (r + 0.5) * h
-      if (!pointInPolygon(x, y, face)) continue
+      if (!pointInPolygon([x, y], face)) continue
       const d = distToOutline(x, y, face) - margin
       if (d <= 0) continue
       cell[r * cols + q] = gx.length
@@ -293,7 +268,7 @@ export function growFace(face, opts, rng) {
       f[i] = best
     }
   }
-  const clearOf = (pl, need) => pl.every(([x, y]) => pointInPolygon(x, y, face) && distToOutline(x, y, face) >= need)
+  const clearOf = (pl, need) => pl.every(([x, y]) => pointInPolygon([x, y], face) && distToOutline(x, y, face) >= need)
   // Clear of the outline and of earlier growth, except within `near` of
   // the point `from` (where a stem leaves the vine it grows from).
   const freeOf = (pl, need, from = null, near = 0) => clearOf(pl, need) &&
@@ -594,48 +569,45 @@ const shift = (pl, dx, dy) => pl.map(([x, y]) => [x + dx, y + dy])
 
 let faceCache = new Map()
 let faceCacheOpts = ''
-const resultCache = new WeakMap()
 
-// Islimi growth for every region of the Hankin pattern.
-// `hankinArgs` as for getHankinRegions; opts: { seed, turns, detail, leaves,
-// style, filigree, thick, bandWidth }. Result: { regions, style, items }.
-export function getIslimi(shapes, hankinArgs, opts) {
-  const regions = getHankinRegions(shapes, hankinArgs)
-  const { refLen } = regions
-  const { seed = 1, turns = 1.5, detail = 0.22, leaves = true, thick = false, bandWidth = 0.2 } = opts
+// Islimi growth in every face of an engine Faces value ({ faces, refLen }).
+// opts: { seed, turns, detail, leaves, style, filigree, margin (clearance
+// from the face outline, fraction of refLen) }.
+// Result: { style, refLen, outlines, stamps: [{ local, at: [[dx, dy], …] }] }:
+// one growth per translation class of faces, placed at every copy.
+export function growIslimi(faces, opts = {}) {
+  const refLen = faces.refLen ?? 1
+  const { seed = 1, turns = 1.5, detail = 0.22, leaves = true, margin = 0.03 } = opts
   const style = ISLIMI_STYLES[opts.style] ? opts.style : 'vine'
   const filigree = !!opts.filigree
   const gap = 0.05 * refLen
-  const margin = (thick ? bandWidth * refLen / 2 : 0) + gap
-  const growOpts = { margin, gap, turns, detail, leaves, minR: 0.045 * refLen, style, filigree }
+  const growOpts = { margin: margin * refLen, gap, turns, detail, leaves, minR: 0.045 * refLen, style, filigree }
 
-  const optsKey = JSON.stringify([seed, turns, detail, leaves, margin / refLen, style, filigree])
-  const fullKey = optsKey + JSON.stringify(hankinArgs)
-  const prev = resultCache.get(shapes)
-  if (prev?.key === fullKey) return prev.value
-
+  // Growth depends only on the options and the face outline relative to the
+  // reference length, so the cache survives pan/zoom and tiling changes of
+  // the same scale.
+  const optsKey = JSON.stringify([seed, turns, detail, leaves, margin, style, filigree, refLen])
   if (optsKey !== faceCacheOpts || faceCache.size > 20000) {
     faceCache = new Map()
     faceCacheOpts = optsKey
   }
 
   const q = refLen * 2e-3
-  const items = []
-  for (const face of regions.faces) {
+  const byKey = new Map()
+  for (const face of faces.faces) {
     const { key, origin } = faceKey(face.pts, q)
     let local = faceCache.get(key)
     if (local === undefined) {
       const rel = shift(face.pts, -origin[0], -origin[1])
-      local = growFace(rel, growOpts, mulberry32(hashString(key, seed)))
+      local = growFace(rel, growOpts, mulberry32(hashString(`${seed}:${key}`)))
       faceCache.set(key, local)
     }
     if (!local) continue
-    // Instances share their face's growth; it is translated at draw time.
-    items.push({ local, dx: origin[0], dy: origin[1] })
+    let st = byKey.get(key)
+    if (!st) byKey.set(key, st = { local, at: [] })
+    st.at.push(origin)
   }
-  const value = { regions, style, items }
-  resultCache.set(shapes, { key: fullKey, value })
-  return value
+  return { style, refLen, outlines: faces.faces.map(f => f.pts), stamps: [...byKey.values()] }
 }
 
 // Outline of a polyline drawn with a width tapering linearly (by arc length)
@@ -657,119 +629,42 @@ function taperedOutline(pts, w0, w1) {
   return [...left, ...right.reverse()]
 }
 
-// Groups primitives by colour so each colour is one path.
-// Group one face's growth by colour: tapered strokes become filled
-// outlines, hairlines stay polylines.
-const batchCache = new WeakMap()
-function batches(local) {
-  const hit = batchCache.get(local)
-  if (hit) return hit
+// One face's growth as stamp layers, in its local frame: tapered strokes
+// become filled outlines, hairlines stay polylines, then leaves / petals,
+// then dots, each grouped by colour (palette keys resolved here).
+function stampLayers(local, pal) {
   const hair = new Map(), fills = new Map(), shapeGroups = new Map(), dots = new Map()
   const push = (m, k, v) => { let a = m.get(k); if (!a) m.set(k, a = []); a.push(v) }
   for (const s of local.strokes) {
-    if (s.w0 === 0 && s.w1 === 0) push(hair, s.color, s.pts)
-    else push(fills, s.color, taperedOutline(s.pts, s.w0, s.w1))
+    if (s.w0 === 0 && s.w1 === 0) push(hair, s.color, { pts: s.pts, closed: false })
+    else push(fills, s.color, loop(taperedOutline(s.pts, s.w0, s.w1)))
   }
-  for (const s of local.shapes) push(shapeGroups, `${s.fill}|${s.stroke ?? ''}`, s.pts)
-  for (const d of local.dots) push(dots, d.color, d)
-  const res = { hair, fills, shapeGroups, dots }
-  batchCache.set(local, res)
-  return res
-}
-
-// Path2D objects per colour for one face, in its local frame. Built once and
-// stamped onto every translated copy, so a redraw never re-walks the points
-// in JavaScript.
-const pathCache = new WeakMap()
-function facePaths(local) {
-  const hit = pathCache.get(local)
-  if (hit) return hit
-  const { hair, fills, shapeGroups, dots } = batches(local)
-  const mk = (list, close) => {
-    const p = new Path2D()
-    for (const pts of list) {
-      p.moveTo(pts[0][0], pts[0][1])
-      for (let i = 1; i < pts.length; i++) p.lineTo(pts[i][0], pts[i][1])
-      if (close) p.closePath()
-    }
-    return p
-  }
+  for (const s of local.shapes) push(shapeGroups, `${s.fill}|${s.stroke ?? ''}`, loop(s.pts))
+  for (const d of local.dots) push(dots, d.color, { circle: [d.x, d.y, d.r] })
   const layers = []
-  for (const [c, list] of fills) layers.push({ path: mk(list, true), fill: c })
-  for (const [c, list] of hair) layers.push({ path: mk(list, false), stroke: c })
-  for (const [key, list] of shapeGroups) {
+  for (const [c, paths] of fills) layers.push({ paths, fill: pal[c] })
+  for (const [c, paths] of hair) layers.push({ paths, stroke: pal[c] })
+  for (const [key, paths] of shapeGroups) {
     const [fill, stroke] = key.split('|')
-    layers.push({ path: mk(list, true), fill, stroke: stroke || null })
+    layers.push({ paths, fill: pal[fill], stroke: stroke ? pal[stroke] : null })
   }
-  for (const [c, list] of dots) {
-    const p = new Path2D()
-    for (const { x, y, r } of list) { p.moveTo(x + r, y); p.arc(x, y, r, 0, Math.PI * 2) }
-    layers.push({ path: p, fill: c })
-  }
-  pathCache.set(local, layers)
+  for (const [c, paths] of dots) layers.push({ paths, fill: pal[c] })
   return layers
 }
 
-export function drawIslimi(ctx, islimi, lineWidth) {
-  const pal = ISLIMI_STYLES[islimi.style].colors
-  // Paint layer by layer across all faces so the stacking (stems under
-  // petals under dots) matches a single merged path.
-  const per = islimi.items.map(it => ({ it, layers: facePaths(it.local) }))
-  const depth = Math.max(0, ...per.map(p => p.layers.length))
-  ctx.save()
-  ctx.lineCap = 'round'
-  ctx.lineJoin = 'round'
-  ctx.lineWidth = lineWidth
-  const base = ctx.getTransform()
-  for (let li = 0; li < depth; li++) {
-    for (const { it, layers } of per) {
-      const L = layers[li]
-      if (!L) continue
-      ctx.setTransform(base.translate(it.dx, it.dy))
-      if (L.fill) { ctx.fillStyle = pal[L.fill]; ctx.fill(L.path) }
-      if (L.stroke) { ctx.strokeStyle = pal[L.stroke]; ctx.stroke(L.path) }
-    }
+// Paint ops for a growIslimi result: the style's ground over every face
+// (unless `ground` is false), then one stamp op that places each face's
+// growth at all its copies. Hairlines are `lineWidth` screen pixels.
+export function islimiPaint(r, { ground = true, lineWidth = 1 } = {}) {
+  const st = ISLIMI_STYLES[r.style]
+  const ops = []
+  if (ground && st.ground) {
+    ops.push({ kind: 'fill', paths: r.outlines.map(loop), style: { color: st.ground, exportColor: st.ground }, group: 'fills' })
   }
-  ctx.restore()
-}
-
-// Every instance's batches, translated into canvas coordinates.
-function placedBatches(islimi) {
-  const out = { hair: new Map(), fills: new Map(), shapeGroups: new Map(), dots: new Map() }
-  for (const { local, dx, dy } of islimi.items) {
-    const b = batches(local)
-    for (const k of ['hair', 'fills', 'shapeGroups']) {
-      for (const [c, list] of b[k]) {
-        let a = out[k].get(c); if (!a) out[k].set(c, a = [])
-        for (const pts of list) a.push(shift(pts, dx, dy))
-      }
-    }
-    for (const [c, list] of b.dots) {
-      let a = out.dots.get(c); if (!a) out.dots.set(c, a = [])
-      for (const d of list) a.push({ x: d.x + dx, y: d.y + dy, r: d.r })
-    }
-  }
-  return out
-}
-
-// SVG fragment for export.
-export function islimiSVG(islimi, strokeWidth) {
-  const pal = ISLIMI_STYLES[islimi.style].colors
-  const f = n => n.toFixed(3)
-  const pl = (pts, close) => 'M ' + pts.map(([x, y]) => `${f(x)},${f(y)}`).join(' L ') + (close ? ' Z' : '')
-  const { hair, fills, shapeGroups, dots } = placedBatches(islimi)
-  const parts = []
-  for (const [c, list] of fills) parts.push(`    <path d="${list.map(p => pl(p, true)).join(' ')}" fill="${pal[c]}" stroke="none"/>`)
-  for (const [c, list] of hair) parts.push(`    <path d="${list.map(p => pl(p, false)).join(' ')}" fill="none" stroke="${pal[c]}"/>`)
-  for (const [key, list] of shapeGroups) {
-    const [fill, stroke] = key.split('|')
-    parts.push(`    <path d="${list.map(p => pl(p, true)).join(' ')}" fill="${pal[fill]}" stroke="${stroke ? pal[stroke] : 'none'}"/>`)
-  }
-  for (const [c, list] of dots) {
-    parts.push(`    <g fill="${pal[c]}" stroke="none">\n${list.map(({ x, y, r }) => `      <circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}"/>`).join('\n')}\n    </g>`)
-  }
-  return `
-  <g id="islimi" data-style="${islimi.style}" stroke-linecap="round" stroke-linejoin="round" stroke-width="${f(strokeWidth)}">
-${parts.join('\n')}
-  </g>`
+  ops.push({
+    kind: 'stamp', group: 'islimi',
+    style: { screenWidth: lineWidth, cap: 'round', join: 'round' },
+    stamps: r.stamps.map(({ local, at }) => ({ layers: stampLayers(local, st.colors), at })),
+  })
+  return ops
 }
