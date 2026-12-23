@@ -96,3 +96,43 @@ describe('layer graph', () => {
     expect(tilingOf(GRAPH_PRESETS[0].make())).toBe(null)
   })
 })
+
+describe('graph files', () => {
+  it('round-trips a graph and fills in the tiling it was made on', async () => {
+    const { exportGraph, importGraph, GRAPH_FILE_KIND } = await import('./graph.js')
+    const g = GRAPH_PRESETS.find(p => p.id === 'gaps').make()
+    const text = exportGraph(withTiling(g, null), 'girih-db', 'Girih')
+    const data = JSON.parse(text)
+    expect(data.kind).toBe(GRAPH_FILE_KIND)
+    expect(data.version).toBe(1)
+    const { graph, name, dropped } = importGraph(text)
+    expect(name).toBe('Girih')
+    expect(dropped).toBe(0)
+    expect(tilingOf(graph)).toBe('girih-db')
+    expect(compileGraph(graph).stack.map(e => e.layer)).toEqual(compileGraph(withTiling(g, 'girih-db')).stack.map(e => e.layer))
+    expect(graph.nodes.map(n => n.params)).toEqual(withTiling(g, 'girih-db').nodes.map(n => n.params))
+  })
+
+  it('keeps a tiling the graph already names', async () => {
+    const { exportGraph, importGraph } = await import('./graph.js')
+    const g = withTiling(GRAPH_PRESETS[0].make(), 'penrose5')
+    expect(tilingOf(importGraph(exportGraph(g, 'girih-db')).graph)).toBe('penrose5')
+  })
+
+  it('reads a bare saved graph and drops unknown nodes', async () => {
+    const { importGraph } = await import('./graph.js')
+    const t = makeNode('tiles'), h = makeNode('hankin', {}, { from: { node: t.id, port: 'tiles' } })
+    const text = JSON.stringify({ nodes: [t, h, { id: 'x', layer: 'not-a-layer', params: {} }] })
+    const { graph, dropped } = importGraph(text)
+    expect(graph.nodes.map(n => n.layer)).toEqual(['tiles', 'hankin'])
+    expect(dropped).toBe(1)
+  })
+
+  it('refuses files that are not graphs', async () => {
+    const { importGraph } = await import('./graph.js')
+    expect(() => importGraph('not json')).toThrow(/not JSON/)
+    expect(() => importGraph('{"kind":"something-else","nodes":[]}')).toThrow(/isn’t a saved graph/)
+    expect(() => importGraph('{"kind":"starry-layer-graph","version":99,"nodes":[]}')).toThrow(/newer version/)
+    expect(() => importGraph('{"nodes":[{"id":"a","layer":"hankin"}]}')).toThrow(/no Tiling node/)
+  })
+})

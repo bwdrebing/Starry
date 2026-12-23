@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import fs from 'node:fs'
 
 const CANVAS = '[data-testid="tiling-canvas"]'
 
@@ -1431,5 +1432,33 @@ test.describe('layer graph editor', () => {
     const y = await inkCentreY()
     expect(y).toBeLessThan(drawerTop)
     expect(Math.abs(y - drawerTop / 2)).toBeLessThan(12)
+  })
+
+  test('export a graph to a file and import it back, tiling included', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Girih: Decagons & Bowties')
+    await pickPreset(page, 'zellij')
+    await expect(page.locator('.gnode')).toHaveCount(3)
+    const before = await canvasInk(page)
+    const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#graph-export').click()])
+    expect(download.suggestedFilename()).toMatch(/^starry-graph-.*\.json$/)
+    const file = await download.path()
+    const saved = JSON.parse(fs.readFileSync(file, 'utf8'))
+    expect(saved.kind).toBe('starry-layer-graph')
+    expect(saved.nodes.find(n => n.layer === 'tiles').params.config).toBe('girih-db')
+    // Move on to something else, then open the file again.
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await pickPreset(page, 'gaps')
+    await expect(page.locator('.gnode')).toHaveCount(4)
+    await page.locator('#graph-import-file').setInputFiles(file)
+    await page.waitForTimeout(400)
+    await expect(page.locator('.gnode')).toHaveCount(3)
+    await expect(page.locator('.graph-panel > .layer-error')).toHaveCount(0)
+    expect((await canvasInk(page)).count).toBe(before.count)
+    // A file that isn't a graph is refused with a message, and changes nothing.
+    await page.locator('#graph-import-file').setInputFiles({ name: 'notes.json', mimeType: 'application/json', buffer: Buffer.from('{"hello":1}') })
+    await expect(page.locator('.graph-panel > .layer-error')).toContainText('no Tiling node')
+    await expect(page.locator('.gnode')).toHaveCount(3)
   })
 })
