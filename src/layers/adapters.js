@@ -84,13 +84,18 @@ export function celticOptions(o) {
 export function hankinStrands(tiles, o) {
   const h = withDefaults(o)
   const { underSegs, overSegs, centerSegs } = hankinSegments(tiles.shapes, h)
-  return makeStrands({
+  const strands = makeStrands({
     under: underSegs, over: overSegs, center: centerSegs,
     halfWidth: h.thick ? h.bandWidth * tiles.refLen / 2 : 0,
     source: h.rosetteQ != null ? 'rosette' : 'hankin', refLen: tiles.refLen,
     centreline: () => {
       if (!h.thick) return [...underSegs, ...overSegs]
       const t = hankinSegments(tiles.shapes, { ...h, thick: false, overlap: false, overlapGap: 0, center: false })
+      return [...t.underSegs, ...t.overSegs]
+    },
+    cutLines: () => {
+      if (!h.thick) return strands.centrelines
+      const t = hankinSegments(tiles.shapes, { ...h, overlap: true, overlapGap: 0, center: false })
       return [...t.underSegs, ...t.overSegs]
     },
     // The lacería centrelines are the band spines: cut where a band passes
@@ -101,6 +106,7 @@ export function hankinStrands(tiles, o) {
       return { spines: strapRuns(segs, tiles.refLen * 1e-3), stopAt: hw }
     },
   })
+  return strands
 }
 
 export function celticStrands(tiles, o) {
@@ -110,6 +116,7 @@ export function celticStrands(tiles, o) {
     halfWidth: opts.ribbon ? opts.width * tiles.refLen / 2 : 0,
     source: 'celtic', refLen: tiles.refLen,
     centreline: () => getCelticPolylines(tiles.shapes, { ...opts, ribbon: false, gap: 0 }),
+    cutLines: () => getCelticPolylines(tiles.shapes, { ...opts, gap: 0 }),
     // Line mode trims the centreline at gap·L from the over strand's
     // centreline: widen it by the half-width so it stops on the over ribbon.
     bands: () => {
@@ -145,6 +152,16 @@ export function edgeArcStrands(tiles, o) {
       return { spines, stopAt: ((o.width ?? 0.5) / 2 + 0.06) * spacing }
     },
     source: 'edge', refLen: tiles.refLen,
+    // Ribbons: both outlines, woven with zero gap. Lines: the centrelines.
+    cutLines: () => {
+      if (o.style !== 'ribbon') return null
+      const out = []
+      for (const g of getEdgeTruchetGeometry(tiles.shapes, { ...o, weaveGap: 0 })) {
+        for (const B of g.beziers) out.push(sampleBezier(B))
+        out.push(...g.polys)
+      }
+      return out
+    },
     centreline: () => {
       const out = []
       for (const g of getEdgeTruchetGeometry(tiles.shapes, { ...o, style: 'line', centerline: true })) {

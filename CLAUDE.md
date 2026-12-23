@@ -302,8 +302,14 @@ Taprats), built from the Hankin edge rays so straps leave every edge midpoint at
 
 Style → Render → **Cut paper** draws the motif as one solid region, for cutting
 the pattern out of paper: every point within `cutWidth·refLen/2` of a motif
-centreline (Hankin as thin lines, Celtic and Edge arcs as un-gapped
+line (Hankin / Rosette as thin lines, Celtic and Edge arcs as un-gapped
 centrelines, or the tile edges when the motif is off), with mitred corners.
+Banded motifs — Hankin / Rosette with Band → Thick, Celtic ribbons, Edge-arc
+ribbons — contribute **both** boundary lines of every band instead, woven
+with zero gap (Hankin `overlapGap` 0, Celtic `gap` 0, Edge arcs `weaveGap: 0`):
+an under band's lines stop exactly on the over band's outline (a T-junction
+the planar graph splits at), so the occluded stretch is not cut and the
+paper joins there.
 Not offered for the vertex Truchet tilings.
 
 **Frame** (`cutFrame` prop: `{ shape, width, ratio, portrait, size }`):
@@ -401,7 +407,7 @@ React's value tracker swallows, so it does not change state (e.g.
 
 The draw path is being replaced by a stack of layers (plan: "Starry layer pipeline: engineering plan"). Style → **Engine** toggles between **Legacy** (the hand-wired `draw()` in `AntwerpCanvas`) and **Layers**; both must draw identical pixels. `?engine=layers` in the URL, or the saved choice (`localStorage['starry.engine']`), picks the start value, and the canvas sets `data-engine` to the path that drew the last frame.
 
-- **Types** (`types.js`): `Tiles` (today's shapes array + `refLen`, `depth`, memoised `edges` / `boundary`), `Strands` (Hankin's `under` / `over` / `center` segment lists, Celtic polylines, edge-arc Béziers + dots, `halfWidth`, and lazy un-gapped `centrelines` for the arrangement and cut paper), `Faces` (`{ pts, area, cls }`, positive area; `cls` groups congruent faces by decreasing area), `Paint` (ops). `makeTiles(shapes, { refLen })` registers the length with `setReferenceEdgeLength`, so every motif measures widths in the root's unit at any depth.
+- **Types** (`types.js`): `Tiles` (today's shapes array + `refLen`, `depth`, memoised `edges` / `boundary`), `Strands` (Hankin's `under` / `over` / `center` segment lists, Celtic polylines, edge-arc Béziers + dots, `halfWidth`, lazy un-gapped `centrelines` for the arrangement, and lazy `cutLines` for cut paper: the centrelines for thin strands, both band boundary lines woven with zero gap for banded ones, matching the legacy path since #69), `Faces` (`{ pts, area, cls }`, positive area; `cls` groups congruent faces by decreasing area), `Paint` (ops). `makeTiles(shapes, { refLen })` registers the length with `setReferenceEdgeLength`, so every motif measures widths in the root's unit at any depth.
 - **Adapters** (`adapters.js`) wrap the motifs without touching them, with one options object instead of 20 positional arguments: `hankinSegments(shapes, o)`, `starPolygons`, `drawHankinMotif`, `celticOptions`; layer converters `hankinStrands`, `celticStrands`, `edgeArcStrands`, `tileEdgeStrands`, `arrange(strands, { mode: 'gap' | 'centre', margin, boundary })` and `facesToTiles(faces)` (recursion: faces → tiles, `cleanFace`d, depth + 1, root refLen).
 - **Engine** (`engine.js`): a layer is `{ id, input, output, volatile?, key?, run, paint? }`; a stack is `[{ id, layer, params, visible, input? }]`. Each entry reads the nearest earlier output of its input type. Results are cached per entry under (input result id, layer id, `keyOf(params)`): pan/zoom re-run nothing, a param change re-runs that layer and its readers, a volatile layer (parquet `fn`) adds the frame time to its key. Hidden layers still feed the next one. `keyOf` hashes plain data by value, Sets sorted, arrays over 64 items (geometry) by identity.
 - **Built-in layers** (`builtin.js`): `tiles` (paints the Tiling view), `guides`, `hankin` (also Rosette, star fill, lacería), `celtic` (regions, break marks), `edge`, `tile-edges`, `arrange`, `faces-to-tiles`, `cut-paper`. Their paint reproduces the legacy calls one for one (Hankin strokes each segment separately, Celtic one round-capped path, …), which is what keeps the paths pixel-identical.

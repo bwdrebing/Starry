@@ -89,13 +89,14 @@ function sampleBezier(B, steps = BEZIER_STEPS) {
 // arrangement uses it to find faces, so gaps cut by the weave never open a
 // face. An array, or a function computing it on first use. Falls back to
 // everything the value holds.
+// cutLines: optional function returning the lines cut paper cuts (above).
 // bands: optional function returning { spines, stopAt } for band faces (see
 // bands.js): the band centrelines as drawn after the weave (cut short under
 // other bands) and how far such a cut end sits from the over band's
 // centreline. Thin strands have no bands.
 export function makeStrands({
   under = [], over = [], center = [], polylines = [], beziers = [], dots = [],
-  halfWidth = 0, source = null, centreline = null, refLen = null, bands = null,
+  halfWidth = 0, source = null, centreline = null, refLen = null, bands = null, cutLines = null,
 } = {}) {
   const strands = { type: 'strands', under, over, center, polylines, beziers, dots, halfWidth, source, refLen }
   memo(strands, 'centrelines', () => {
@@ -103,6 +104,10 @@ export function makeStrands({
     if (centreline) return centreline
     return [...under, ...over, ...polylines, ...beziers.map(B => sampleBezier(B))]
   })
+  // What cut paper cuts: the centrelines for thin strands; for banded ones
+  // both boundary lines of every band, woven with zero gap (an under band's
+  // lines stop on the over band's outline, so the paper joins there).
+  memo(strands, 'cutLines', () => (cutLines?.() ?? strands.centrelines))
   memo(strands, 'bandSpines', () => {
     if (!(halfWidth > 0) || !bands) return { spines: [], stopAt: halfWidth }
     return bands()

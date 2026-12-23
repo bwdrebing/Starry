@@ -250,7 +250,7 @@ function curveInside(B, vertices) {
 // Returns { beziers: [[P, C1, C2, Q]], polys: [[pt, …]], dots: [[x, y, r]] },
 // in the tile's own (canvas) coordinates.
 export function computeTileGeometry(vertices, opts, variant = 0) {
-  const { k = 1, seed = 1, style = 'line', width = 0.5, weave = false, refLen = null, centerline = false, bandCentre = false } = opts
+  const { k = 1, seed = 1, style = 'line', width = 0.5, weave = false, refLen = null, centerline = false, weaveGap = null, bandCentre = false } = opts
   const out = { beziers: [], polys: [], dots: [] }
   if (!vertices || vertices.length < 3) return out
 
@@ -342,7 +342,9 @@ export function computeTileGeometry(vertices, opts, variant = 0) {
       underCuts[under].push({ over, io: Math.round(tOver * N_SAMPLES), iu: tUnder })
     }
 
-    const gap = (ribbon ? 0.06 : 0.14) * (refSpacing ?? pts[0]?.spacing ?? 10)
+    // weaveGap overrides the clearance (cut paper uses 0, so the under
+    // ribbon's lines end exactly on the over ribbon's outline).
+    const gap = (weaveGap ?? (ribbon ? 0.06 : 0.14)) * (refSpacing ?? pts[0]?.spacing ?? 10)
     curves.forEach((c, cv) => {
       const cuts = underCuts[cv]
       if (!cuts.length) return
@@ -446,7 +448,7 @@ export function bumpEdgeTruchetVariant(shape, step = 1) {
 }
 
 function optsKey(o) {
-  return `${o.k}|${o.seed}|${o.style}|${o.width}|${o.weave ? 1 : 0}|${o.refLen}|${o.centerline ? 1 : 0}|${o.bandCentre ? 1 : 0}`
+  return `${o.k}|${o.seed}|${o.style}|${o.width}|${o.weave ? 1 : 0}|${o.refLen}|${o.centerline ? 1 : 0}|${o.weaveGap ?? ''}|${o.bandCentre ? 1 : 0}`
 }
 
 export function getEdgeTruchetGeometry(shapes, baseOpts) {
