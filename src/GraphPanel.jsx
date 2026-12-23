@@ -11,7 +11,7 @@ import { LAYER_UI, setParam } from './layers/catalogue.js'
 import {
   GRAPH_LAYERS, GRAPH_PARAMS, GRAPH_PRESETS, MOTIF_LAYERS, NODE_GAP_X, NODE_GAP_Y, NODE_W, TYPE_LABEL,
   accepts, autoLayout, canConnect, connect, disconnect, inputOf, makeNode, nodeHeight, outputsOf,
-  removeNode, updateNode,
+  readersOf, removeNode, updateNode,
 } from './layers/graph.js'
 import { Control } from './LayerControls.jsx'
 import { Plug, TYPE_COLOR, TypeIcon } from './TypeIcon.jsx'
@@ -23,7 +23,7 @@ const portY = row => HEAD + PAD + row * ROW + ROW / 2
 
 // What an input says it takes.
 const INPUT_LABEL = { tiles: 'Tiles', faces: 'Shapes', strands: 'Strands' }
-const INPUT_TAKES = { tiles: 'Tiles, Gaps or Centres', faces: 'Gaps or Centres', strands: 'Strands or Edges' }
+const INPUT_TAKES = { tiles: 'Tiles, Gaps, Centres or Bands', faces: 'Gaps, Centres or Bands', strands: 'Strands or Edges' }
 
 function nodeType(layer) {
   const outs = outputsOf(layer)
@@ -296,8 +296,17 @@ function Inspector({ node, graph, byId, problem, onChange }) {
       {problem && <div className="layer-error" role="alert">{problem}</div>}
       {ui.hint && <div className="layer-hint">{ui.hint}</div>}
       {ctls.map(ctl => <Control key={ctl.key} id={node.id} params={node.params} ctl={ctl} onChange={set} />)}
-      {MOTIF_LAYERS.includes(node.layer) && (
-        <Control id={node.id} params={node.params} ctl={GRAPH_PARAMS.gapMargin} onChange={set} />
+      {/* The gap margin belongs to the motif whose Gaps are read, so show it
+          there only while something reads them, and on every node that reads
+          them (editing the source's value), never on a node whose own Gaps
+          go nowhere. */}
+      {src && srcOut?.port === 'gaps' && (
+        <Control id={`${node.id}-in`} params={src.params} ctl={GRAPH_PARAMS.gapMargin}
+          onChange={(k, v) => onChange(updateNode(graph, src.id, n => setParam(n, k, v)))} />
+      )}
+      {MOTIF_LAYERS.includes(node.layer) && readersOf(graph, node.id, 'gaps').length > 0 && (
+        <Control id={node.id} params={node.params} onChange={set}
+          ctl={src && srcOut?.port === 'gaps' ? { ...GRAPH_PARAMS.gapMargin, label: 'Its gaps margin' } : GRAPH_PARAMS.gapMargin} />
       )}
     </div>
   )

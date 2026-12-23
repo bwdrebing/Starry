@@ -10,7 +10,7 @@ const strip = stack => stack.map(e => ({ layer: e.layer, visible: e.visible !== 
 describe('layer graph', () => {
   it('names outputs per layer', () => {
     expect(outputsOf('tiles').map(o => o.port)).toEqual(['tiles', 'edges'])
-    expect(outputsOf('hankin').map(o => o.port)).toEqual(['strands', 'gaps', 'centres'])
+    expect(outputsOf('hankin').map(o => o.port)).toEqual(['strands', 'gaps', 'centres', 'bands'])
     expect(outputsOf('face-fill')).toEqual([])
     expect(accepts('tiles', 'faces')).toBe(true)
     expect(accepts('faces', 'tiles')).toBe(false)

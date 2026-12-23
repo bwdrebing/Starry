@@ -910,6 +910,23 @@ test.describe('cut paper', () => {
     expect(await canvasSnapshot(page)).toMatchSnapshot('cut-paper-hankin-default.png')
   })
 
+  test('hankin thick — cut paper cuts both band lines', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await openTab(page, 2) // Style tab
+    await page.locator('.prop-row').filter({ hasText: 'Band' }).getByText('Thick').click()
+    await cutPaper(page)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('cut-paper-hankin-thick.png')
+  })
+
+  test('hexagonal woven edge-arc ribbons — cut paper cuts both ribbon lines', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await edgeArcs(page, { tiling: '1-Uniform: 6³ — Hexagonal', points: '2', paths: 'Woven', band: 'Ribbon' })
+    await cutPaper(page)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('cut-paper-edge-ribbon-woven-hex.png')
+  })
+
   test('square celtic — cut paper, no frame', async ({ page }) => {
     await page.goto('/')
     await waitForRender(page)
@@ -1077,6 +1094,64 @@ test.describe('layer graph editor', () => {
     await selectTiling(page, 'Quasi-periodic: 5-fold (Penrose P3)')
     await pickPreset(page, 'zellij')
     expect(await canvasSnapshot(page)).toMatchSnapshot('stack-penrose-zellij.png')
+  })
+
+  // Embellishments: Faces → Paint steps fed by a motif's Bands or Gaps.
+  for (const [id, file] of [
+    ['bevel', 'stack-bevel-bands-gaps.png'],
+    ['gilt', 'stack-gilt-bands-echo.png'],
+    ['rope', 'stack-rope-bands.png'],
+    ['celtic-plait', 'stack-celtic-plait.png'],
+  ]) {
+    test(`embellish preset — ${id}`, async ({ page }) => {
+      await page.goto('/')
+      await waitForRender(page)
+      await pickPreset(page, id)
+      expect(await canvasSnapshot(page)).toMatchSnapshot(file)
+    })
+  }
+
+  test('gap margin works from the motif in the gaps too', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await pickPreset(page, 'gaps')
+    // Selecting the inner Hankin (it reads the outer one's Gaps) shows the
+    // outer one's margin, and moving it changes the drawing.
+    await page.locator('.gnode[data-layer="hankin"] .gnode-head').nth(1).click()
+    const slider = page.locator('.graph-inspector input[id$="-in-gapMargin"]')
+    await expect(slider).toHaveCount(1)
+    // Its own Gaps go nowhere, so it has no margin of its own.
+    await expect(page.locator('.graph-inspector input[id$="-gapMargin"]')).toHaveCount(1)
+    const before = await canvasInk(page)
+    await setRange(page, '.graph-inspector input[id$="-in-gapMargin"]', 0.15)
+    await page.waitForTimeout(300)
+    expect((await canvasInk(page)).hash).not.toBe(before.hash)
+  })
+
+  test('weave gap slider closes the gap where bands cross', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await pickPreset(page, 'gaps')
+    await page.locator('.gnode[data-layer="hankin"] .gnode-head').nth(0).click()
+    const sel = '.graph-inspector input[id$="-overlapGap"]'
+    await expect(page.locator(sel)).toHaveCount(1)
+    const before = await canvasInk(page)
+    await setRange(page, sel, 0)
+    await page.waitForTimeout(300)
+    expect((await canvasInk(page)).hash).not.toBe(before.hash)
+  })
+
+  test('wire Bands into a bevel by hand', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await pickPreset(page, 'rope')
+    const before = await canvasInk(page)
+    await page.locator('.gnode[data-layer="hankin"] .gport-out[data-port="bands"]').click()
+    await page.locator('#plug-bevel').click()
+    await page.waitForTimeout(300)
+    await expect(page.locator('.gnode.unfed')).toHaveCount(0)
+    const after = await canvasInk(page)
+    expect(after.count).toBeGreaterThan(before.count)
   })
 
   test('hiding a node keeps it feeding the next; Controls switches back', async ({ page }) => {
