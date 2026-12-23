@@ -213,6 +213,35 @@ test.describe('canvas rendering', () => {
     expect(await canvasSnapshot(page)).toMatchSnapshot('subgrid7-theta-51-density-2.png')
   })
 
+  // ── 5-fold and 8-fold sub-grids (one tile edge between the 2n-gons) ───────
+
+  for (const [name, title] of [
+    ['subgrid5', 'Quasi-periodic: 5-fold sub-grid (10-gons)'],
+    ['subgrid8', 'Quasi-periodic: 8-fold sub-grid (8-gons)'],
+  ]) {
+    test(`${name} — default state`, async ({ page }) => {
+      await page.goto('/')
+      await waitForRender(page)
+      await openTab(page, 0) // Tiling tab
+      await page.locator(`.tiling-thumb-item[title="${title}"]`).click()
+      await waitForRender(page)
+      expect(await canvasSnapshot(page)).toMatchSnapshot(`${name}-default.png`)
+    })
+
+    test(`${name} — theta 36°, thick bands`, async ({ page }) => {
+      await page.goto('/')
+      await waitForRender(page)
+      await openTab(page, 0) // Tiling tab
+      await page.locator(`.tiling-thumb-item[title="${title}"]`).click()
+      await waitForRender(page)
+      await openTab(page, 2) // Style tab
+      await setRange(page, '#theta-slider', 36)
+      await page.getByText('Thick', { exact: true }).click()
+      await page.waitForTimeout(80)
+      expect(await canvasSnapshot(page)).toMatchSnapshot(`${name}-theta-36-thick.png`)
+    })
+  }
+
   // ── Girih ─────────────────────────────────────────────────────────────────
 
   test('girih decagons-hexagons-bowties — default state', async ({ page }) => {

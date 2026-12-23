@@ -30,8 +30,14 @@
 // Output uses the same `[vertices, meta]` format as the other tilings; meta
 // is `{ subgrid: true, kind }` with kind 'rosette' | 'union' | 'shield' |
 // 'bowtie' | 'interstice'.
+//
+// The 5-fold and 8-fold sub-grids (`generateSubgrid5`, `generateSubgrid8`)
+// follow the same recipe with a gap of one tile edge between the 2n-gons
+// instead of a shield. Every tile then has the same edge length and each
+// rhombus fills in one fixed way, so they are built directly. Their extra
+// kinds are 'pentagon' | 'hexagon' and 'square' | 'rhombus' | 'octagon'.
 
-import { generateMultigrid } from './penrose'
+import { generateMultigrid } from './penrose.js'
 import { signedArea, centroid } from './geom/index.js'
 
 export { signedArea }
@@ -268,20 +274,9 @@ function splitInterstice(loop, n) {
   return [[loop, { subgrid: true, kind: 'interstice' }]]
 }
 
-// ── main ─────────────────────────────────────────────────────────────────
-export function generateSubgrid(width, height, symmetry = 7) {
-  const n = symmetry
-  const rhombi = generateMultigrid(width, height, n)
-  if (rhombi.length === 0) return []
-
-  const r0 = rhombi[0][0]
-  const S = Math.hypot(r0[1][0] - r0[0][0], r0[1][1] - r0[0][1])
-  const R = rosetteRadius(S, n)
-  const tol = 1e-6 * S
-  const q = 1e-4 * S
-  const withShields = n % 2 === 1
-
-  // Unique vertices and positively oriented rhombi.
+// ── rhombus vertices and merged 2n-gons ─────────────────────────────────
+// Unique vertices and positively oriented rhombi; `ids` index into `verts`.
+function indexRhombi(rhombi, q) {
   const vIndex = new Map()
   const verts = []
   const rhombs = []
@@ -295,17 +290,18 @@ export function generateSubgrid(width, height, symmetry = 7) {
     })
     rhombs.push({ poly, ids })
   }
-  const rosettes = verts.map(c => rosettePolygon(c, R, n))
+  return { verts, rhombs }
+}
 
-  // Spatial hash of vertices.
-  const cell = 2 * R
+// Spatial hash of the vertices: near(p, rad) lists the indices within rad of p.
+function vertexLookup(verts, cell) {
   const grid = new Map()
   verts.forEach((p, i) => {
     const k = `${Math.floor(p[0] / cell)},${Math.floor(p[1] / cell)}`
     if (!grid.has(k)) grid.set(k, [])
     grid.get(k).push(i)
   })
-  function near(p, rad) {
+  return function near(p, rad) {
     const res = []
     for (let i = Math.floor((p[0] - rad) / cell); i <= Math.floor((p[0] + rad) / cell); i++)
       for (let j = Math.floor((p[1] - rad) / cell); j <= Math.floor((p[1] + rad) / cell); j++)
@@ -315,8 +311,11 @@ export function generateSubgrid(width, height, symmetry = 7) {
         }
     return res
   }
+}
 
-  // ── unions of overlapping 2n-gons ──
+// One tile per cluster of overlapping 2n-gons: lone 2n-gons stay as they are,
+// overlapping ones merge into their outline.
+function mergeRosettes(verts, rosettes, R, near, tol, q) {
   const parent = verts.map((_, i) => i)
   const find = i => (parent[i] === i ? i : (parent[i] = find(parent[i])))
   verts.forEach((p, i) => {
@@ -349,6 +348,149 @@ export function generateSubgrid(width, height, symmetry = 7) {
     loops.sort((a, b) => Math.abs(signedArea(b)) - Math.abs(signedArea(a)))
     shapes.push([loops[0], { subgrid: true, kind: 'union', count: members.length }])
   }
+  return shapes
+}
+
+// ── 5-fold: decagons, pentagons, hexagons ───────────────────────────────
+const tile = (pts, kind) => [pts, { subgrid: true, kind }]
+const polar = (c, r, a) => [c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)]
+const heading = (a, b) => Math.atan2(b[1] - a[1], b[0] - a[0])
+
+// Regular m-gon with p→q as its first side, on the positive side of p→q.
+function regularOnEdge(p, q, m) {
+  const a = Math.hypot(q[0] - p[0], q[1] - p[1])
+  const out = [p, q]
+  let h = heading(p, q)
+  while (out.length < m) out.push(polar(out[out.length - 1], a, h += 2 * Math.PI / m))
+  return out
+}
+
+// Interior angle of a positively oriented polygon at vertex i, as a whole
+// number of `step`s.
+function cornerSteps(poly, i, step) {
+  const m = poly.length
+  const v = poly[i]
+  const a = heading(v, poly[(i + m - 1) % m]) - heading(v, poly[(i + 1) % m])
+  return Math.round(((a + 2 * Math.PI) % (2 * Math.PI)) / step)
+}
+
+// Penrose rhombi with a regular decagon on every vertex, corners on the
+// rhombus edges, neighbours one tile edge apart: S = 2R + a. A regular
+// pentagon stands on that gap on each side of every rhombus edge. In the
+// narrow rhombus the pentagons of the two edges at an acute corner coincide,
+// and with the merged decagons they fill it. In the wide one the four
+// pentagons leave a hexagon in the middle.
+export function generateSubgrid5(width, height) {
+  const rhombi = generateMultigrid(width, height, 5)
+  if (rhombi.length === 0) return []
+  const n = 5, step = Math.PI / n
+  const S = Math.hypot(...sub(rhombi[0][0][1], rhombi[0][0][0]))
+  const R = S / (2 + 2 * Math.sin(Math.PI / (2 * n)))
+  const q = 1e-4 * S
+  const { verts, rhombs } = indexRhombi(rhombi, q)
+
+  // One decagon orientation serves the whole tiling: every rhombus edge
+  // points along a multiple of π/5 (family 0 of the multigrid is the x axis).
+  const rosettes = verts.map(c => rosettePolygon(c, R, n))
+  const shapes = mergeRosettes(verts, rosettes, R, vertexLookup(verts, 2 * R), 1e-6 * S, q)
+
+  for (const { poly } of rhombs) {
+    // Start at the smaller angle: 1 step in the narrow rhombus, 2 in the wide.
+    const s = cornerSteps(poly, 0, step) <= 2 ? 0 : 1
+    const v = [0, 1, 2, 3].map(i => poly[(s + i) % 4])
+    const pentagons = v.map((p, i) => {
+      const h = heading(p, v[(i + 1) % 4])
+      return regularOnEdge(polar(p, R, h), polar(p, S - R, h), 5)
+    })
+    if (cornerSteps(v, 0, step) === 1) {
+      shapes.push(tile(pentagons[0], 'pentagon'), tile(pentagons[2], 'pentagon'))
+      continue
+    }
+    for (const p of pentagons) shapes.push(tile(p, 'pentagon'))
+    // Middle hexagon: the point where the two pentagons beside each 72° corner
+    // meet, and the middle decagon side at each 108° corner.
+    const side = i => {
+      const h = heading(v[i], v[(i + 1) % 4])
+      return [polar(v[i], R, h + 2 * step), polar(v[i], R, h + step)]
+    }
+    shapes.push(tile([pentagons[0][3], ...side(1), pentagons[2][3], ...side(3)], 'hexagon'))
+  }
+  return shapes
+}
+
+// ── 8-fold: octagons, squares, rhombi ───────────────────────────────────
+// 8-fold multigrid rhombi with a regular octagon on every vertex, sides facing
+// the rhombus edges (with an even number of directions that is what keeps the
+// octagon's own sides in the direction set), neighbours one tile edge apart.
+// A square bridges each gap. A square of the guide leaves a regular octagon;
+// in a 45° rhombus the two octagons at the obtuse corners touch at a point and
+// leave a 45° rhombus on either side of it. Nothing overlaps.
+export function generateSubgrid8(width, height) {
+  const rhombi = generateMultigrid(width, height, 8)
+  if (rhombi.length === 0) return []
+  const step = Math.PI / 4
+  const S = Math.hypot(...sub(rhombi[0][0][1], rhombi[0][0][0]))
+  const a = S / (1 + 1 / Math.tan(step / 2))
+  const R = a / (2 * Math.sin(step / 2))
+  const q = 1e-4 * S
+  const { verts, rhombs } = indexRhombi(rhombi, q)
+
+  const shapes = verts.map(c =>
+    tile(Array.from({ length: 8 }, (_, k) => polar(c, R, (k + 0.5) * step)), 'rosette'))
+
+  const bridged = new Set()
+  for (const { poly, ids } of rhombs) {
+    for (let i = 0; i < 4; i++) {
+      const p = poly[i], r = poly[(i + 1) % 4]
+      const key = [ids[i], ids[(i + 1) % 4]].sort((x, y) => x - y).join()
+      if (bridged.has(key)) continue
+      bridged.add(key)
+      const h = heading(p, r)
+      shapes.push(tile([
+        polar(p, R, h - step / 2), polar(r, R, h + Math.PI + step / 2),
+        polar(r, R, h + Math.PI - step / 2), polar(p, R, h + step / 2),
+      ], 'square'))
+    }
+
+    // Octagon corners facing into the rhombus, in boundary order.
+    const s = cornerSteps(poly, 0, step) <= 2 ? 0 : 1
+    const inner = [0, 1, 2, 3].map(j => {
+      const i = (s + j) % 4
+      const h = heading(poly[i], poly[(i + 1) % 4])
+      const k = cornerSteps(poly, i, step)
+      return Array.from({ length: k }, (_, m) => polar(poly[i], R, h + (k - m - 0.5) * step))
+    })
+    if (inner[0].length === 2) {
+      shapes.push(tile(inner.flat(), 'octagon'))
+    } else {
+      const [A, B, C, D] = inner   // B[1] and D[1] are the touching point
+      shapes.push(tile([A[0], B[0], B[1], D[2]], 'rhombus'))
+      shapes.push(tile([C[0], D[0], D[1], B[2]], 'rhombus'))
+    }
+  }
+  return shapes
+}
+
+// ── main ─────────────────────────────────────────────────────────────────
+export function generateSubgrid(width, height, symmetry = 7) {
+  if (symmetry === 5) return generateSubgrid5(width, height)
+  if (symmetry === 8) return generateSubgrid8(width, height)
+  const n = symmetry
+  const rhombi = generateMultigrid(width, height, n)
+  if (rhombi.length === 0) return []
+
+  const r0 = rhombi[0][0]
+  const S = Math.hypot(r0[1][0] - r0[0][0], r0[1][1] - r0[0][1])
+  const R = rosetteRadius(S, n)
+  const tol = 1e-6 * S
+  const q = 1e-4 * S
+  const withShields = n % 2 === 1
+
+  const { verts, rhombs } = indexRhombi(rhombi, q)
+  const rosettes = verts.map(c => rosettePolygon(c, R, n))
+  const near = vertexLookup(verts, 2 * R)
+
+  const shapes = mergeRosettes(verts, rosettes, R, near, tol, q)
 
   // ── shields, corner by corner, narrowest corners first ──
   const shieldsIn = rhombs.map(() => [])

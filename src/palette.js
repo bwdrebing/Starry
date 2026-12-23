@@ -38,6 +38,11 @@ export const SUBGRID_COLORS = {
   shield:     ['rgba( 72,149,239,0.22)', 'rgba( 72,149,239,0.85)'],  // blue
   bowtie:     ['rgba(220,  70, 60,0.22)', 'rgba(230,  90, 75,0.85)'],  // red
   interstice: ['rgba( 67,210,163,0.22)', 'rgba( 67,210,163,0.85)'],  // teal
+  pentagon:   ['rgba( 72,149,239,0.22)', 'rgba( 72,149,239,0.85)'],  // blue
+  hexagon:    ['rgba( 67,210,163,0.22)', 'rgba( 67,210,163,0.85)'],  // teal
+  square:     ['rgba( 72,149,239,0.22)', 'rgba( 72,149,239,0.85)'],  // blue
+  rhombus:    ['rgba(220,  70, 60,0.22)', 'rgba(230,  90, 75,0.85)'],  // red
+  octagon:    ['rgba( 67,210,163,0.22)', 'rgba( 67,210,163,0.85)'],  // teal
 }
 
 // Base [fill, stroke] colours of a tile, as the tiling view colours it.

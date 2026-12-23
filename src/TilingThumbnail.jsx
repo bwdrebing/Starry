@@ -3,6 +3,7 @@ import toShapes from './antwerp'
 import { generateMultigrid } from './penrose'
 import { generateGirih } from './girih'
 import { getSubgrid } from './subgrid'
+import { SUBGRID_COLORS } from './palette'
 import { generateDualTiling, DUAL_PREFIX } from './dual'
 import { generateSubdivision, SUB_COLORS } from './subdivide'
 import { generateTruchetTiling, drawTruchetShapes } from './truchet'
@@ -30,15 +31,6 @@ const GIRIH_COLORS = {
   bowtie:  ['rgba(220,  70, 60,0.22)', 'rgba(230,  90, 75,0.85)'],
   pentagon: ['rgba( 72,149,239,0.22)', 'rgba( 72,149,239,0.85)'],
   rhombus: ['rgba(167,  86,255,0.22)', 'rgba(167,  86,255,0.85)'],
-}
-
-// Sub-grid tiles (quasi-periodic rhombi refined into 2n-gons etc.) by kind.
-const SUBGRID_COLORS = {
-  rosette:    ['rgba(255,195, 40,0.24)', 'rgba(255,195, 40,0.90)'],  // gold
-  union:      ['rgba(255,120, 40,0.22)', 'rgba(255,140, 50,0.85)'],  // amber
-  shield:     ['rgba( 72,149,239,0.22)', 'rgba( 72,149,239,0.85)'],  // blue
-  bowtie:     ['rgba(220,  70, 60,0.22)', 'rgba(230,  90, 75,0.85)'],  // red
-  interstice: ['rgba( 67,210,163,0.22)', 'rgba( 67,210,163,0.85)'],  // teal
 }
 
 // Thumbnails are expensive (antwerp, dual and girih generation run on the main

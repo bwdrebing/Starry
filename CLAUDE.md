@@ -39,6 +39,13 @@ Two tiling systems are supported:
 - Shields are placed per rhombus, corners in order of increasing angle, each kept only if it stays inside its rhombus and overlaps no 14-gon or earlier shield. What remains of each rhombus is, in 7-fold, one of two shapes (all edges a, all angles multiples of π/7): an S-shaped 10-gon, kept as an **interstice** tile, or a 12-gon (angles 3,6,9,6,3,8,3,6,9,6,3,8 in π/7, recognised by `splitInterstice` from its angle signature). The 12-gon is split into two **bow ties** — each end v3…v7 (and v9…v1) closed by reflecting its notch vertex v5 (v11) across the line through the midpoints of v3v4 & v6v7 (v9v10 & v0v1) — plus a middle equilateral 8-gon interstice.
 - Meta `{ subgrid: true, kind: 'rosette' | 'union' | 'shield' | 'bowtie' | 'interstice' }`. Tiles scale with min(W, H) only, so `getSubgrid` generates once per symmetry at a reference size and rescales (~1 s cold).
 
+**5-fold and 8-fold sub-grids** (`src/subgrid.js`, configs `subgrid5` / `subgrid8`)
+- Same recipe as the 7-fold one, but neighbouring 2n-gons sit exactly one tile edge *a* apart, with no shields. Every tile has the same edge length and each guide rhombus fills in one fixed way, so the tiles are built directly instead of by clipping.
+- `generateSubgrid5`: decagons on the Penrose vertices, **corners** on the rhombus edges, S = 2R + a. A regular pentagon stands on the gap on each side of every rhombus edge. In the narrow rhombus they coincide in pairs and fill it (its two decagons merge into a union); in the wide one the four pentagons leave a hexagon (144°, 108°, 108° twice).
+- `generateSubgrid8`: octagons on the vertices of the 8-fold multigrid, **sides** facing the rhombus edges, a square bridging each gap. A guide square leaves a regular octagon; a 45° rhombus leaves two small 45° rhombi, because the octagons at its obtuse corners touch at a point. Nothing merges.
+- Corners or sides: a 2n-gon keeps its own sides in the guide's n edge directions with corners on the edges for odd n, and with sides facing them for even n (n = 4 for the 8-fold multigrid).
+- Extra kinds: `'pentagon' | 'hexagon'` (5-fold), `'square' | 'rhombus' | 'octagon'` (8-fold).
+
 **Dual tilings** (`src/dual.js`)
 - Menu groups *Dual 1-Uniform (Laves)*, *Dual 2-Uniform*, *Dual 3-Uniform* are generated in `App.jsx` from the uniform entries; config strings are `dual:<antwerp config>`.
 - `dualShapes(shapes)` puts a vertex at each tile's centre and emits one face per fully surrounded vertex of the base tiling (centres of the tiles meeting there, in angular order). Boundary vertices give no face. Meta is `{ dual: true, degree }`.
@@ -527,7 +534,7 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 | `src/cutPaper.js` | Cut-paper render: centreline network → one mitred region (planar faces + offset) |
 | `src/penrose.js` | Quasi-periodic tiling via de Bruijn multigrid |
 | `src/girih.js` | Periodic girih tilings (decagon / hexagon / bow tie) |
-| `src/subgrid.js` | 7-fold sub-grid: 14-gons, unions, shields, interstices over the rhombus tiling |
+| `src/subgrid.js` | Sub-grids over the rhombus tilings: 7-fold (14-gons, unions, shields, interstices), 5-fold (decagons, pentagons, hexagons), 8-fold (octagons, squares, rhombi) |
 | `src/dual.js` | Dual tilings of the uniform tilings (Laves and k-uniform duals) |
 | `src/subdivide.js` | Self-similar subdivision tilings (Penrose, square, triangle) with mixed depth, plus the T-junction conforming pass |
 | `src/AntwerpCanvas.jsx` | Canvas component, rAF loop, Antwerp tiling, SVG export |
