@@ -954,5 +954,14 @@
 }
 
 .graph-inspector-head b { font-weight: normal; }
+/* The Tiling node's picker scrolls on its own, so the graph stays in view. */
+.graph-tilings {
+  max-height: 260px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 4px -4px 4px 0;
+  padding-right: 4px;
+}
+.gnode-name small { color: rgba(255, 255, 255, 0.45); }
 .graph-inspector .layer-hint { padding-left: 0; }
 .graph-hint { padding: 2px 2px 4px; }

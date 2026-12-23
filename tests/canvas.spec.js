@@ -213,6 +213,35 @@ test.describe('canvas rendering', () => {
     expect(await canvasSnapshot(page)).toMatchSnapshot('subgrid7-theta-51-density-2.png')
   })
 
+  // ── 5-fold and 8-fold sub-grids (one tile edge between the 2n-gons) ───────
+
+  for (const [name, title] of [
+    ['subgrid5', 'Quasi-periodic: 5-fold sub-grid (10-gons)'],
+    ['subgrid8', 'Quasi-periodic: 8-fold sub-grid (8-gons)'],
+  ]) {
+    test(`${name} — default state`, async ({ page }) => {
+      await page.goto('/')
+      await waitForRender(page)
+      await openTab(page, 0) // Tiling tab
+      await page.locator(`.tiling-thumb-item[title="${title}"]`).click()
+      await waitForRender(page)
+      expect(await canvasSnapshot(page)).toMatchSnapshot(`${name}-default.png`)
+    })
+
+    test(`${name} — theta 36°, thick bands`, async ({ page }) => {
+      await page.goto('/')
+      await waitForRender(page)
+      await openTab(page, 0) // Tiling tab
+      await page.locator(`.tiling-thumb-item[title="${title}"]`).click()
+      await waitForRender(page)
+      await openTab(page, 2) // Style tab
+      await setRange(page, '#theta-slider', 36)
+      await page.getByText('Thick', { exact: true }).click()
+      await page.waitForTimeout(80)
+      expect(await canvasSnapshot(page)).toMatchSnapshot(`${name}-theta-36-thick.png`)
+    })
+  }
+
   // ── Girih ─────────────────────────────────────────────────────────────────
 
   test('girih decagons-hexagons-bowties — default state', async ({ page }) => {
@@ -1218,6 +1247,32 @@ test.describe('layer graph editor', () => {
     await selectTiling(page, 'Quasi-periodic: 5-fold (Penrose P3)')
     await pickPreset(page, 'zellij')
     expect(await canvasSnapshot(page)).toMatchSnapshot('stack-penrose-zellij.png')
+  })
+
+  // Subtiling: a vocabulary over the base tiling, which the preset brings along.
+  for (const id of ['subtile-penrose', 'subtile-12']) {
+    test(`subtiling preset — ${id}`, async ({ page }) => {
+      await page.goto('/')
+      await waitForRender(page)
+      await pickPreset(page, id)
+      await expect(page.locator('.gnode.unfed')).toHaveCount(0)
+      expect(await canvasSnapshot(page)).toMatchSnapshot(`stack-${id}.png`)
+    })
+  }
+
+  test('the Tiling node picks the base tiling; a vocabulary that does not fit is flagged', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await pickPreset(page, 'subtile-penrose')
+    const node = l => page.locator(`.gnode[data-layer="${l}"]`)
+    await node('tiles').locator('.gnode-name').click()
+    await page.locator('.graph-tilings button[title="1-Uniform: 4⁴ — Square"]').click()
+    await expect(node('tiles').locator('.gnode-name')).toContainText('4⁴')
+    await expect(node('subtile')).toHaveClass(/unfed/)       // 10-gons on squares
+    await node('subtile').locator('.gnode-name').click()
+    await expect(page.locator('.graph-inspector .layer-error')).toContainText('8-gons or 12-gons')
+    await page.locator('.graph-inspector button[id$="-fold-2"]').click()
+    await expect(node('subtile')).not.toHaveClass(/unfed/)
   })
 
   // Embellishments: Faces → Paint steps fed by a motif's Bands or Gaps.

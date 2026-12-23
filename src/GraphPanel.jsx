@@ -1,5 +1,5 @@
 // Layers tab: a node graph editor. Each node is a layer; nodes expose named
-// outputs (a tiling has Tiles and Edges, a motif has Strands, Gaps and
+// outputs (a tiling or subtiling has Tiles and Edges, a motif has Strands, Gaps and
 // Centres) and you wire an output into another node's input by tapping the
 // output, then the input. Shapes (Gaps / Centres) plug straight into a
 // motif's Tiles input: they turn into tiles on the wire.
@@ -11,7 +11,7 @@ import { LAYER_UI, setParam } from './layers/catalogue.js'
 import {
   GRAPH_LAYERS, GRAPH_PARAMS, GRAPH_PRESETS, MOTIF_LAYERS, NODE_GAP_X, NODE_GAP_Y, NODE_W, TYPE_LABEL,
   accepts, autoLayout, canConnect, connect, disconnect, inputOf, makeNode, nodeHeight, outputsOf,
-  readersOf, removeNode, updateNode,
+  readersOf, removeNode, tilingOf, updateNode, withTiling,
 } from './layers/graph.js'
 import { Control } from './LayerControls.jsx'
 import { Plug, TYPE_COLOR, TypeIcon } from './TypeIcon.jsx'
@@ -35,7 +35,7 @@ function wirePath(x1, y1, x2, y2) {
   return `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`
 }
 
-export default function GraphPanel({ graph, onGraphChange, useGraph, onUseGraphChange, problems, error }) {
+export default function GraphPanel({ graph, onGraphChange, useGraph, onUseGraphChange, problems, error, tilingName, tilingScale, tilingGrid }) {
   const [selected, setSelected] = useState(null)
   const [pending, setPending] = useState(null)       // { node, port } waiting for an input
   const [adding, setAdding] = useState(false)
@@ -156,7 +156,7 @@ export default function GraphPanel({ graph, onGraphChange, useGraph, onUseGraphC
         <select id="stack-preset" className="layer-select" value="" aria-label="Start from a preset"
           onChange={e => {
             const p = GRAPH_PRESETS.find(x => x.id === e.target.value)
-            if (p) { change(p.make()); setSelected(null); setPending(null) }
+            if (p) { const g = p.make(); change(tilingOf(g) ? g : withTiling(g, tilingOf(graph))); setSelected(null); setPending(null) }
           }}>
           <option value="">Preset…</option>
           {GRAPH_PRESETS.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
@@ -231,7 +231,7 @@ export default function GraphPanel({ graph, onGraphChange, useGraph, onUseGraphC
                 <div className="gnode-head" onPointerDown={e => onHeadDown(e, n)} onPointerMove={onHeadMove}
                   onPointerUp={onHeadUp} onPointerCancel={onHeadUp}>
                   <TypeIcon type={nodeType(n.layer)} />
-                  <span className="gnode-name">{ui.label}</span>
+                  <span className="gnode-name">{ui.label}{n.layer === 'tiles' && tilingName ? <small> {tilingName}</small> : null}</span>
                   {problem && <span className="gnode-problem" aria-label={problem}>!</span>}
                   <button className="gnode-eye" aria-label={n.visible ? 'Hide node' : 'Show node'}
                     title={n.visible ? 'Hide (still feeds the nodes it is plugged into)' : 'Show'}
@@ -271,6 +271,7 @@ export default function GraphPanel({ graph, onGraphChange, useGraph, onUseGraphC
       </div>
 
       {sel ? <Inspector node={sel} graph={graph} byId={byId} problem={problems?.get(sel.id)}
+        tilingName={tilingName} tilingScale={tilingScale} tilingGrid={tilingGrid}
         onChange={g => change(g)} /> : (
         <div className="layer-hint graph-hint">
           Tap an output, then an input, to plug them together. Tap a node’s name to edit it; drag it to move it.
@@ -280,7 +281,7 @@ export default function GraphPanel({ graph, onGraphChange, useGraph, onUseGraphC
   )
 }
 
-function Inspector({ node, graph, byId, problem, onChange }) {
+function Inspector({ node, graph, byId, problem, onChange, tilingName, tilingScale, tilingGrid }) {
   const ui = LAYER_UI[node.layer]
   const src = node.from && byId.get(node.from.node)
   const srcOut = src && outputsOf(src.layer).find(o => o.port === node.from.port)
@@ -291,11 +292,18 @@ function Inspector({ node, graph, byId, problem, onChange }) {
       <div className="graph-inspector-head">
         <TypeIcon type={nodeType(node.layer)} />
         <b>{ui.label}</b>
+        {node.layer === 'tiles' && <span className="layer-types">{tilingName}</span>}
         {src && srcOut && <span className="layer-types">reads {LAYER_UI[src.layer].label} · {srcOut.label}</span>}
       </div>
       {problem && <div className="layer-error" role="alert">{problem}</div>}
       {ui.hint && <div className="layer-hint">{ui.hint}</div>}
       {ctls.map(ctl => <Control key={ctl.key} id={node.id} params={node.params} ctl={ctl} onChange={set} />)}
+      {node.layer === 'tiles' && (
+        <>
+          {tilingScale}
+          <div className="graph-tilings">{tilingGrid}</div>
+        </>
+      )}
       {/* The gap margin belongs to the motif whose Gaps are read, so show it
           there only while something reads them, and on every node that reads
           them (editing the source's value), never on a node whose own Gaps

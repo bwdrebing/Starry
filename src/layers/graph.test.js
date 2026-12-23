@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   compileGraph, makeNode, connect, canConnect, disconnect, removeNode, outputsOf, accepts,
-  GRAPH_PRESETS, sanitizeGraph, autoLayout,
+  GRAPH_PRESETS, sanitizeGraph, autoLayout, tilingOf, withTiling,
 } from './graph.js'
 import { PRESETS } from './catalogue.js'
 
@@ -75,5 +75,24 @@ describe('layer graph', () => {
     const xs = laid.nodes.map(n => n.x)
     expect(xs[0]).toBeLessThan(xs[2])
     expect(xs[2]).toBeLessThan(xs[3])
+  })
+
+  it('a subtiling reads tiles and hands on tiles and edges', () => {
+    expect(outputsOf('subtile').map(o => o.port)).toEqual(['tiles', 'edges'])
+    const t = makeNode('tiles'), s = makeNode('subtile', { fold: 4 }), h = makeNode('hankin'), c = makeNode('cut-paper')
+    let g = { nodes: [t, s, h, c] }
+    g = connect(g, t.id, 'tiles', s.id)
+    g = connect(g, s.id, 'tiles', h.id)
+    g = connect(g, s.id, 'edges', c.id)
+    const { stack, problems } = compileGraph(g)
+    expect(problems.size).toBe(0)
+    expect(stack.find(e => e.layer === 'hankin').input).toBe(s.id)
+    expect(stack.find(e => e.layer === 'tile-edges').input).toBe(s.id)
+  })
+
+  it('remembers the base tiling on the Tiling node', () => {
+    const g = withTiling(GRAPH_PRESETS[0].make(), 'penrose')
+    expect(tilingOf(sanitizeGraph(JSON.parse(JSON.stringify(g))))).toBe('penrose')
+    expect(tilingOf(GRAPH_PRESETS[0].make())).toBe(null)
   })
 })
