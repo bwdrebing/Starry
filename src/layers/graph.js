@@ -4,7 +4,7 @@
 // node is one layer (see catalogue.js). A node with an input names where it
 // reads from: from = { node, port }. Nodes have named outputs:
 //
-//   Tiling                    → Tiles, Edges (the tile outlines as strands)
+//   Tiling, Subtiling         → Tiles, Edges (the tile outlines as strands)
 //   Hankin / Celtic / Edges / Kufic → Strands, Gaps, Centres, Bands (faces)
 //   fills, outlines, cut paper → nothing (they only paint)
 //
@@ -26,13 +26,13 @@ const DEG = Math.PI / 180
 export const MOTIF_LAYERS = ['hankin', 'celtic', 'edge', 'kufic']
 
 // The node types the editor offers, in menu order.
-export const GRAPH_LAYERS = ['hankin', 'celtic', 'edge', 'kufic', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'guides', 'cut-paper']
+export const GRAPH_LAYERS = ['subtile', 'hankin', 'celtic', 'edge', 'kufic', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'guides', 'cut-paper']
 
 export const TYPE_LABEL = { tiles: 'Tiles', strands: 'Strands', faces: 'Shapes', paint: 'Paint', region: 'Paint', none: '' }
 
 // Named outputs of a layer: [{ port, type, label }].
 export function outputsOf(layer) {
-  if (layer === 'tiles') return [
+  if (layer === 'tiles' || layer === 'subtile') return [
     { port: 'tiles', type: 'tiles', label: 'Tiles' },
     { port: 'edges', type: 'strands', label: 'Edges' },
   ]
@@ -295,6 +295,17 @@ export const GRAPH_PRESETS = [
     ['kufic', { frame: false }, 0, 'tiles'],
     ['bevel', { finish: 'gilt', profile: 'sunk', base: false }, 1, 'bands'],
   ]) },
+  { id: 'subtile-penrose', label: 'Decagons on Penrose', make: () => chain([
+    ['tiles', { config: 'penrose' }],
+    ['subtile', { fold: 5, view: 'tiling' }, 0, 'tiles'],
+    ['hankin', { theta: 36 * DEG }, 1, 'tiles'],
+  ]) },
+  { id: 'subtile-12', label: 'Dodecagons on hexagons', make: () => chain([
+    ['tiles', { config: '6/m30/r(h1)' }],
+    ['guides', {}, 0, 'tiles'],
+    ['subtile', { fold: 6 }, 0, 'tiles'],
+    ['hankin', { theta: 30 * DEG, thick: true, overlap: true, bandWidth: 0.12 }, 2, 'tiles'],
+  ]) },
 ]
 
 // Graphs are saved as JSON; drop anything the catalogue doesn't know, and
@@ -312,4 +323,11 @@ export function sanitizeGraph(g) {
   const ids = new Set(nodes.map(n => n.id))
   for (const n of nodes) if (n.from && !ids.has(n.from.node)) n.from = null
   return { nodes }
+}
+
+// The tiling a graph asks for (its Tiling node's config string), or null.
+export const tilingOf = graph => graph.nodes.find(n => n.layer === 'tiles')?.params.config ?? null
+
+export function withTiling(graph, config) {
+  return { ...graph, nodes: graph.nodes.map(n => n.layer === 'tiles' ? { ...n, params: { ...n.params, config } } : n) }
 }

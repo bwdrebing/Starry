@@ -1249,6 +1249,32 @@ test.describe('layer graph editor', () => {
     expect(await canvasSnapshot(page)).toMatchSnapshot('stack-penrose-zellij.png')
   })
 
+  // Subtiling: a vocabulary over the base tiling, which the preset brings along.
+  for (const id of ['subtile-penrose', 'subtile-12']) {
+    test(`subtiling preset — ${id}`, async ({ page }) => {
+      await page.goto('/')
+      await waitForRender(page)
+      await pickPreset(page, id)
+      await expect(page.locator('.gnode.unfed')).toHaveCount(0)
+      expect(await canvasSnapshot(page)).toMatchSnapshot(`stack-${id}.png`)
+    })
+  }
+
+  test('the Tiling node picks the base tiling; a vocabulary that does not fit is flagged', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await pickPreset(page, 'subtile-penrose')
+    const node = l => page.locator(`.gnode[data-layer="${l}"]`)
+    await node('tiles').locator('.gnode-name').click()
+    await page.locator('.graph-tilings button[title="1-Uniform: 4⁴ — Square"]').click()
+    await expect(node('tiles').locator('.gnode-name')).toContainText('4⁴')
+    await expect(node('subtile')).toHaveClass(/unfed/)       // 10-gons on squares
+    await node('subtile').locator('.gnode-name').click()
+    await expect(page.locator('.graph-inspector .layer-error')).toContainText('8-gons or 12-gons')
+    await page.locator('.graph-inspector button[id$="-fold-2"]').click()
+    await expect(node('subtile')).not.toHaveClass(/unfed/)
+  })
+
   // Embellishments: Faces → Paint steps fed by a motif's Bands or Gaps.
   for (const [id, file] of [
     ['bevel', 'stack-bevel-bands-gaps.png'],
