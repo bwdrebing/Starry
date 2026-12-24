@@ -8,7 +8,7 @@ const executablePath = existsSync(SYSTEM_CHROMIUM) ? SYSTEM_CHROMIUM : undefined
 
 export default defineConfig({
   testDir: './tests',
-  fullyParallel: false,
+  fullyParallel: !!process.env.STARRY_WORKERS,
   retries: process.env.CI ? 1 : 0,
   // STARRY_WORKERS=3 runs the suite in parallel locally; CI keeps one.
   workers: Number(process.env.STARRY_WORKERS) || 1,

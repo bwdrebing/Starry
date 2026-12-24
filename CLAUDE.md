@@ -528,6 +528,15 @@ The draw path is being replaced by a stack of layers (plan: "Starry layer pipeli
   - `paint.js` also takes `style.width` (world units, overrides the screen width), `style.miterLimit`, and `op.clip` (closed paths, nonzero) on both renderers; SVG writes the clip as a `<clipPath>` and wraps the op in a clipped `<g>`.
 - **Testing**: `npm run test:layers` runs the whole snapshot suite on the Layers path against the same baselines; the `layer engine` describe block covers the toggle. Engine and adapter unit tests are in `src/layers/*.test.js`.
 
+### 9b. Relief renderer (`src/relief/`)
+
+Draws a set of layers as one carved, lit surface with WebGL2. Raster only: SVG export and browsers without WebGL2 use flat material colours instead.
+
+- `renderer.js` — `createReliefRenderer()` returns `null` without WebGL2 float targets, else `{ render(layers, view, scene, refLen) → canvas, finish, canvas, maxSize, onRestore }`. The layer format is documented at the top of the file. For each layer: its shapes are drawn into a mask by a 2D canvas (coverage, height share, material slot), jump flooding finds the distance to the nearest edge (only as far as the bevel is wide), and the edge profile (flat, chamfer, round, stepped, gem) turns that into height added to or cut out of one height map. The map is lit once at the end, so a line cut into a raised strap catches the light on the right side.
+- `materials.js` — the material table, the scene defaults (`ground`, `light`, `lift`, `exposure`) and the light direction. Grain and hammer dimples are functions of world position, so they stay put when the view moves.
+- `shaders.js` — GLSL. Row 0 of every texture is the top of the picture.
+- `?relief=test` (`ReliefTest.jsx`, lazy) times a fixed scene at 1×, 1.5× and 2×; open it on a phone to see what the phone can do. `&runs=N` sets the repeats.
+
 ### 10. UI (`src/App.jsx`)
 
 All state lives in `App`. Key controls:
@@ -584,6 +593,7 @@ Screenshot tests use Playwright to render the app in a headless browser and comp
 npm test               # run all tests against committed baselines
 npm run test:update    # re-generate baselines after an intentional visual change
 npm run test:unit      # Node unit tests (Vitest) for src/geom and src/layers
+STARRY_WORKERS=4 npm test   # the same suite in four browsers at once
 ```
 
 Each test builds the app (`vite build`) and serves it via `vite preview`, then takes a pixel-exact screenshot of the tiling canvas (composited on black). Tests take ~60 seconds due to the build step.
@@ -621,6 +631,7 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 | `src/bands.js` | Band faces: band spines thickened into mitred faces, ridge facets, spine frames |
 | `src/ornaments.js` | Echo rings, face rims and the stone / gilt lighting colours |
 | `src/bandPattern.js` | Rope / plait / inline patterns along band faces |
+| `src/relief/` | WebGL2 relief renderer: height map, materials, lighting, timing page |
 | `src/palette.js` | Tile and region colours shared by both render paths |
 | `src/hankin.js` | All motif geometry: ray construction, intersection, thick bands, painters algorithm |
 | `src/truchet.js` | Triangular Truchet tiling, arc drawing and tile editing |
