@@ -89,6 +89,21 @@ export const LAYER_UI = {
       { key: 'outlineWidth', label: 'Band', type: 'range', min: 0.1, max: 1.5, step: 0.05, default: 0.5, when: p => p.outline === 'band' },
     ],
   },
+  'knot': {
+    label: 'Knotwork', input: 'tiles', output: 'strands',
+    hint: 'A Celtic knot in every tile: square cells knotted at 45°, closed inside the tile.',
+    params: [
+      { key: 'k', label: 'Cells', type: 'range', min: 2, max: 16, step: 1, default: 4 },
+      { key: 'width', label: 'Width', type: 'range', min: 0.15, max: 0.45, step: 0.01, default: 0.32 },
+      { key: 'breaks', label: 'Breaks', type: 'range', min: 0, max: 0.6, step: 0.01, default: 0.2 },
+      { key: 'frame', label: 'Frame', type: 'toggle', default: true },
+      { key: 'symmetric', label: 'Symmetric', type: 'toggle', default: true },
+      { key: 'vary', label: 'Vary', type: 'toggle', default: false },
+      { key: 'border', label: 'Border', type: 'toggle', default: true },
+      { key: 'seed', label: 'Seed', type: 'range', min: 1, max: 50, step: 1, default: 1 },
+      { key: 'ground', label: 'Ground', type: 'select', options: [['dark', 'Dark'], ['tiles', 'Tiles']], default: 'dark' },
+    ],
+  },
   'tile-edges': {
     label: 'Tile edges as strands', input: 'tiles', output: 'strands',
     hint: 'Treats the tile outlines as lines, e.g. for cut paper.',
@@ -159,7 +174,7 @@ export const LAYER_UI = {
   },
 }
 
-export const ADDABLE = ['guides', 'hankin', 'celtic', 'edge', 'kufic', 'tile-edges', 'arrange', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'faces-to-tiles', 'cut-paper']
+export const ADDABLE = ['guides', 'hankin', 'celtic', 'edge', 'kufic', 'knot', 'tile-edges', 'arrange', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'faces-to-tiles', 'cut-paper']
 
 let counter = 0
 const newId = layer => `${layer}-${Date.now().toString(36)}-${(counter++).toString(36)}`

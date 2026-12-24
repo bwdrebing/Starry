@@ -202,7 +202,12 @@ export function arrange(strands, { boundary = [], mode = 'gap', margin = 0, eps 
   }
   const segs = segmentsFromPolylines([...strands.centrelines, ...boundary], e)
   const faces = makeFaces(facesFromSegments(segs, e), { refLen })
-  if (mode !== 'gap') return faces
+  if (mode !== 'gap') {
+    // Centre faces run on under the bands. Fills that must stay in the open
+    // part (Knotwork) read how far in that starts: the same line as Gaps.
+    if (strands.halfWidth > 0) faces.clear = strands.halfWidth + margin * refLen
+    return faces
+  }
   return insetFaces(faces, strands.halfWidth + margin * refLen, e)
 }
 
@@ -216,7 +221,7 @@ export function facesToTiles(faces, { refLen = faces.refLen, depth = (faces.dept
   const shapes = []
   for (const f of faces.faces) {
     const pts = cleanFace(f.pts, e)
-    if (pts) shapes.push([pts, { face: true, cls: f.cls, depth, ...(f.spine ? { band: true } : {}) }])
+    if (pts) shapes.push([pts, { face: true, cls: f.cls, depth, ...(f.spine ? { band: true } : {}), ...(faces.clear ? { clear: faces.clear } : {}) }])
   }
   return makeTiles(shapes, { refLen, depth })
 }

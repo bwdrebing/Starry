@@ -1092,6 +1092,54 @@ test.describe('kufic labyrinth', () => {
   })
 })
 
+// ── Knotwork fill ───────────────────────────────────────────────────────────
+//
+// A Celtic knot in every tile, seeded (default seed 1), so pixel baselines work.
+async function knotwork(page, tiling) {
+  if (tiling) {
+    await openTab(page, 0)
+    await page.locator(`.tiling-thumb-item[title="${tiling}"]`).click()
+    await waitForRender(page)
+  }
+  await openTab(page, 1)
+  await page.locator('#motif-knot').click()
+  await page.waitForTimeout(120)
+}
+
+test.describe('knotwork fill', () => {
+  test('girih — symmetric knots with breaks', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await knotwork(page, 'Girih: Decagons, Hexagons & Bowties')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('knot-girih-dhb.png')
+  })
+
+  test('4.8.8 — 6 cells, no breaks, varied, tile grounds, no border', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await knotwork(page, '1-Uniform: 4.8² — Truncated Square')
+    await setRange(page, '#knot-cells-slider', 6)
+    await setRange(page, '#knot-breaks-slider', 0)
+    await page.locator('#knot-vary').click()
+    await openTab(page, 2)
+    await page.locator('#knot-ground-tiles').click()
+    await page.locator('#knot-border-toggle').click()
+    await page.waitForTimeout(80)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('knot-488-plait-tiles.png')
+  })
+
+  test('Penrose — no frame, cut paper in cell units', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await knotwork(page, 'Quasi-periodic: 5-fold (Penrose P3)')
+    await page.locator('#knot-frame-toggle').click()
+    await openTab(page, 2)
+    await page.locator('#render-cut').click()
+    await page.waitForTimeout(150)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('knot-penrose-cut.png')
+  })
+})
+
 test.describe('tiling menu thumbnails', () => {
   // Thumbnails render in the background (one per task) and are cached, so
   // reopening the Tiling tab redraws them from the cache straight away.
@@ -1222,6 +1270,23 @@ test.describe('layer graph editor', () => {
     await selectTiling(page, 'Quasi-periodic: 5-fold (Penrose P3)')
     await pickPreset(page, 'kufic-carved')
     expect(await canvasSnapshot(page)).toMatchSnapshot('stack-penrose-kufic-carved.png')
+  })
+
+  test('girih — Knotwork in the gaps between Hankin bands', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Girih: Decagons, Hexagons & Bowties')
+    await pickPreset(page, 'knot-gaps')
+    await expect(page.locator(`${CANVAS}[data-engine="layers"]`)).toHaveCount(1)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-girih-knot-gaps.png')
+  })
+
+  test('girih — gilt Knotwork: bevelled bands, filled gaps', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Girih: Decagons, Hexagons & Bowties')
+    await pickPreset(page, 'knot-gilt')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-girih-knot-gilt.png')
   })
 
   test('girih — Hankin in the gaps between Hankin bands', async ({ page }) => {
