@@ -184,7 +184,7 @@ export function tileEdgeStrands(tiles) {
     if (!v || v.length < 3) continue
     for (let i = 0; i < v.length; i++) polylines.push([v[i], v[(i + 1) % v.length]])
   }
-  return makeStrands({ polylines, source: 'tiles', refLen: tiles.refLen })
+  return Object.assign(makeStrands({ polylines, source: 'tiles', refLen: tiles.refLen }), { tiles })
 }
 
 // ── Strands → Faces ─────────────────────────────────────────────────────────

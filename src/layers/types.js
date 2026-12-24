@@ -13,7 +13,8 @@
 // only pays for what it reads.
 
 import { referenceEdgeLength, setReferenceEdgeLength } from '../hankin.js'
-import { signedArea, centroid, insetPolygon, cleanFace } from '../geom/index.js'
+import { signedArea, centroid, cleanFace } from '../geom/index.js'
+import { insetShape } from '../ornament/reshape.js'
 
 function memo(obj, name, fn) {
   let done = false, value
@@ -90,6 +91,7 @@ function sampleBezier(B, steps = BEZIER_STEPS) {
 // arrangement uses it to find faces, so gaps cut by the weave never open a
 // face. An array, or a function computing it on first use. Falls back to
 // everything the value holds.
+// depths: for lines that branch, how many forks each polyline is from the root.
 // cutLines: optional function returning the lines cut paper cuts (above).
 // bands: optional function returning { spines, stopAt } for band faces (see
 // bands.js): the band centrelines as drawn after the weave (cut short under
@@ -97,9 +99,9 @@ function sampleBezier(B, steps = BEZIER_STEPS) {
 // centreline. Thin strands have no bands.
 export function makeStrands({
   under = [], over = [], center = [], polylines = [], beziers = [], dots = [],
-  halfWidth = 0, source = null, centreline = null, refLen = null, bands = null, cutLines = null,
+  halfWidth = 0, source = null, centreline = null, refLen = null, bands = null, cutLines = null, depths = null,
 } = {}) {
-  const strands = { type: 'strands', under, over, center, polylines, beziers, dots, halfWidth, source, refLen }
+  const strands = { type: 'strands', under, over, center, polylines, beziers, dots, halfWidth, source, refLen, depths }
   memo(strands, 'centrelines', () => {
     if (typeof centreline === 'function') return centreline()
     if (centreline) return centreline
@@ -122,7 +124,8 @@ export function makeStrands({
 // returns them). Each face gets `cls`, a key shared by congruent faces (corner
 // count + quantised area), and classes are numbered by decreasing area.
 // Extra fields on a face are kept: band faces carry { spine, halfWidth,
-// left, right } (bands.js). kind: 'centre' | 'gap' | 'band'.
+// left, right } (bands.js), and a frame's border { hole }, a loop wound the
+// other way. kind: 'centre' | 'gap' | 'band'.
 export function makeFaces(faces, { refLen = 1, depth = 0, kind = 'centre' } = {}) {
   const q = refLen * refLen * 1e-3
   const keyed = faces.map(f => ({ ...f, key: `${f.pts.length}:${Math.round(f.area / q)}` }))
@@ -141,9 +144,8 @@ export function insetFaces(faces, d, eps = 1e-3) {
   for (const f of faces.faces) {
     const clean = cleanFace(f.pts, eps)
     if (!clean) continue
-    const r = d > 0 ? insetPolygon(clean, d) : { pts: clean }
-    if (!r) continue
-    out.push({ pts: r.pts, area: signedArea(r.pts), cls: f.cls })
+    // A face with a narrow waist comes apart into several.
+    for (const pts of insetShape(clean, d, eps)) out.push({ pts, area: signedArea(pts), cls: f.cls })
   }
   return { ...faces, faces: out, kind: 'gap' }
 }

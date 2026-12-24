@@ -1704,3 +1704,26 @@ test.describe('Points, Stamp and Select nodes', () => {
     })
   }
 })
+
+test.describe('Reshape, Stroke and Frame nodes', () => {
+  for (const id of ['ring-floor', 'stepped-gate', 'inscribed-halls', 'shield-wall', 'brushed-ribbon', 'lancet-window']) {
+    test(`preset ${id}`, async ({ page }) => {
+      await reliefPreset(page, id, { width: 380, height: 420 })
+      // Without the drawer the whole frame is in view.
+      await page.locator('.drawer-tab.active').click()
+      await page.waitForTimeout(500)
+      await page.locator(`${CANVAS}[data-relief="full"]`).waitFor({ timeout: 20_000 })
+      expect(await canvasSnapshot(page)).toMatchSnapshot(`relief-${id}.png`, RELIEF)
+    })
+  }
+
+  test('a frame clips the SVG export too', async ({ page }) => {
+    await reliefPreset(page, 'ring-floor')
+    await openTab(page, 2)
+    const [file] = await Promise.all([page.waitForEvent('download'), page.getByText('Export SVG').click()])
+    const svg = (await import('fs')).readFileSync(await file.path(), 'utf8')
+    expect(svg).toContain('<clipPath')
+    // The border is a ring: an outline and its hole in one path.
+    expect(svg).toMatch(/<path d="M [^"]+ Z M [^"]+ Z"/)
+  })
+})

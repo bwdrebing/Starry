@@ -7,8 +7,11 @@ import { compileGraph, connect, makeNode, outputsOf } from './graph.js'
 import { createEngine } from './engine.js'
 import { builtinRegistry } from './builtin.js'
 import { generateMultigrid } from '../penrose.js'
-import { pointInPolygon } from '../geom/index.js'
+import { distToBoundary, pointInPolygon, signedArea } from '../geom/index.js'
 import { SYMBOLS } from '../ornament/symbols.js'
+import { insetShape, roundShape } from '../ornament/reshape.js'
+import { frameOutline } from '../ornament/frames.js'
+import { frameLayer, reshapeLayer, strokeLayer } from './shapers.js'
 
 const box = (x, y, s = 10) => [[x, y], [x + s, y], [x + s, y + s], [x, y + s]]
 const tiles = makeTiles([[box(0, 0), 0], [box(10, 0), 0], [[[0, 10], [10, 10], [5, 18]], 0]], { refLen: 10 })
@@ -84,8 +87,73 @@ describe('Select', () => {
   })
 })
 
+describe('Reshape', () => {
+  it('insets curves and splits shapes at a waist', () => {
+    const ring = Array.from({ length: 80 }, (_, i) => [50 * Math.cos(i * Math.PI / 40), 30 * Math.sin(i * Math.PI / 40)])
+    const [oval] = insetShape(ring, 22, 0.02)
+    expect(oval.every(q => distToBoundary(q, ring) > 21.8)).toBe(true)
+    const waist = [[0, 0], [40, 0], [50, 8], [60, 0], [100, 0], [100, 20], [60, 20], [50, 12], [40, 20], [0, 20]]
+    expect(insetShape(waist, 1, 0.01)).toHaveLength(1)
+    expect(insetShape(waist, 4, 0.01)).toHaveLength(2)
+    expect(insetShape(waist, 11, 0.01)).toHaveLength(0)
+  })
+  it('rounds corners inside the outline', () => {
+    const r = roundShape(box(0, 0), 3)
+    expect(r.length).toBeGreaterThan(12)
+    expect(signedArea(r)).toBeCloseTo(100 - (4 - Math.PI) * 9, 0)
+  })
+  it('nests copies and drops small ones', () => {
+    const run = more => reshapeLayer.run(tiles, params('reshape', more)).faces
+    expect(run({ inset: 0, copies: 3, step: 0.1 })).toHaveLength(9)
+    expect(run({ inset: 0, smallest: 0.8 })).toHaveLength(2)
+  })
+})
+
+describe('Stroke', () => {
+  it('swells, tapers and thins at forks', () => {
+    const lines = [[[0, 0], [100, 0]], [[0, 50], [100, 50]]]
+    const across = (f, x) => { const y = f.pts.filter(q => Math.abs(q[0] - x) < 1).map(q => q[1]); return Math.max(...y) - Math.min(...y) }
+    const run = (more, depths) => strokeLayer.run(makeStrands({ polylines: lines, refLen: 10, depths }), params('stroke', { width: 1, thin: 0.2, ...more })).faces
+    const [swell] = run({ profile: 'swell' }), [taper] = run({ profile: 'taper' })
+    expect(across(swell, 50)).toBeCloseTo(10, 1)
+    expect(across(swell, 0)).toBeCloseTo(2, 0)
+    expect(across(taper, 0)).toBeCloseTo(10, 0)
+    expect(across(taper, 100)).toBeCloseTo(2, 0)
+    const [root, branch] = run({ profile: 'even' }, [0, 1])
+    expect(across(branch, 50) / across(root, 50)).toBeCloseTo(0.64)
+  })
+})
+
+describe('Frame', () => {
+  const patch = makeTiles(Array.from({ length: 400 }, (_, i) => [box(i % 20 * 10 - 100, Math.floor(i / 20) * 10 - 100), 0]), { refLen: 10 })
+  it('keeps the tiles that show, clips them, and makes a ring for a border', () => {
+    for (const shape of ['circle', 'rect', 'arch', 'steps']) {
+      const v = frameLayer.run(patch, params('frame', { shape, size: 0.5 }), { root: { reach: 80 } })
+      expect(v.shapes.length, shape).toBeLessThan(patch.shapes.length)
+      const [b] = v.ports.border().faces
+      expect(signedArea(b.pts)).toBeGreaterThan(0)
+      expect(signedArea(b.hole)).toBeLessThan(0)
+      expect(Math.max(...b.pts.flat().map(Math.abs))).toBeCloseTo(40)
+      expect(b.hole.every(q => pointInPolygon(q, b.pts))).toBe(true)
+      expect(v.ports.border().clip).toBe(null)
+      expect(at(v.ports.border(), 'along').length).toBeGreaterThan(40)
+    }
+    expect(frameOutline('steps', 10, { steps: 4 })).toHaveLength(20)
+  })
+  it('clips what is made from it, but not its border', () => {
+    const t = makeNode('tiles', { visible: false }), f = makeNode('frame'), h = makeNode('hankin'), s = makeNode('surface')
+    let g = { nodes: [t, f, h, s] }
+    for (const [from, out, to] of [[t, 'tiles', f], [f, 'inside', h], [f, 'border', s]]) g = connect(g, from.id, out, to.id)
+    const { stack } = compileGraph(g)
+    stack.find(e => e.layer === 'tiles').params.shapes = patch.shapes
+    const { ops } = createEngine(builtinRegistry()).evaluate(stack)
+    expect(ops.find(o => o.kind === 'relief').frame ?? null).toBe(null)
+    expect(ops.filter(o => o.kind === 'stroke').every(o => o.frame?.length === 1)).toBe(true)
+  })
+})
+
 describe('ornament nodes in a graph', () => {
-  const root = generateMultigrid(300, 300, 5)
+  const root = generateMultigrid(200, 200, 5)
   const evaluate = g => {
     const { stack, problems } = compileGraph(g)
     expect(problems.size).toBe(0)
@@ -103,6 +171,15 @@ describe('ornament nodes in a graph', () => {
       expect(ops).toHaveLength(3)
       expect(ops.every(o => o.paths.length > 0)).toBe(true)
     })
+  }
+
+  for (const [name, layer, port, over] of [['Centres', 'celtic', 'centres', {}], ['Subtiling', 'subtile', 'tiles', {}]]) {
+    it(`Reshape → Hankin, and Stroke, work from ${name}`, () => {
+      const t = makeNode('tiles'), m = makeNode(layer, over), r = makeNode('reshape'), h = makeNode('hankin'), st = makeNode('stroke'), s = makeNode('surface')
+      let g = { nodes: [t, m, r, h, st, s] }
+      for (const [from, out, to] of [[t, 'tiles', m], [m, port, r], [r, 'shapes', h], [h, 'strands', st], [st, 'shapes', s]]) g = connect(g, from.id, out, to.id)
+      expect(evaluate(g).ops.find(o => o.kind === 'relief').paths.length).toBeGreaterThan(10)
+    }, 20_000)
   }
 
   it('Select has the type of what it reads', () => {

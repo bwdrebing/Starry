@@ -23,6 +23,7 @@ import { surfaceLayer } from './surface.js'
 import { pointsLayer } from './points.js'
 import { stampLayer } from './stamp.js'
 import { selectLayer } from './select.js'
+import { frameLayer, reshapeLayer, strokeLayer } from './shapers.js'
 import { knotLayer } from './knotLayer.js'
 
 const STRAND = 'rgba(255,255,255,0.85)'
@@ -43,8 +44,9 @@ const tilePolys = shapes => shapes.filter(s => s[0]?.length >= 3).map(s => s[0])
 // view 'tiling' paints the coloured tiles (the Tiling view).
 export const tilesLayer = {
   id: 'tiles', input: 'none', output: 'tiles',
-  key: p => `${p.shapes ? `#${objId(p.shapes)}` : ''}|${p.refLen ?? ''}|${p.view ?? ''}`,
-  run: (_, p) => makeTiles(p.shapes, { refLen: p.refLen ?? null }),
+  key: p => `${p.shapes ? `#${objId(p.shapes)}` : ''}|${p.refLen ?? ''}|${p.view ?? ''}|${p.screen ?? ''}|${p.zoom ?? ''}`,
+  // reach: half the shorter side of the screen as the graph opens, for Frame.
+  run: (_, p) => Object.assign(makeTiles(p.shapes, { refLen: p.refLen ?? null }), { reach: p.screen ? p.screen / 2 / (p.zoom || 1) : Infinity }),
   paint: (tiles, p) => (p.view === 'tiling' ? paintTiles(tiles) : []),
 }
 
@@ -82,7 +84,7 @@ export const guidesLayer = {
     const ops = []
     const polys = tilePolys(tiles.shapes)
     if (p.outline) {
-      ops.push(strokeOp(polys.map(loop), { color: 'rgba(255,255,255,0.1)', screenWidth: 1 },
+      ops.push(strokeOp(polys.map(pts => loop(pts)), { color: 'rgba(255,255,255,0.1)', screenWidth: 1 },
         { separate: true, screenOnly: true }))
     }
     if (p.ambo) {
@@ -90,7 +92,7 @@ export const guidesLayer = {
         const b = v[(i + 1) % v.length]
         return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
       }))
-      ops.push(strokeOp(mids.map(loop), { color: 'rgba(120,200,255,0.45)', screenWidth: 1, dash: [4, 3] },
+      ops.push(strokeOp(mids.map(pts => loop(pts)), { color: 'rgba(120,200,255,0.45)', screenWidth: 1, dash: [4, 3] },
         { screenOnly: true }))
     }
     return ops
@@ -112,7 +114,7 @@ export const hankinLayer = {
     const ops = []
     if (p.starFill) {
       for (const { loops, shape } of starPolygons(s.tiles.shapes, p)) {
-        ops.push(fillOp(loops.map(loop), { color: tileFill(shape, 0.5) }, { group: 'fills' }))
+        ops.push(fillOp(loops.map(pts => loop(pts)), { color: tileFill(shape, 0.5) }, { group: 'fills' }))
       }
     }
     const st = strandStyleFor(p)
@@ -143,8 +145,8 @@ export const celticLayer = {
     const shapes = s.tiles.shapes
     if (p.regionFill) {
       const centres = s.regions().flatMap(r => r.loops)
-      ops.push(fillOp([...tilePolys(shapes), ...centres].map(loop), { color: CELTIC_REGION_COLORS[1], rule: 'evenodd' }, { group: 'fills' }))
-      ops.push(fillOp(centres.map(loop), { color: CELTIC_REGION_COLORS[0] }, { group: 'fills' }))
+      ops.push(fillOp([...tilePolys(shapes), ...centres].map(pts => loop(pts)), { color: CELTIC_REGION_COLORS[1], rule: 'evenodd' }, { group: 'fills' }))
+      ops.push(fillOp(centres.map(pts => loop(pts)), { color: CELTIC_REGION_COLORS[0] }, { group: 'fills' }))
     }
     const breaks = celticOptions(p).breaks
     if (p.breakMarks && breaks.size > 0) {
@@ -176,8 +178,8 @@ export const edgeArcsLayer = {
     const ops = []
     if (p.regionFill) {
       for (const { verts, base, loops } of getEdgeTruchetRegions(s.tiles.shapes, p)) {
-        ops.push(fillOp([verts, ...loops].map(loop), { color: CELTIC_REGION_COLORS[base], rule: 'evenodd' }, { group: 'fills' }))
-        if (loops.length) ops.push(fillOp(loops.map(loop), { color: CELTIC_REGION_COLORS[1 - base], rule: 'evenodd' }, { group: 'fills' }))
+        ops.push(fillOp([verts, ...loops].map(pts => loop(pts)), { color: CELTIC_REGION_COLORS[base], rule: 'evenodd' }, { group: 'fills' }))
+        if (loops.length) ops.push(fillOp(loops.map(pts => loop(pts)), { color: CELTIC_REGION_COLORS[1 - base], rule: 'evenodd' }, { group: 'fills' }))
       }
     }
     const style = { ...strandStyleFor(p), cap: 'round', join: 'round' }
@@ -191,11 +193,7 @@ export const edgeArcsLayer = {
 // The tile outlines as strands: what cut paper cuts when the motif is off.
 export const tileEdgesLayer = {
   id: 'tile-edges', input: 'tiles', output: 'strands',
-  run(tiles) {
-    const s = tileEdgeStrands(tiles)
-    s.tiles = tiles
-    return s
-  },
+  run: tileEdgeStrands,
 }
 
 // ── Faces and recursion ─────────────────────────────────────────────────────
@@ -239,7 +237,7 @@ export const faceFillLayer = {
     const byCls = new Map()
     for (const face of f.faces) {
       if (!byCls.has(face.cls)) byCls.set(face.cls, [])
-      byCls.get(face.cls).push(loop(face.pts))
+      byCls.get(face.cls).push(loop(face.pts, face.hole))
     }
     return [...byCls].sort((x, y) => x[0] - y[0]).map(([cls, paths]) => {
       const [r, g, b] = pal[cls % pal.length]
@@ -252,7 +250,7 @@ export const faceFillLayer = {
 export const faceOutlineLayer = {
   id: 'face-outline', input: 'faces', output: 'paint',
   run: f => f,
-  paint: (f, p) => [strokeOp(f.faces.map(face => loop(face.pts)),
+  paint: (f, p) => [strokeOp(f.faces.map(face => loop(face.pts, face.hole)),
     { color: p.color ?? 'rgba(120,200,255,0.45)', screenWidth: 1 }, { screenOnly: true })],
 }
 
@@ -285,13 +283,13 @@ export const cutPaperLayer = {
     }
     return buildCutRegion(lines, half, { eps: R * 1e-4, outerHalfWidth })
   },
-  paint: contours => [fillOp(contours.map(loop), { color: '#f2ead8', exportColor: '#000' }, { group: 'cut-region' })],
+  paint: contours => [fillOp(contours.map(pts => loop(pts)), { color: '#f2ead8', exportColor: '#000' }, { group: 'cut-region' })],
 }
 
 export const BUILTIN_LAYERS = [
   tilesLayer, subtileLayer, guidesLayer, hankinLayer, celticLayer, edgeArcsLayer, kuficLayer, knotLayer, tileEdgesLayer,
   arrangeLayer, facesToTilesLayer, portLayer, faceFillLayer, faceOutlineLayer, cutPaperLayer,
-  ...EMBELLISH_LAYERS, surfaceLayer, pointsLayer, stampLayer, selectLayer,
+  ...EMBELLISH_LAYERS, surfaceLayer, pointsLayer, stampLayer, selectLayer, reshapeLayer, strokeLayer, frameLayer,
 ]
 
 export function builtinRegistry() {

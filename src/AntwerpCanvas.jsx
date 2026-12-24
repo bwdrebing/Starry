@@ -305,7 +305,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
       // The tiling layer reads the current tiling; everything else is as the
       // panel set it.
       return custom.map(e => e.layer === 'tiles'
-        ? { ...e, params: { ...e.params, shapes: shapesRef.current } }
+        ? { ...e, params: { ...e.params, shapes: shapesRef.current, screen: Math.min(sizeRef.current.W, sizeRef.current.H) } }
         : e)
     }
     const ex = extrasRef.current

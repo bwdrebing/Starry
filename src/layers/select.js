@@ -43,6 +43,6 @@ export const selectLayer = {
   paint(v, p) {
     if (!p.preview) return []
     if (v.type === 'points') return previewPoints(v)
-    return [strokeOp(itemsOf(v).slice(0, 5000).map(i => loop(i.pts)), { color: 'rgba(90,162,245,0.9)', screenWidth: 1.5 }, { screenOnly: true, z: PREVIEW_Z })]
+    return [strokeOp(itemsOf(v).slice(0, 5000).map(i => loop(i.pts, i.hole)), { color: 'rgba(90,162,245,0.9)', screenWidth: 1.5 }, { screenOnly: true, z: PREVIEW_Z })]
   },
 }

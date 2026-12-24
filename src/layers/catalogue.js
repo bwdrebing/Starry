@@ -23,6 +23,7 @@ import { NO_MATERIAL, PROFILES } from './surface.js'
 import { PLACES } from './points.js'
 import { SYMBOL_LIST } from './stamp.js'
 import { SELECT_BY } from './select.js'
+import { FRAME_SHAPES, STROKE_PROFILES } from './shapers.js'
 import { isVarying } from './vary.js'
 
 const DEG = Math.PI / 180
@@ -243,6 +244,42 @@ export const LAYER_UI = {
       { key: 'start', label: 'Start at', type: 'range', min: 1, max: 12, step: 1, default: 1, when: p => p.by === 'every' },
       { key: 'share', label: 'Share', type: 'range', min: 0, max: 1, step: 0.05, default: 0.5, when: p => p.by === 'random' },
       { key: 'seed', label: 'Seed', type: 'range', min: 1, max: 50, step: 1, default: 1, when: p => p.by === 'random' },
+    ],
+  },
+  'reshape': {
+    label: 'Reshape', input: ['tiles', 'faces'], output: 'faces',
+    outputs: [{ port: 'shapes', type: 'faces', label: 'Shapes' }], paints: false, preview: true,
+    hint: 'Shrinks shapes, rounds their corners, or nests copies inside each other.',
+    params: [
+      { key: 'inset', label: 'Shrink', type: 'range', min: 0, max: 1, step: 0.01, default: 0.08 },
+      { key: 'round', label: 'Round', type: 'range', min: 0, max: 0.6, step: 0.01, default: 0 },
+      { key: 'copies', label: 'Copies', type: 'range', min: 1, max: 8, step: 1, default: 1 },
+      { key: 'step', label: 'Step', type: 'range', min: 0.02, max: 0.5, step: 0.01, default: 0.1, when: p => p.copies > 1 },
+      { key: 'smallest', label: 'Drop below', type: 'range', min: 0, max: 1, step: 0.01, default: 0.05 },
+    ],
+  },
+  'stroke': {
+    label: 'Stroke', input: 'strands', output: 'faces',
+    outputs: [{ port: 'shapes', type: 'faces', label: 'Shapes' }], paints: false, preview: true,
+    detail: p => (STROKE_PROFILES.find(o => o[0] === p.profile)?.[1] ?? '').toLowerCase(),
+    hint: 'Gives lines a width that can taper or swell, like a pen or a stem.',
+    params: [
+      { key: 'profile', label: 'Width runs', type: 'select', options: STROKE_PROFILES, default: 'swell' },
+      { key: 'width', label: 'Width', type: 'range', min: 0.01, max: 0.6, step: 0.005, default: 0.12 },
+      { key: 'thin', label: 'Thin end', type: 'range', min: 0, max: 1, step: 0.05, default: 0.1, when: p => p.profile !== 'even' },
+    ],
+  },
+  'frame': {
+    label: 'Frame', input: 'tiles', output: 'tiles',
+    outputs: [{ port: 'inside', type: 'tiles', label: 'Inside' }, { port: 'edges', type: 'strands', label: 'Edges' }, { port: 'border', type: 'faces', label: 'Border' }], paints: false, preview: true,
+    detail: p => (FRAME_SHAPES.find(o => o[0] === p.shape)?.[1] ?? '').toLowerCase(),
+    hint: 'Cuts the pattern to a round, square, arched or stepped opening. Whatever reads Inside stops at the edge; Border is the band around it.',
+    params: [
+      { key: 'shape', label: 'Shape', type: 'select', options: FRAME_SHAPES, default: 'circle' },
+      { key: 'size', label: 'Size', type: 'range', min: 0.2, max: 1, step: 0.01, default: 0.9 },
+      { key: 'aspect', label: 'Height', type: 'range', min: 0.5, max: 2, step: 0.05, default: 1.4, when: p => p.shape !== 'circle' },
+      { key: 'steps', label: 'Steps', type: 'range', min: 1, max: 8, step: 1, default: 5, when: p => p.shape === 'steps' },
+      { key: 'width', label: 'Border', type: 'range', min: 0.05, max: 2, step: 0.05, default: 0.5 },
     ],
   },
   'surface': {
