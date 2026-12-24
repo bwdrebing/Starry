@@ -1298,6 +1298,14 @@ test.describe('layer graph editor', () => {
     expect(await canvasSnapshot(page)).toMatchSnapshot('stack-girih-hankin-gaps.png')
   })
 
+  test('Penrose — Celtic with its gaps filled', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Quasi-periodic: 5-fold (Penrose P3)')
+    await pickPreset(page, 'celtic-windows')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-penrose-celtic-windows.png')
+  })
+
   test('girih — three levels deep', async ({ page }) => {
     await page.goto('/')
     await waitForRender(page)

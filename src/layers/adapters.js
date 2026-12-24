@@ -127,6 +127,9 @@ export function celticStrands(tiles, o) {
       }
     },
   })
+  // Every strand is a closed loop that stays inside the patch, so the patch
+  // outline would only add a face covering everything (see arrangeLayer).
+  s.selfContained = true
   s.regions = () => getCelticRegions(tiles.shapes, opts)
   return s
 }

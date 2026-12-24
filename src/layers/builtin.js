@@ -197,7 +197,7 @@ export const tileEdgesLayer = {
 // params: { mode: 'gap' | 'centre' | 'band', margin }
 export const arrangeLayer = {
   id: 'arrange', input: 'strands', output: 'faces',
-  // Self-contained strands (Knotwork) never reach the patch outline, so it
+  // Self-contained strands (Celtic, Knotwork) never reach the patch outline, so it
   // would only add a face covering everything.
   run: (s, p) => arrange(s, { boundary: s.selfContained ? [] : s.tiles?.boundary ?? [], mode: p.mode ?? 'gap', margin: p.margin ?? 0 }),
 }

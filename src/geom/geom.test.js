@@ -129,6 +129,16 @@ describe('arrangement', () => {
     expect(facesFromSegments(segs, 1e-6)).toHaveLength(1)
   })
 
+  it('a closed outline that touches nothing keeps the faces inside it', () => {
+    // Its two walks have the same area with opposite signs.
+    const ring = [[-5, -5], [9, -5], [9, 9], [-5, 9]]
+    const outline = ring.map((p, i) => [p, ring[(i + 1) % 4]])
+    for (const segs of [[...gridSegments(2), ...outline], [...outline.map(([a, b]) => [b, a]).reverse(), ...gridSegments(2)]]) {
+      const areas = facesFromSegments(segs, 1e-6).map(f => f.area).sort((a, b) => a - b)
+      expect(areas).toEqual([1, 1, 1, 1, 14 * 14])
+    }
+  })
+
   it('segmentsFromPolylines drops degenerate pieces', () => {
     expect(segmentsFromPolylines([[[0, 0], [0, 0], [1, 0]]], 1e-6)).toEqual([[[0, 0], [1, 0]]])
   })
