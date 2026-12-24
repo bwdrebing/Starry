@@ -500,7 +500,7 @@ React's value tracker swallows, so it does not change state (e.g.
 ### 9. Rendering (`src/AntwerpCanvas.jsx`)
 
 - `AntwerpCanvas` is a `forwardRef` component that owns the `<canvas>` element.
-- The controls drawer (`.drawer` in `App.css`) is centred at the bottom on narrow screens and docked to the bottom-right at widths ≥ 900 px. Below 900 px, App measures the drawer (ResizeObserver) and passes `viewShiftY` = −½ drawer height to the canvas, which shifts the view centre up so the pattern stays centred in the uncovered area (screen only: pointer hit-tests include the shift, SVG export doesn't). The Layers tab widens the drawer (`drawer-wide`).
+- The controls drawer (`.drawer` in `App.css`) is centred at the bottom on narrow screens and docked to the bottom-right at widths ≥ 900 px. Below 900 px, App measures the drawer (ResizeObserver) and passes `viewShiftY` = −½ drawer height to the canvas, which shifts the view centre up so the pattern stays centred in the uncovered area (screen only: pointer hit-tests include the shift, SVG export doesn't). The Layers tab widens the drawer (`drawer-wide`); at ≥ 900 px it spans the whole viewport with the node inspector in a column beside the graph, and the view shift applies there too.
 - A `requestAnimationFrame` loop calls `drawHankin()` every frame when animated.
 - All mutable props are mirrored into refs so the rAF callback always sees current values without re-subscribing.
 - Polygon colours are looked up by side-count (triangles, squares, hexagons, etc.) from `PALETTE`; quasi-periodic rhombuses are coloured by the angular-step difference between the two multigrid families that produced them.

@@ -767,6 +767,41 @@
 
 @media (min-width: 900px) {
   .drawer-panel-inner.layers-expanded { max-height: min(72vh, 640px); }
+
+  /* Desktop: the graph gets the whole viewport width, with the inspector
+     beside it instead of underneath, so the drawer stays short. */
+  .drawer.drawer-wide {
+    left: 0;
+    right: 0;
+    width: auto;
+  }
+
+  .drawer-wide .graph-panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+    column-gap: 10px;
+    row-gap: 6px;
+  }
+
+  /* Toolbar, errors and plug bars span both columns; the graph and the
+     inspector (or the hint) share the last row. */
+  .drawer-wide .graph-panel > :not(.graph-area):not(.graph-inspector):not(.graph-hint) {
+    grid-column: 1 / -1;
+  }
+
+  .drawer-wide .graph-toolbar .layer-select { flex: 0 1 260px; }
+
+  .drawer-wide .graph-area { height: clamp(220px, 42vh, 480px); }
+
+  .drawer-wide .graph-inspector,
+  .drawer-wide .graph-hint {
+    align-self: start;
+    max-height: clamp(220px, 42vh, 480px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
+  }
 }
 
 .graph-panel { display: flex; flex-direction: column; gap: 6px; }
