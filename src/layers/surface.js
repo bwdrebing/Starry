@@ -29,7 +29,7 @@ export const surfaceLayer = {
       const id = varied(p.material, it, { ...at, key: 'material' })
       if (mats.length && id === NO_MATERIAL) continue
       paths.push({
-        pts: it.pts, closed: it.closed,
+        pts: it.pts, closed: it.closed, ...(it.hole ? { hole: it.hole } : {}),
         m: Math.max(0, mats.indexOf(id)),
         k: top > 0 ? varied(p.height, it, { ...at, key: 'height' }) / top : 1,
       })

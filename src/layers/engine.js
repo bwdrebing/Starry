@@ -116,7 +116,7 @@ export function createEngine(registry) {
         const value = def.run(input ? input.value : null, params, lctx)
         const clip = (value && typeof value === 'object' && value.clip !== undefined ? value.clip : input?.clip) ?? null
         let paint = def.paint ? def.paint(value, params, lctx) : []
-        if (clip) paint = paint.map(op => ({ ...op, frame: clip }))
+        if (clip) paint = paint.map(op => ({ frame: clip, ...op }))
         cached = { key, result: { rid: nextId++, value, paint, clip } }
         cache.set(slot, cached)
       }

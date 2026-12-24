@@ -27,7 +27,7 @@ export const echoLayer = {
       count: p.count ?? 3, spacing: (p.spacing ?? 0.1) * R, start: (p.start ?? 0) * R, eps: R * 1e-3,
     })
   },
-  paint: (rings, p) => [strokeOp(rings.map(loop),
+  paint: (rings, p) => [strokeOp(rings.map(pts => loop(pts)),
     { color: p.color ?? echoColor(p.finish), screenWidth: p.lineWidth ?? 1, join: 'round', exportColor: '#6b6250' },
     { group: 'echo', svgSeparate: true })],
 }
@@ -87,7 +87,7 @@ export const bevelLayer = {
       })
     }
     if (v.bases.length) {
-      ops.push(fillOp(v.bases.map(loop), { color: BASE[finish], exportColor: BASE[finish] }, { group: 'finish' }))
+      ops.push(fillOp(v.bases.map(pts => loop(pts)), { color: BASE[finish], exportColor: BASE[finish] }, { group: 'finish' }))
     }
     if (v.rims.length) {
       ops.push({

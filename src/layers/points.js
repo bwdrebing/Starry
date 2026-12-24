@@ -11,7 +11,7 @@
 // Where a choice makes no sense for the input (corners of a line, say), the
 // closest thing is used: bends for corners, its middle for centres.
 
-import { cleanFace, pointInPolygon, planarGraph, rngFor, segmentsFromPolylines } from '../geom/index.js'
+import { cleanFace, dist, pointInPolygon, planarGraph, rngFor, segmentsFromPolylines } from '../geom/index.js'
 import { along, corners, heading, middleOf, polar, roomAt, turnBy } from '../ornament/path.js'
 import { itemsOf } from './items.js'
 import { place } from './vary.js'
@@ -35,7 +35,8 @@ function spots(cell) {
   }
 }
 
-function linesOf(v) {
+// The lines of strands: band centrelines, or the thin lines themselves.
+export function linesOf(v) {
   if (v.halfWidth > 0) return v.bandSpines.spines
   return itemsOf(v).filter(i => !i.closed).map(i => i.pts)
 }
@@ -112,7 +113,11 @@ export function pointsOf(v, p) {
         const b = K[(i + 1) % K.length], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
         if (free(m)) put({ p: m, a: facing(p.facing === 'outward' ? heading(c, m) : heading(a, b)), room: Math.hypot(b[0] - a[0], b[1] - a[1]) / 2, n: 2 })
       })
-    } else if (p.at === 'along' && s.spine) run(s.spine, false, { cls: s.cls })
+    } else if (p.at === 'along' && s.spine) {
+      // A ring's spine ends where it starts.
+      const ring = dist(s.spine[0], s.spine[s.spine.length - 1]) < R * 1e-3
+      run(ring ? s.spine.slice(0, -1) : s.spine, ring, { cls: s.cls })
+    }
     else if (p.at === 'along' || p.at === 'outline') run(Q, true, { cls: s.cls, parent: s.pts })
     else if (p.at === 'scatter') {
       const xs = Q.map(q => q[0]), ys = Q.map(q => q[1])

@@ -5,7 +5,7 @@
 //   { kind: 'stroke' | 'fill' | 'fillStroke', paths, separate, style, group, screenOnly }
 // or { kind: 'relief', … } (surface.js): carved shapes that the app lights as one
 // picture (relief/view.js). These renderers draw them flat.
-// paths: [{ pts, closed } | { bez: [P, C1, C2, Q] } | { circle: [x, y, r] }]
+// paths: [{ pts, closed, hole? } | { bez: [P, C1, C2, Q] } | { circle: [x, y, r] }]
 //   (fillStroke paths carry their own { fill, stroke } colours; no stroke
 //   colour fills only)
 // separate: begin a new path (and fill / stroke) for each entry. Translucent
@@ -34,7 +34,7 @@ export function fillOp(paths, style, extra = {}) { return { kind: 'fill', paths,
 
 export const segPath = ([a, b]) => ({ pts: [a, b], closed: false })
 export const polyline = pts => ({ pts, closed: false })
-export const loop = pts => ({ pts, closed: true })
+export const loop = (pts, hole) => ({ pts, closed: true, ...(hole ? { hole } : {}) })
 
 // ── Canvas ──────────────────────────────────────────────────────────────────
 
@@ -53,6 +53,7 @@ function tracePath(ctx, p) {
     ctx.moveTo(pts[0][0], pts[0][1])
     for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1])
     if (p.closed) ctx.closePath()
+    if (p.hole) tracePath(ctx, { pts: p.hole, closed: true })
   }
 }
 
@@ -115,6 +116,7 @@ export function pathData(p) {
   const pts = p.pts ?? []
   if (!pts.length) return ''
   return 'M ' + pts.map(([x, y]) => `${f(x)},${f(y)}`).join(' L ') + (p.closed ? ' Z' : '')
+    + (p.hole ? ' ' + pathData({ pts: p.hole, closed: true }) : '')
 }
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))

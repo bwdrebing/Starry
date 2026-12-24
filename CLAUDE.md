@@ -533,7 +533,12 @@ The draw path is being replaced by a stack of layers (plan: "Starry layer pipeli
 - **Points** (`points.js`, node *Points*; Tiles | Shapes | Strands → Points) — the fifth value type: `{ type: 'points', items: [{ p, a, room, reach, n, cls, parent }], refLen }`, places worth decorating. `at`: centres, corners, edge midpoints, along (bands, lines or outlines), round the outline, crossings, line ends, scattered. Shared corners and midpoints come once. `room` is the distance to the nearest edge, `reach` to the farthest corner, `n` the corners of the shape or how many edges meet.
 - **Stamp** (`stamp.js`, symbols in `src/ornament/symbols.js`; Points → Shapes, second output *Lines* for ribs, veins and glyph strokes) — star, polygon, dot, lozenge, bar, leaf, petal, moon, rune-like glyph (made up, not a real alphabet). Size is fixed or a share of `room` / `reach`; copies go round the point. A 0 for points, copies or shape means *Auto*: the point's own `n`, or as wide as fits round the ring. A new symbol is one function `(origin, angle, size, options) → { shape, lines }`.
 - **Select** (`select.js`; Tiles | Shapes | Points → the same type, outputs *Matches* and *Rest*) — by sides, size rank, distance, every nth or a random share.
-- **Previews** — Points, Stamp and Select paint nothing. While nothing reads one, `compileGraph` sets its `preview` param and it draws screen-only marks (`preview: true` in the catalogue).
+- **Reshape, Stroke, Frame** (`shapers.js`; geometry in `src/ornament/reshape.js` and `frames.js`)
+  - *Reshape* (Tiles | Shapes → Shapes): shrink, round corners, nested copies, drop small ones. `insetShape` handles curved outlines and waists, and may return several pieces; `insetFaces` (the Gaps port) uses it too.
+  - *Stroke* (Strands → Shapes): lines with a width that is even, tapers or swells. Each shape keeps its `spine`. Lines with a `depth` (`strands.depths`) get thinner with every fork.
+  - *Frame* (Tiles → Tiles): a circle, box, pointed arch or stepped opening. *Inside* carries a `clip`, so all that is made from it stops at the opening; *Border* is one shape with a `hole` and a closed `spine` (Points *along* follows it). Size is a share of what fits the screen as the graph opens (`tiles.reach`, from the `screen` param the canvas injects) and never more than the patch.
+- **Holes** — a face or paint path may have a `hole`: one loop wound the other way, so the nonzero rule leaves it open. Reshape skips such shapes, and as a tile they count without the hole.
+- **Previews** — Points, Stamp, Select, Reshape, Stroke and Frame paint nothing. While nothing reads one of them, `compileGraph` sets its `preview` param and it draws screen-only marks (`preview: true` in the catalogue).
 - **Relief presets** (`reliefPresets.js`) are written as named nodes, `name: [layer, params, 'source.port', visible]`, which `graph.js` wires up; they show under *Relief* in the preset menu. A stamp goes over what it decorates because later nodes paint later.
 - **Presets with a view** — the Tiling node's fixed params `radius` (Scale) and `zoom` let a preset fill the screen. Relief presets hide the motif node, which still feeds its surfaces.
 - **Testing**: `npm run test:layers` runs the whole snapshot suite on the Layers path against the same baselines; the `layer engine` describe block covers the toggle. Engine and adapter unit tests are in `src/layers/*.test.js`.
@@ -644,7 +649,7 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 | `src/bands.js` | Band faces: band spines thickened into mitred faces, ridge facets, spine frames |
 | `src/ornaments.js` | Echo rings, face rims and the stone / gilt lighting colours |
 | `src/bandPattern.js` | Rope / plait / inline patterns along band faces |
-| `src/ornament/` | Symbols Stamp can draw, and path helpers (arc length, room, turns) |
+| `src/ornament/` | Symbols Stamp can draw, frame outlines, insets of any outline, and path helpers (arc length, room, turns) |
 | `src/relief/` | WebGL2 relief renderer: height map, materials, lighting, timing page |
 | `src/palette.js` | Tile and region colours shared by both render paths |
 | `src/hankin.js` | All motif geometry: ray construction, intersection, thick bands, painters algorithm |

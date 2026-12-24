@@ -67,6 +67,7 @@ export function drawMask(ctx, layer, view) {
     ctx.moveTo(pts[0][0] * k + ox, pts[0][1] * k + oy)
     for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0] * k + ox, pts[i][1] * k + oy)
     if (p.closed) ctx.closePath()
+    if (p.hole) trace({ pts: p.hole, closed: true })
   }
   for (const clip of layer.clips ?? []) {
     ctx.beginPath()
