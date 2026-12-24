@@ -1605,3 +1605,25 @@ test.describe('layer graph editor', () => {
     expect((await page.locator('.drawer').boundingBox()).width).toBeLessThan(500)
   })
 })
+
+test.describe('relief renderer', () => {
+  test('the timing page draws the carved test scene', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 320 })
+    await page.goto('/?relief=test&runs=1')
+    const canvas = page.locator('[data-testid="relief-test"][data-done]')
+    await canvas.waitFor({ timeout: 25_000 })
+    // Lit straps and gold stars: a wide range of brightness, and warm pixels.
+    const seen = await canvas.evaluate(el => {
+      const d = el.getContext('2d').getImageData(0, 0, el.width, el.height).data
+      let lo = 255, hi = 0, warm = 0
+      for (let i = 0; i < d.length; i += 4) {
+        lo = Math.min(lo, d[i + 1]); hi = Math.max(hi, d[i + 1])
+        if (d[i] > d[i + 2] + 80) warm++
+      }
+      return { lo, hi, warm: warm / (d.length / 4) }
+    })
+    expect(seen.lo).toBeLessThan(40)
+    expect(seen.hi).toBeGreaterThan(200)
+    expect(seen.warm).toBeGreaterThan(0.01)
+  })
+})
