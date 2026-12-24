@@ -30,8 +30,13 @@ export const GRAPH_LAYERS = ['subtile', 'hankin', 'celtic', 'edge', 'kufic', 'kn
 
 export const TYPE_LABEL = { tiles: 'Tiles', strands: 'Strands', faces: 'Shapes', paint: 'Paint', region: 'Paint', none: '' }
 
-// Named outputs of a layer: [{ port, type, label }].
-export function outputsOf(layer) {
+// Named outputs of a node: [{ port, type, label }]. Takes a layer name, or a
+// node and its graph: an output marked 'same' (Select's, say) has the type of
+// whatever the node is reading, or the first type it takes while unplugged.
+export function outputsOf(node, graph = null) {
+  const layer = typeof node === 'string' ? node : node?.layer
+  const own = LAYER_UI[layer]?.outputs
+  if (own) return own.map(o => (o.type === 'same' ? { ...o, type: readType(node, graph) ?? inputsOf(layer)[0] } : o))
   if (layer === 'tiles' || layer === 'subtile') return [
     { port: 'tiles', type: 'tiles', label: 'Tiles' },
     { port: 'edges', type: 'strands', label: 'Edges' },
@@ -45,14 +50,43 @@ export function outputsOf(layer) {
   return []
 }
 
-export function inputOf(layer) {
-  return LAYER_UI[layer]?.input ?? 'none'
+// The type a node's input is reading, or null.
+function readType(node, graph, seen = new Set()) {
+  if (!graph || !node?.from || seen.has(node.id)) return null
+  seen.add(node.id)
+  const src = graph.nodes.find(n => n.id === node.from.node)
+  const own = src && LAYER_UI[src.layer]?.outputs?.find(o => o.port === node.from.port)
+  if (own?.type === 'same') return readType(src, graph, seen) ?? inputsOf(src.layer)[0]
+  return (src && outputsOf(src, graph).find(o => o.port === node.from.port)?.type) ?? null
 }
 
-// Can an output of type `out` feed an input of type `inp`? Shapes become
-// tiles on the wire.
+// The types a layer's input takes ([] for none), and the first of them.
+export function inputsOf(layer) {
+  const inp = LAYER_UI[layer]?.input ?? 'none'
+  return inp === 'none' ? [] : [].concat(inp)
+}
+export function inputOf(layer) {
+  return inputsOf(layer)[0] ?? 'none'
+}
+
+// What an output of type `out` arrives as at an input that takes `inp` (a
+// type or a list), or null if it doesn't fit. Shapes become tiles on the wire
+// where only tiles are taken.
+export function arrivesAs(inp, out) {
+  const list = [].concat(inp)
+  if (list.includes(out)) return out
+  return out === 'faces' && list.includes('tiles') ? 'tiles' : null
+}
 export function accepts(inp, out) {
-  return inp === out || (inp === 'tiles' && out === 'faces')
+  return arrivesAs(inp, out) !== null
+}
+
+const TAKES = { tiles: 'Tiles, Gaps, Centres or Bands', faces: 'Shapes', strands: 'Strands or Edges', points: 'Points' }
+// "Tiles, Gaps, Centres or Bands", for messages and tooltips.
+export function takesText(layer) {
+  const list = inputsOf(layer)
+  if (list.length === 1) return TAKES[list[0]] ?? TYPE_LABEL[list[0]]
+  return list.map(t => TYPE_LABEL[t]).join(', ').replace(/, ([^,]*)$/, ' or $1')
 }
 
 // Extra controls the graph adds to motif nodes (the Gaps port's inset).
@@ -90,9 +124,8 @@ export function canConnect(graph, fromNode, port, toNode) {
   const byId = new Map(graph.nodes.map(n => [n.id, n]))
   const src = byId.get(fromNode), dst = byId.get(toNode)
   if (!src || !dst) return false
-  const out = outputsOf(src.layer).find(o => o.port === port)
-  const inp = inputOf(dst.layer)
-  if (!out || inp === 'none' || !accepts(inp, out.type)) return false
+  const out = outputsOf(src, graph).find(o => o.port === port)
+  if (!out || !accepts(inputsOf(dst.layer), out.type)) return false
   return !dependsOn(graph, fromNode, toNode)
 }
 
@@ -122,6 +155,56 @@ export function readersOf(graph, node, port) {
   return graph.nodes.filter(n => n.from?.node === node && n.from?.port === port)
 }
 
+// ── Paint order ─────────────────────────────────────────────────────────────
+
+const paints = n => LAYER_UI[n.layer]?.paints !== false
+
+// The ids of the nodes that paint, bottom first. graph.order holds the order
+// the user set, if any; nodes added since go on top. Without one, the layers'
+// own z decides, then the order the engine runs them in.
+export function paintOrder(graph) {
+  const ids = graph.nodes.filter(paints).map(n => n.id)
+  if (graph.order) {
+    const have = new Set(ids)
+    const set = graph.order.filter(id => have.has(id))
+    const listed = new Set(set)
+    return [...set, ...ids.filter(id => !listed.has(id))]
+  }
+  const byId = new Map(graph.nodes.map(n => [n.id, n]))
+  const run = runOrder(graph)
+  const z = id => LAYER_UI[byId.get(id).layer].z ?? 0
+  return run.filter(id => paints(byId.get(id))).sort((a, b) => z(a) - z(b) || run.indexOf(a) - run.indexOf(b))
+}
+
+// Sources before their readers, as compileGraph visits them.
+function runOrder(graph) {
+  const byId = new Map(graph.nodes.map(n => [n.id, n]))
+  const out = [], seen = new Set()
+  const visit = n => {
+    if (seen.has(n.id)) return
+    seen.add(n.id)
+    const src = n.from && byId.get(n.from.node)
+    if (src) visit(src)
+    out.push(n.id)
+  }
+  graph.nodes.forEach(visit)
+  return out
+}
+
+// Moves a node one place up (+1, nearer the viewer) or down (−1).
+export function movePaint(graph, id, by) {
+  const order = paintOrder(graph)
+  const i = order.indexOf(id), j = i + by
+  if (i < 0 || j < 0 || j >= order.length) return graph
+  ;[order[i], order[j]] = [order[j], order[i]]
+  return { ...graph, order }
+}
+
+export function resetPaintOrder(graph) {
+  const { order, ...rest } = graph
+  return rest
+}
+
 // The engine stack for a graph, and the nodes that can't be drawn:
 // { stack, problems: Map(nodeId → message), order: [nodeId] }.
 export function compileGraph(graph) {
@@ -131,6 +214,9 @@ export function compileGraph(graph) {
   const state = new Map()     // id → 'visiting' | 'ok' | 'bad'
   const helpers = new Set()
   const order = []
+
+  // A paint order the user set replaces the layers' own z.
+  const zOf = graph.order ? new Map(paintOrder(graph).map((id, i) => [id, i])) : null
 
   const helper = (id, layer, params, input) => {
     if (!helpers.has(id)) {
@@ -142,6 +228,11 @@ export function compileGraph(graph) {
 
   // Engine entry id that yields `port` of node `src`, as type `want`.
   const portEntry = (src, out, want) => {
+    const own = LAYER_UI[src.layer].outputs
+    if (own) {
+      const e = out.port === own[0].port ? src.id : helper(`${src.id}~${out.port}`, 'port', { port: out.port }, src.id)
+      return want === 'tiles' && out.type === 'faces' ? helper(`${e}~tiles`, 'faces-to-tiles', {}, e) : e
+    }
     if (out.port === 'tiles' || out.port === 'strands') return src.id
     if (out.port === 'edges') return helper(`${src.id}~edges`, 'tile-edges', {}, src.id)
     const mode = out.port === 'gaps' ? 'gap' : out.port === 'bands' ? 'band' : 'centre'
@@ -155,22 +246,25 @@ export function compileGraph(graph) {
     if (s) return s === 'ok'
     state.set(id, 'visiting')
     const n = byId.get(id)
-    const inp = inputOf(n.layer)
+    const inp = inputsOf(n.layer)
     let input
-    if (inp !== 'none') {
+    if (inp.length) {
       const src = n.from && byId.get(n.from.node)
-      const out = src && outputsOf(src.layer).find(o => o.port === n.from.port)
+      const out = src && outputsOf(src, graph).find(o => o.port === n.from.port)
       let why = null
-      if (!src || !out) why = `Not connected: plug ${TYPE_LABEL[inp] === 'Tiles' ? 'Tiles, Gaps, Centres or Bands' : TYPE_LABEL[inp]} into it`
-      else if (!accepts(inp, out.type)) why = `${out.label} can't feed ${TYPE_LABEL[inp]}`
+      if (!src || !out) why = `Not connected: plug ${takesText(n.layer)} into it`
+      else if (!accepts(inp, out.type)) why = `${out.label} can't feed ${inp.map(t => TYPE_LABEL[t]).join(' or ')}`
       else if (state.get(src.id) === 'visiting') why = 'Wired in a loop'
       else if (!visit(src.id)) why = 'Its input is not connected'
       if (why) { problems.set(id, why); state.set(id, 'bad'); return false }
-      input = portEntry(src, out, inp)
+      input = portEntry(src, out, arrivesAs(inp, out.type))
     }
     const params = { ...n.params }
     delete params.gapMargin
-    stack.push({ id, layer: n.layer, params, visible: n.visible !== false, ...(input ? { input } : {}) })
+    stack.push({
+      id, layer: n.layer, params, visible: n.visible !== false,
+      ...(input ? { input } : {}), ...(zOf ? { z: zOf.get(id) } : {}),
+    })
     order.push(id)
     state.set(id, 'ok')
     return true
@@ -185,7 +279,7 @@ export const NODE_W = 172
 export const NODE_GAP_X = 68
 export const NODE_GAP_Y = 22
 export function nodeHeight(node) {
-  const rows = Math.max(outputsOf(node.layer).length, inputOf(node.layer) === 'none' ? 0 : 1, 1)
+  const rows = Math.max(outputsOf(node).length, inputOf(node.layer) === 'none' ? 0 : 1, 1)
   return 34 + rows * 24 + 8
 }
 export function autoLayout(graph) {
@@ -221,7 +315,7 @@ const BROWN = 'rgba(30,24,18,0.85)'
 const DARK_GOLD = 'rgba(70,40,8,0.9)'
 
 function chain(spec) {
-  // spec: [[layer, params, fromIndex, port, extra], …]
+  // spec: [[layer, params, fromIndex, port], …]
   const nodes = []
   for (const [layer, params = {}, from = null, port = null] of spec) {
     const n = makeNode(layer, params)
@@ -339,7 +433,9 @@ export function sanitizeGraph(g) {
   if (!nodes.some(n => n.layer === 'tiles')) return null
   const ids = new Set(nodes.map(n => n.id))
   for (const n of nodes) if (n.from && !ids.has(n.from.node)) n.from = null
-  return { nodes }
+  const out = { nodes }
+  if (Array.isArray(g.order)) out.order = g.order.map(String).filter(id => ids.has(id))
+  return out
 }
 
 // The tiling a graph asks for (its Tiling node's config string), or null.

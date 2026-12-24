@@ -1,6 +1,16 @@
 // What the stack panel offers: each layer's label, default params and the
 // controls that edit them, plus ready-made stacks to start from.
 //
+// A layer's entry: label, input (a type, or a list of types it takes), output,
+// params, and where they differ from the defaults
+//   outputs: [{ port, type, label }]  named outputs; the first is the layer's
+//            value, the others its extra ports (engine.js); type 'same' is
+//            whatever the node reads
+//   paints:  false if the layer never draws (left out of the paint order)
+//   z:       the layer's own paint order, as in its definition
+//
+// A param with `vary: true` can also hold a varying value (vary.js).
+//
 // Params are stored in engine units (θ in radians, widths as fractions of
 // the root reference length); a control with `deg: true` shows degrees.
 
@@ -91,7 +101,7 @@ export const LAYER_UI = {
   },
   'knot': {
     label: 'Knotwork', input: 'tiles', output: 'strands',
-    hint: 'A Celtic knot in every tile: square cells knotted at 45°, closed inside the tile.',
+    hint: 'A Celtic knot in every tile: square cells knotted at 45°, closed inside the tile.', z: -0.75,
     params: [
       { key: 'k', label: 'Cells', type: 'range', min: 2, max: 16, step: 1, default: 4 },
       { key: 'width', label: 'Width', type: 'range', min: 0.15, max: 0.45, step: 0.01, default: 0.32 },
@@ -119,7 +129,7 @@ export const LAYER_UI = {
   },
   'face-fill': {
     label: 'Fill faces', input: 'faces', output: 'paint',
-    hint: 'Colours faces by shape, under the strands.',
+    hint: 'Colours faces by shape, under the strands.', z: -1,
     params: [
       { key: 'palette', label: 'Colours', type: 'select', options: [['zellij', 'Zellij'], ['mono', 'Mono']], default: 'zellij' },
       { key: 'opacity', label: 'Opacity', type: 'range', min: 0.05, max: 1, step: 0.05, default: 0.35 },
@@ -146,7 +156,7 @@ export const LAYER_UI = {
   },
   'bevel': {
     label: 'Bevel', input: 'faces', output: 'paint',
-    hint: 'Carved stone or gold leaf, lit from the top left. Bands become ridges; gaps sink in.',
+    hint: 'Carved stone or gold leaf, lit from the top left. Bands become ridges; gaps sink in.', z: -0.5,
     params: [
       { key: 'finish', label: 'Finish', type: 'select', options: [['stone', 'Stone'], ['gilt', 'Gilt']], default: 'stone' },
       { key: 'profile', label: 'Profile', type: 'select', options: [['auto', 'Auto'], ['sunk', 'Sunk'], ['raised', 'Raised']], default: 'auto' },

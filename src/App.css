@@ -1000,3 +1000,15 @@
 .gnode-name small { color: rgba(255, 255, 255, 0.45); }
 .graph-inspector .layer-hint { padding-left: 0; }
 .graph-hint { padding: 2px 2px 4px; }
+
+/* Layer graph: paint order and varying settings */
+.paint-order { margin-top: 8px; }
+.paint-order-head { display: flex; justify-content: space-between; align-items: center; min-height: 22px; font-size: 11px; color: rgba(255, 255, 255, 0.5); }
+.paint-order ol { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.paint-order li { display: flex; align-items: center; gap: 4px; background: rgba(255, 255, 255, 0.04); border-radius: 6px; }
+.paint-order li.off .paint-order-name { opacity: 0.45; }
+.paint-order-name { flex: 1; display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 5px 8px; background: none; border: 0; color: rgba(255, 255, 255, 0.85); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.paint-order-move { width: 30px; height: 28px; background: none; border: 0; color: rgba(255, 255, 255, 0.7); font-size: 14px; cursor: pointer; }
+.paint-order-move:disabled { opacity: 0.2; cursor: default; }
+.vary-row { margin-top: -2px; }
+.vary-select { font-size: 11px; opacity: 0.8; }

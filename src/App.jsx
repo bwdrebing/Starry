@@ -221,7 +221,7 @@ export default function App() {
   useEffect(() => { window.localStorage?.setItem('starry.graph', JSON.stringify(layerGraph)) }, [layerGraph])
   // Node positions don't change the picture: recompile only when the wiring
   // or params do, so dragging a node doesn't redraw the canvas.
-  const graphKey = JSON.stringify(layerGraph.nodes.map(({ x, y, ...rest }) => rest)) // eslint-disable-line no-unused-vars
+  const graphKey = JSON.stringify([layerGraph.order, layerGraph.nodes.map(({ x, y, ...rest }) => rest)]) // eslint-disable-line no-unused-vars
   const compiledGraph = useMemo(() => compileGraph(layerGraph), [graphKey]) // eslint-disable-line react-hooks/exhaustive-deps
   // What the canvas found out while drawing (a subtiling that doesn't fit),
   // shown on the nodes next to the wiring problems.
