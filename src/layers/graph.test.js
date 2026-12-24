@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   compileGraph, makeNode, connect, canConnect, disconnect, removeNode, outputsOf, accepts,
-  GRAPH_PRESETS, sanitizeGraph, autoLayout, tilingOf, withTiling,
+  GRAPH_PRESETS, sanitizeGraph, autoLayout, tilingOf, withTiling, paintOrder, movePaint, resetPaintOrder, arrivesAs,
 } from './graph.js'
 import { PRESETS } from './catalogue.js'
 import { createEngine } from './engine.js'
@@ -95,6 +95,31 @@ describe('layer graph', () => {
     expect(at('finish')).toBeLessThan(at('knot-outline'))
     const inGaps = GRAPH_PRESETS.find(p => p.id === 'knot-gaps').make()
     expect(run(inGaps).ops.some(o => o.group === 'knot-ribbon' && o.paths.length)).toBe(true)
+  })
+
+  it('a list of input types takes any of them, converting shapes only where needed', () => {
+    expect(arrivesAs(['tiles', 'faces'], 'faces')).toBe('faces')
+    expect(arrivesAs(['tiles', 'strands'], 'faces')).toBe('tiles')
+    expect(arrivesAs(['faces', 'strands'], 'tiles')).toBe(null)
+  })
+
+  it('paint order: automatic follows z, and moving a node fixes the order', () => {
+    const g = GRAPH_PRESETS.find(p => p.id === 'zellij').make()
+    const id = l => g.nodes.find(n => n.layer === l).id
+    expect(paintOrder(g)).toEqual([id('face-fill'), id('tiles'), id('hankin')])
+    expect(compileGraph(g).stack.some(e => 'z' in e)).toBe(false)
+    const moved = movePaint(movePaint(g, id('face-fill'), 1), id('face-fill'), 1)
+    expect(paintOrder(moved)).toEqual([id('tiles'), id('hankin'), id('face-fill')])
+    const z = l => compileGraph(moved).stack.find(e => e.id === id(l)).z
+    expect(z('face-fill')).toBeGreaterThan(z('hankin'))
+    expect(movePaint(moved, id('face-fill'), 1)).toBe(moved)          // already on top
+    // Saved with the graph; a node added later goes on top, a deleted one drops out.
+    const saved = sanitizeGraph(JSON.parse(JSON.stringify(moved)))
+    expect(paintOrder(saved)).toEqual(paintOrder(moved))
+    const extra = makeNode('guides')
+    expect(paintOrder({ ...moved, nodes: [...moved.nodes, extra] }).at(-1)).toBe(extra.id)
+    expect(paintOrder(removeNode(moved, id('hankin')))).toEqual([id('tiles'), id('face-fill')])
+    expect(resetPaintOrder(moved).order).toBeUndefined()
   })
 
   it('Celtic hands on the spaces between its strands, none covering the patch', () => {

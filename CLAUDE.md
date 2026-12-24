@@ -526,6 +526,9 @@ The draw path is being replaced by a stack of layers (plan: "Starry layer pipeli
   - Presets: `bevel`, `gilt`, `rope`, `celtic-plait`. Guilloché and Greek-key / scroll frets from the ornament ideas doc were dropped in #62 for looks and are not ported.
   - `paint.js`: a `fillStroke` path without a `stroke` colour only fills.
   - `paint.js` also takes `style.width` (world units, overrides the screen width), `style.miterLimit`, and `op.clip` (closed paths, nonzero) on both renderers; SVG writes the clip as a `<clipPath>` and wraps the op in a clipped `<g>`.
+- **Inputs of several types, extra outputs, clips** — `input` may be a list of types; `output: 'same'` means the type of the value returned. A layer whose catalogue entry has `outputs: [{ port, type, label }]` puts the ports after the first in `value.ports = { name: () => value }`, and `compileGraph` reads them through a hidden `port` entry (`<id>~<port>`). `value.clip` (closed paths) is inherited by everything made from the value and reaches its paint ops as `op.frame`; both renderers apply it. In `graph.js`, use `inputsOf` / `arrivesAs` / `accepts`: Shapes turn into Tiles on the wire only where Shapes are not taken directly.
+- **Paint order** — without `graph.order`, z then run order decides. The user can move a node up or down in the list shown while nothing is selected (*Drawn on top*); that stores `graph.order` (node ids, bottom first), which replaces every layer's own z. `movePaint`, `resetPaintOrder`, `paintOrder`. A catalogue entry repeats its layer's `z`, and has `paints: false` if it never draws.
+- **Varying values** (`vary.js`) — a param marked `vary: true` in the catalogue may hold `{ vary: 'random' | 'class' | 'radius' | 'across', from, to }` (numbers) or `{ vary, values }` (choices). Layers read it with `varied(value, item, { key, seed, refLen })`; items carry `p` and `cls`. Random is keyed on position, so nothing reshuffles when the canvas or patch grows. The `menu` control type is a drop-down with option groups (`[value, label, group]`).
 - **Testing**: `npm run test:layers` runs the whole snapshot suite on the Layers path against the same baselines; the `layer engine` describe block covers the toggle. Engine and adapter unit tests are in `src/layers/*.test.js`.
 
 ### 9b. Relief renderer (`src/relief/`)
@@ -626,6 +629,7 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 | File | Purpose |
 |---|---|
 | `src/geom/` | Geometry kernel shared by every module: vectors, polygons (area, containment, inset, clip, face cleanup), planar arrangement (noding + face tracing), seeded RNG and hashing |
+| `src/LayerControls.jsx` | Control rows for node params, including varying values |
 | `src/layers/` | Layer engine: geometry types, motif adapters, cached stack evaluator, built-in layers, canvas/SVG renderers, node graph model (`graph.js`) |
 | `src/GraphPanel.jsx` | Layers tab node graph editor (ports, wires, inspector) |
 | `src/bands.js` | Band faces: band spines thickened into mitred faces, ridge facets, spine frames |

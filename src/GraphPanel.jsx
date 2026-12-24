@@ -10,8 +10,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { LAYER_UI, setParam } from './layers/catalogue.js'
 import {
   GRAPH_LAYERS, GRAPH_PARAMS, GRAPH_PRESETS, MOTIF_LAYERS, NODE_GAP_X, NODE_GAP_Y, NODE_W, TYPE_LABEL,
-  accepts, autoLayout, canConnect, connect, disconnect, inputOf, makeNode, nodeHeight, outputsOf,
-  readersOf, removeNode, tilingOf, updateNode, withTiling,
+  accepts, arrivesAs, autoLayout, canConnect, connect, disconnect, inputsOf, makeNode, movePaint, nodeHeight, outputsOf,
+  paintOrder, readersOf, removeNode, resetPaintOrder, takesText, tilingOf, updateNode, withTiling,
 } from './layers/graph.js'
 import { Control } from './LayerControls.jsx'
 import { Plug, TYPE_COLOR, TypeIcon } from './TypeIcon.jsx'
@@ -22,11 +22,11 @@ const PAD = 4
 const portY = row => HEAD + PAD + row * ROW + ROW / 2
 
 // What an input says it takes.
-const INPUT_LABEL = { tiles: 'Tiles', faces: 'Shapes', strands: 'Strands' }
-const INPUT_TAKES = { tiles: 'Tiles, Gaps, Centres or Bands', faces: 'Gaps, Centres or Bands', strands: 'Strands or Edges' }
+const inputLabel = layer => { const t = inputsOf(layer); return t.length > 1 ? 'Input' : TYPE_LABEL[t[0]] }
 
-function nodeType(layer) {
-  const outs = outputsOf(layer)
+function nodeType(node, graph) {
+  const layer = typeof node === 'string' ? node : node.layer
+  const outs = outputsOf(node, graph)
   return outs.length ? outs[0].type : (LAYER_UI[layer]?.output ?? 'paint')
 }
 
@@ -56,7 +56,7 @@ export default function GraphPanel({ graph, onGraphChange, useGraph, onUseGraphC
   const change = g => { onGraphChange(g); onUseGraphChange(true) }
 
   // ── Wiring ────────────────────────────────────────────────────────────────
-  const pendingOut = pending && outputsOf(byId.get(pending.node)?.layer).find(o => o.port === pending.port)
+  const pendingOut = pending && outputsOf(byId.get(pending.node), graph).find(o => o.port === pending.port)
   const clickOutput = (node, port) => {
     setAdding(false)
     setPending(p => (p && p.node === node.id && p.port === port ? null : { node: node.id, port }))
@@ -226,17 +226,17 @@ export default function GraphPanel({ graph, onGraphChange, useGraph, onUseGraphC
     if (!n.from) continue
     const src = placedById.get(n.from.node)
     if (!src) continue
-    const outs = outputsOf(src.layer)
+    const outs = outputsOf(src, graph)
     const i = outs.findIndex(o => o.port === n.from.port)
     if (i < 0) continue
     const out = outs[i]
-    const inp = inputOf(n.layer)
+    const inp = arrivesAs(inputsOf(n.layer), out.type)
     const x1 = src.x + NODE_W, y1 = src.y + portY(i)
     const x2 = n.x, y2 = n.y + portY(0)
     wires.push({
       id: n.id, d: wirePath(x1, y1, x2, y2), color: TYPE_COLOR[out.type],
-      ok: accepts(inp, out.type), hot: selected === n.id || selected === src.id,
-      convert: out.type !== inp && accepts(inp, out.type) && x2 - x1 >= 60 ? `→ ${TYPE_LABEL[inp]}` : null,
+      ok: !!inp, hot: selected === n.id || selected === src.id,
+      convert: inp && out.type !== inp && x2 - x1 >= 60 ? `→ ${TYPE_LABEL[inp]}` : null,
       mx: (x1 + x2) / 2, my: (y1 + y2) / 2,
     })
   }
@@ -272,7 +272,7 @@ export default function GraphPanel({ graph, onGraphChange, useGraph, onUseGraphC
             <Plug type={pendingOut.type} filled /> Plug <b>{LAYER_UI[byId.get(pending.node).layer].label} · {pendingOut.label}</b> into an input, or a new
           </span>
           <span className="graph-plugbar-new">
-            {GRAPH_LAYERS.filter(l => accepts(inputOf(l), pendingOut.type)).map(l => (
+            {GRAPH_LAYERS.filter(l => accepts(inputsOf(l), pendingOut.type)).map(l => (
               <button key={l} id={`plug-${l}`} className="graph-btn" onClick={() => addNode(l, pending)}>
                 <TypeIcon type={nodeType(l)} size={12} /> {LAYER_UI[l].label}
               </button>
@@ -316,11 +316,11 @@ export default function GraphPanel({ graph, onGraphChange, useGraph, onUseGraphC
 
           {placed.map(n => {
             const ui = LAYER_UI[n.layer]
-            const inp = inputOf(n.layer)
-            const outs = outputsOf(n.layer)
+            const inp = inputsOf(n.layer)[0]
+            const outs = outputsOf(n, graph)
             const problem = problems?.get(n.id)
             const src = n.from && byId.get(n.from.node)
-            const srcOut = src && outputsOf(src.layer).find(o => o.port === n.from.port)
+            const srcOut = src && outputsOf(src, graph).find(o => o.port === n.from.port)
             const canTake = pending && canConnect(graph, pending.node, pending.port, n.id)
             return (
               <div key={n.id} data-id={n.id} data-layer={n.layer}
@@ -328,7 +328,7 @@ export default function GraphPanel({ graph, onGraphChange, useGraph, onUseGraphC
                 style={{ left: n.x, top: n.y, width: NODE_W, height: nodeHeight(n) }}
                 title={problem ?? undefined}>
                 <div className="gnode-head" onPointerDown={e => onHeadDown(e, n)}>
-                  <TypeIcon type={nodeType(n.layer)} />
+                  <TypeIcon type={nodeType(n, graph)} />
                   <span className="gnode-name">{ui.label}{n.layer === 'tiles' && tilingName ? <small> {tilingName}</small> : null}</span>
                   {problem && <span className="gnode-problem" aria-label={problem}>!</span>}
                   <button className="gnode-eye" aria-label={n.visible ? 'Hide node' : 'Show node'}
@@ -342,13 +342,13 @@ export default function GraphPanel({ graph, onGraphChange, useGraph, onUseGraphC
                       onClick={() => { change(removeNode(graph, n.id)); if (selected === n.id) setSelected(null); setPending(null) }}>✕</button>
                   )}
                 </div>
-                {inp !== 'none' && (
+                {inp && (
                   <button className={`gport gport-in${n.from ? ' wired' : ''}${canTake ? ' can' : ''}${pending && !canTake ? ' cant' : ''}`}
                     data-type={srcOut?.type ?? inp} style={{ top: portY(0) - ROW / 2 }}
-                    title={n.from ? 'Tap to unplug' : `Takes ${INPUT_TAKES[inp]}`}
+                    title={n.from ? 'Tap to unplug' : `Takes ${takesText(n.layer)}`}
                     onClick={() => clickInput(n)}>
                     <Plug type={srcOut?.type ?? inp} filled={!!n.from} />
-                    <span>{INPUT_LABEL[inp]}</span>
+                    <span>{inputLabel(n.layer)}</span>
                   </button>
                 )}
                 {outs.map((o, i) => {
@@ -371,10 +371,42 @@ export default function GraphPanel({ graph, onGraphChange, useGraph, onUseGraphC
       {sel ? <Inspector node={sel} graph={graph} byId={byId} problem={problems?.get(sel.id)}
         tilingName={tilingName} tilingScale={tilingScale} tilingGrid={tilingGrid}
         onChange={g => change(g)} /> : (
-        <div className="layer-hint graph-hint">
-          Tap an output, then an input, to plug them together. Tap a node’s name to edit it; drag it to move it.
+        <div className="graph-hint">
+          <div className="layer-hint">
+            Tap an output, then an input, to plug them together. Tap a node’s name to edit it; drag it to move it.
+          </div>
+          <PaintOrder graph={graph} byId={byId} onChange={change} onSelect={setSelected} />
         </div>
       )}
+    </div>
+  )
+}
+
+// What covers what: the painting nodes, nearest the viewer first.
+function PaintOrder({ graph, byId, onChange, onSelect }) {
+  const ids = paintOrder(graph).reverse()
+  if (ids.length < 2) return null
+  return (
+    <div className="paint-order">
+      <div className="paint-order-head">
+        <span>Drawn on top</span>
+        {graph.order && <button id="paint-reset" className="graph-btn graph-btn-quiet" onClick={() => onChange(resetPaintOrder(graph))}>Automatic</button>}
+      </div>
+      <ol>
+        {ids.map((id, i) => {
+          const n = byId.get(id)
+          const label = LAYER_UI[n.layer].label
+          return (
+            <li key={id} data-paint={id} className={n.visible ? '' : 'off'}>
+              <button className="paint-order-name" onClick={() => onSelect(id)}>
+                <TypeIcon type={nodeType(n, graph)} size={12} /> {label}
+              </button>
+              <button className="paint-order-move" aria-label={`Move ${label} up`} disabled={i === 0} onClick={() => onChange(movePaint(graph, id, 1))}>↑</button>
+              <button className="paint-order-move" aria-label={`Move ${label} down`} disabled={i === ids.length - 1} onClick={() => onChange(movePaint(graph, id, -1))}>↓</button>
+            </li>
+          )
+        })}
+      </ol>
     </div>
   )
 }
@@ -382,13 +414,13 @@ export default function GraphPanel({ graph, onGraphChange, useGraph, onUseGraphC
 function Inspector({ node, graph, byId, problem, onChange, tilingName, tilingScale, tilingGrid }) {
   const ui = LAYER_UI[node.layer]
   const src = node.from && byId.get(node.from.node)
-  const srcOut = src && outputsOf(src.layer).find(o => o.port === node.from.port)
+  const srcOut = src && outputsOf(src, graph).find(o => o.port === node.from.port)
   const ctls = ui.params.filter(c => !c.when || c.when(node.params))
   const set = (k, v) => onChange(updateNode(graph, node.id, n => setParam(n, k, v)))
   return (
     <div className="graph-inspector" data-layer={node.layer}>
       <div className="graph-inspector-head">
-        <TypeIcon type={nodeType(node.layer)} />
+        <TypeIcon type={nodeType(node, graph)} />
         <b>{ui.label}</b>
         {node.layer === 'tiles' && <span className="layer-types">{tilingName}</span>}
         {src && srcOut && <span className="layer-types">reads {LAYER_UI[src.layer].label} · {srcOut.label}</span>}

@@ -4,8 +4,9 @@
 //
 //   {
 //     id: 'hankin',
-//     input: 'tiles',             // 'none' | 'tiles' | 'strands' | 'faces'
-//     output: 'strands',          // the value it hands to the next layer
+//     input: 'tiles',             // 'none' | 'tiles' | 'strands' | 'faces', or a list of them
+//     output: 'strands',          // the value it hands to the next layer; 'same' follows the
+//                                 // value (value.type), for layers that pass their input's type on
 //     volatile: p => bool,        // optional: re-run every frame (animated θ)
 //     key: p => string,           // optional: cache key for params (default: keyOf)
 //     run(input, params, ctx),    // → value
@@ -19,6 +20,11 @@
 // output type matches its input type (or the entry named by `input`), so a
 // paint-only layer never breaks the chain. A hidden layer still runs and
 // feeds the layers below it; only its paint is left out.
+//
+// A value may carry `ports` ({ name: () => value }), extra outputs that the
+// `port` layer (builtin.js) picks by name, and `clip` (closed paths): whatever
+// is made from a clipped value is drawn inside the same outline, unless a
+// layer sets a clip of its own (null for none).
 //
 // Every result is cached per entry under (input result id, layer id, params
 // key). Changing θ re-runs the motif and what reads it, never the tiling;
@@ -46,6 +52,8 @@ export function keyOf(v) {
   if (proto !== Object.prototype && proto !== null) return `#${objId(v)}`
   return `{${Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + keyOf(v[k])).join(',')}}`
 }
+
+const takes = (def, type) => Array.isArray(def.input) ? def.input.includes(type) : def.input === type
 
 export function createRegistry(layers = []) {
   const map = new Map()
@@ -88,10 +96,10 @@ export function createEngine(registry) {
         if (entry.input != null) input = byId.get(entry.input) ?? null
         else {
           for (let j = results.length - 1; j >= 0; j--) {
-            if (results[j].output === def.input) { input = results[j]; break }
+            if (takes(def, results[j].output)) { input = results[j]; break }
           }
         }
-        if (!input) throw new Error(`layer "${entry.layer}" found no ${def.input} input`)
+        if (!input) throw new Error(`layer "${entry.layer}" found no ${[].concat(def.input).join(' / ')} input`)
       }
 
       const params = entry.params ?? {}
@@ -106,12 +114,14 @@ export function createEngine(registry) {
         stats.runs++
         const lctx = { ...ctx, layerId: slot, root: results[0]?.value ?? null }
         const value = def.run(input ? input.value : null, params, lctx)
-        const paint = def.paint ? def.paint(value, params, lctx) : []
-        cached = { key, result: { rid: nextId++, value, paint } }
+        const clip = (value && typeof value === 'object' && value.clip !== undefined ? value.clip : input?.clip) ?? null
+        let paint = def.paint ? def.paint(value, params, lctx) : []
+        if (clip) paint = paint.map(op => ({ ...op, frame: clip }))
+        cached = { key, result: { rid: nextId++, value, paint, clip } }
         cache.set(slot, cached)
       }
-      const r = { slot, layer: def.id, output: def.output, rid: cached.result.rid,
-        value: cached.result.value, paint: cached.result.paint, visible: entry.visible !== false }
+      const r = { slot, layer: def.id, output: def.output === 'same' ? cached.result.value?.type : def.output, rid: cached.result.rid,
+        value: cached.result.value, clip: cached.result.clip, paint: cached.result.paint, visible: entry.visible !== false }
       results.push(r)
       byId.set(slot, r)
       if (r.visible) {

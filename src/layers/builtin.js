@@ -207,6 +207,16 @@ export const facesToTilesLayer = {
   run: f => facesToTiles(f),
 }
 
+// Picks one of a value's extra outputs by name (see engine.js). params: { port }
+export const portLayer = {
+  id: 'port', input: ['tiles', 'strands', 'faces', 'points'], output: 'same',
+  run(v, p) {
+    const port = v.ports?.[p.port]
+    if (!port) throw new Error(`no output called "${p.port}"`)
+    return port()
+  },
+}
+
 // Faces filled by shape class, like zellij tilework. Paints under the strand
 // layers (z −1) so it can sit after the motif in the stack.
 // params: { opacity, palette: 'zellij' | 'mono' }
@@ -274,7 +284,7 @@ export const cutPaperLayer = {
 
 export const BUILTIN_LAYERS = [
   tilesLayer, subtileLayer, guidesLayer, hankinLayer, celticLayer, edgeArcsLayer, kuficLayer, knotLayer, tileEdgesLayer,
-  arrangeLayer, facesToTilesLayer, faceFillLayer, faceOutlineLayer, cutPaperLayer,
+  arrangeLayer, facesToTilesLayer, portLayer, faceFillLayer, faceOutlineLayer, cutPaperLayer,
   ...EMBELLISH_LAYERS,
 ]
 

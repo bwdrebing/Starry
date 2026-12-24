@@ -1298,6 +1298,21 @@ test.describe('layer graph editor', () => {
     expect(await canvasSnapshot(page)).toMatchSnapshot('stack-girih-hankin-gaps.png')
   })
 
+  test('paint order — moving the fill on top covers the strands, Automatic undoes it', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await pickPreset(page, 'zellij')
+    const before = await canvasSnapshot(page)
+    const fill = page.locator('.paint-order li', { hasText: 'Fill faces' })
+    await fill.getByLabel('Move Fill faces up').click()
+    await fill.getByLabel('Move Fill faces up').click()
+    await page.waitForTimeout(100)
+    expect((await canvasSnapshot(page)).equals(before)).toBe(false)
+    await page.locator('#paint-reset').click()
+    await page.waitForTimeout(100)
+    expect((await canvasSnapshot(page)).equals(before)).toBe(true)
+  })
+
   test('Penrose — Celtic with its gaps filled', async ({ page }) => {
     await page.goto('/')
     await waitForRender(page)

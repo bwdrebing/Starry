@@ -19,6 +19,35 @@ function counting() {
   return { reg, runs }
 }
 
+describe('engine: ports, several input types and clips', () => {
+  const reg = () => createRegistry([
+    { id: 'src', input: 'none', output: 'tiles', run: () => ({ type: 'tiles', n: 1 }) },
+    { id: 'split', input: ['tiles', 'faces'], output: 'same',
+      run: v => ({ ...v, n: 10, ports: { rest: () => ({ type: 'faces', n: 20, clip: null }) }, clip: ['outline'] }) },
+    builtinRegistry().get('port'),
+    { id: 'show', input: ['faces', 'tiles'], output: 'paint', run: v => v, paint: v => [{ kind: 'fill', paths: [], n: v.n }] },
+  ])
+
+  it('follows the value\'s type, hands on extra outputs, and carries the clip', () => {
+    const { byId, ops } = createEngine(reg()).evaluate([
+      { id: 'a', layer: 'src' },
+      { id: 'b', layer: 'split', input: 'a' },
+      { id: 'b~rest', layer: 'port', params: { port: 'rest' }, input: 'b' },
+      { id: 'c', layer: 'show', input: 'b' },
+      { id: 'd', layer: 'show', input: 'b~rest' },
+    ])
+    expect(byId.get('b').output).toBe('tiles')
+    expect(byId.get('b~rest').output).toBe('faces')
+    expect(ops.map(o => [o.n, o.frame ?? null])).toEqual([[10, ['outline']], [20, null]])
+  })
+
+  it('an unknown port is an error', () => {
+    expect(() => createEngine(reg()).evaluate([
+      { id: 'a', layer: 'src' }, { id: 'p', layer: 'port', params: { port: 'nope' }, input: 'a' },
+    ])).toThrow(/nope/)
+  })
+})
+
 describe('engine', () => {
   it('re-evaluating an unchanged stack runs nothing (pan / zoom)', () => {
     const { reg, runs } = counting()

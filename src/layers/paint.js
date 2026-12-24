@@ -14,6 +14,8 @@
 //   rule: 'nonzero' | 'evenodd', exportColor }
 // clip: closed paths the op is clipped to (nonzero), e.g. Kufic corridors
 //   kept inside each tile's frame.
+// frame: closed paths set by the engine when the op's layer reads from a
+//   clipped value (see engine.js); applied on top of clip.
 // z: optional paint order for this op alone (see engine.js), so one layer can
 //   put its ground under other layers' fills and its outlines over them.
 // group: SVG group id for export (e.g. 'fills', 'under', 'over', 'centre').
@@ -64,9 +66,10 @@ export function renderCanvas(ctx, ops, scale) {
     const s = op.style ?? {}
     ctx.save()
     applyStyle(ctx, s, scale)
-    if (op.clip) {
+    for (const clip of [op.frame, op.clip]) {
+      if (!clip) continue
       ctx.beginPath()
-      for (const p of op.clip) tracePath(ctx, p)
+      for (const p of clip) tracePath(ctx, p)
       ctx.clip()
     }
     const rule = s.rule ?? 'nonzero'
@@ -129,12 +132,13 @@ export function renderSVG(ops, scale) {
     const rule = ` fill-rule="${s.rule === 'evenodd' ? 'evenodd' : 'nonzero'}"`
     const split = op.separate || op.svgSeparate
     const width = s.width ?? (s.screenWidth ?? 1) / scale
-    let clipEnd = null
-    if (op.clip) {
+    let clipEnds = 0
+    for (const clip of [op.frame, op.clip]) {
+      if (!clip) continue
       const id = `clip-${++clips}`
-      out.push(`    <clipPath id="${id}"><path d="${op.clip.map(pathData).join(' ')}"/></clipPath>`)
+      out.push(`    <clipPath id="${id}"><path d="${clip.map(pathData).join(' ')}"/></clipPath>`)
       out.push(`    <g clip-path="url(#${id})">`)
-      clipEnd = '    </g>'
+      clipEnds++
     }
     if (op.kind === 'fill') {
       const color = esc(s.exportColor ?? s.color ?? '#000')
@@ -155,7 +159,7 @@ export function renderSVG(ops, scale) {
       const ds = split ? op.paths.map(pathData) : [op.paths.map(pathData).join(' ')]
       for (const d of ds) out.push(`    <path d="${d}" ${attrs}/>`)
     }
-    if (clipEnd) out.push(clipEnd)
+    for (; clipEnds > 0; clipEnds--) out.push('    </g>')
   }
   if (open) out.push('  </g>')
   return out.join('\n')
