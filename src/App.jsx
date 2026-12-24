@@ -6,6 +6,7 @@ import GraphPanel from './GraphPanel'
 import { GRAPH_PRESETS, compileGraph, sanitizeGraph, tilingOf, withTiling } from './layers/graph.js'
 import { VERTEX_COLORS } from './truchet'
 import { SQUARE_VERTEX_COLORS } from './squareTruchet'
+import { KNOT_DEFAULTS } from './knotFill.js'
 import './App.css'
 
 const TILING_GROUPS = [
@@ -145,7 +146,7 @@ TILINGS.push(...TILINGS
 export default function App() {
   const canvasRef = useRef(null)
   const [tilingIndex, setTilingIndexState] = useState(0)
-  const [motifType, setMotifType] = useState('hankin') // 'hankin' | 'rosette' | 'celtic' | 'truchet' | 'edge' | 'kufic'
+  const [motifType, setMotifType] = useState('hankin') // 'hankin' | 'rosette' | 'celtic' | 'truchet' | 'edge' | 'kufic' | 'knot'
   const [showMotif, setShowMotif] = useState(true)
   const [thetaDeg, setThetaDeg] = useState(45)
   const [parquetDirection, setParquetDirection] = useState('none')
@@ -192,6 +193,9 @@ export default function App() {
   const [kuficInk, setKuficInk] = useState('gold')          // 'gold' | 'tiles'
   const [kuficOutline, setKuficOutline] = useState('none')  // tile outline: 'none' | 'line' | 'band'
   const [kuficOutlineWidth, setKuficOutlineWidth] = useState(0.5) // band width in cells
+  // Knotwork fill: a Celtic knot in every tile (src/knotFill.js).
+  const [knotOpts, setKnotOpts] = useState({ ...KNOT_DEFAULTS })
+  const setKnot = (key, value) => setKnotOpts(o => ({ ...o, [key]: typeof value === 'function' ? value(o[key]) : value }))
   // Render path: 'legacy' draw code or the 'layers' engine (src/layers). Both
   // should draw identical pixels; the toggle is for side-by-side comparison
   // while the engine takes over. ?engine=layers in the URL or a saved choice
@@ -279,6 +283,7 @@ export default function App() {
   const isEdgeTruchet   = motifType === 'edge'
   const isRosette       = motifType === 'rosette'
   const isKufic         = motifType === 'kufic'
+  const isKnot          = motifType === 'knot'
 
   const thetaBySides = useMemo(() => {
     if (!perSideTheta || parquetDirection !== 'none') return null
@@ -539,6 +544,7 @@ export default function App() {
           kuficInk={kuficInk}
           kuficOutline={kuficOutline}
           kuficOutlineWidth={kuficOutlineWidth}
+          knotOpts={knotOpts}
           starFill={starFill && !isRosette}
           laceria={laceria}
           hideTiling={!showTilingGuide}
@@ -622,6 +628,11 @@ export default function App() {
                         title="Square-Kufic labyrinth: a maze of even-width corridors in every tile"
                         onClick={() => { setMotifType('kufic'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
                         Kufic
+                      </button>
+                      <button id="motif-knot" className={motifType === 'knot' ? 'active' : ''}
+                        title="Knotwork: a Celtic knot filling every tile"
+                        onClick={() => { setMotifType('knot'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
+                        Knotwork
                       </button>
                     </div>
                   </div>
@@ -770,6 +781,80 @@ export default function App() {
                       <div className="prop-control">
                         <button id="kufic-reshuffle" className="action-btn"
                           onClick={() => setKuficSeed(s => (s * 1103515245 + 12345) % 2147483647 || 1)}>
+                          Reshuffle
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {isKnot && (
+                  <>
+                    <div className="prop-row">
+                      <span className="prop-label">Cells</span>
+                      <div className="prop-control">
+                        <input id="knot-cells-slider" type="range" min={2} max={12} step={1}
+                          title="Cell size: cells per tile edge (one size for the whole tiling)"
+                          value={knotOpts.k} onChange={e => setKnot('k', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{knotOpts.k}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Width</span>
+                      <div className="prop-control">
+                        <input id="knot-width-slider" type="range" min={0.15} max={0.45} step={0.01}
+                          title="Ribbon width, as a fraction of a cell"
+                          value={knotOpts.width} onChange={e => setKnot('width', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{knotOpts.width.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Breaks</span>
+                      <div className="prop-control">
+                        <input id="knot-breaks-slider" type="range" min={0} max={0.6} step={0.01}
+                          title="Share of crossings opened into U-turns"
+                          value={knotOpts.breaks} onChange={e => setKnot('breaks', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{knotOpts.breaks.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Frame</span>
+                      <div className="prop-control">
+                        <button id="knot-frame-toggle"
+                          className={`toggle-switch${knotOpts.frame ? ' on' : ''}`}
+                          onClick={() => setKnot('frame', v => !v)}
+                          aria-label="Keep the knot a quarter cell inside each tile" title="Keep the knot a quarter cell inside each tile">
+                          <span className="toggle-knob" />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Symmetric</span>
+                      <div className="prop-control">
+                        <button id="knot-sym-toggle"
+                          className={`toggle-switch${knotOpts.symmetric ? ' on' : ''}`}
+                          onClick={() => setKnot('symmetric', v => !v)}
+                          aria-label="Symmetric knots where the tile allows" title="Symmetric knots where the tile allows">
+                          <span className="toggle-knob" />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Glyphs</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          <button id="knot-repeat" className={!knotOpts.vary ? 'active' : ''} onClick={() => setKnot('vary', false)}
+                            title="One knot per tile shape, stamped on every copy">Repeat</button>
+                          <button id="knot-vary" className={knotOpts.vary ? 'active' : ''} onClick={() => setKnot('vary', true)}
+                            title="A different knot in every tile">Vary</button>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Random</span>
+                      <div className="prop-control">
+                        <button id="knot-reshuffle" className="action-btn"
+                          onClick={() => setKnot('seed', s => (s * 1103515245 + 12345) % 2147483647 || 1)}>
                           Reshuffle
                         </button>
                       </div>
@@ -1074,7 +1159,34 @@ export default function App() {
                   </>
                 )}
 
-                {!isAnyTruchet && !isEdgeTruchet && !isKufic && (
+                {isKnot && (
+                  <>
+                    <div className="prop-row">
+                      <span className="prop-label">Ground</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          <button id="knot-ground-dark" className={knotOpts.ground === 'dark' ? 'active' : ''} onClick={() => setKnot('ground', 'dark')}>Dark</button>
+                          <button id="knot-ground-tiles" className={knotOpts.ground === 'tiles' ? 'active' : ''} onClick={() => setKnot('ground', 'tiles')}
+                            title="Each tile's knot on its palette colour">Tiles</button>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Border</span>
+                      <div className="prop-control">
+                        <button id="knot-border-toggle"
+                          className={`toggle-switch${knotOpts.border ? ' on' : ''}`}
+                          onClick={() => setKnot('border', v => !v)}
+                          aria-label="A line in the ribbon colour round every tile" title="A line in the ribbon colour round every tile">
+                          <span className="toggle-knob" />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="prop-section" />
+                  </>
+                )}
+
+                {!isAnyTruchet && !isEdgeTruchet && !isKufic && !isKnot && (
                   <>
                     {!isCeltic && (
                       <div className="prop-row">
