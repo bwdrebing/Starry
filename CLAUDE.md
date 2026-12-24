@@ -11,7 +11,7 @@ Starry is a browser-based Islamic geometric pattern generator. It renders quasi-
 The layer graph (Layers tab, §9a) is where features get combined, so a new motif, fill, tiling operation or embellishment is **not done until it works as a graph node**. A Motif / Style control alone is not enough. New options on an existing feature must be added to its node too. Do this in the same PR, without being asked:
 
 1. **Layer** — define it in `src/layers/` with typed `input` / `output` (Tiles, Strands, Faces, Paint) and register it in `BUILTIN_LAYERS` (`builtin.js`). Draw through paint ops (`paint.js`) that the legacy path shares, so both engines stay pixel-identical.
-2. **Node** — add it to `GRAPH_LAYERS` in `graph.js` (and `MOTIF_LAYERS` if it outputs Strands), and to `LAYER_UI` in `catalogue.js` with a label, a hint and **every** user-facing option, using the same ranges and defaults as the drawer.
+2. **Node** — add it to a group of `NODE_GROUPS` in `graph.js` (and `MOTIF_LAYERS` if it outputs Strands), and to `LAYER_UI` in `catalogue.js` with a label, a hint and **every** user-facing option, using the same ranges and defaults as the drawer.
 3. **Outputs** — a motif supplies `centrelines` (Gaps / Centres), `bandSpines` (Bands) and `cutLines` or `cutRegion` (cut paper). Wire each output to a real reader and look at the result:
    - Gaps / Centres into a face fill and into another motif: no face may cover the whole tile or patch.
    - Bands into a bevel: the bevel has to be visible. A layer that paints opaque fills must set `z` on its ops, or it hides the fills (−1) and bevels (−0.5) that read from it.
@@ -537,6 +537,9 @@ The draw path is being replaced by a stack of layers (plan: "Starry layer pipeli
   - *Reshape* (Tiles | Shapes → Shapes): shrink, round corners, nested copies, drop small ones. `insetShape` handles curved outlines and waists, and may return several pieces; `insetFaces` (the Gaps port) uses it too.
   - *Stroke* (Strands → Shapes): lines with a width that is even, tapers or swells. Each shape keeps its `spine`. Lines with a `depth` (`strands.depths`) get thinner with every fork.
   - *Frame* (Tiles → Tiles): a circle, box, pointed arch or stepped opening. *Inside* carries a `clip`, so all that is made from it stops at the opening; *Border* is one shape with a `hole` and a closed `spine` (Points *along* follows it). Size is a share of what fits the screen as the graph opens (`tiles.reach`, from the `screen` param the canvas injects) and never more than the patch.
+- **Grow** (`grow.js`, geometry in `src/ornament/grow.js`; Tiles | Shapes → Strands) — a scroll or a branching stem in every shape. The strands carry `insides`, the shape each line grew in, so what is made from them can stay inside. Stroke's *Acanthus* width (`src/ornament/acanthus.js`) turns a line into a stem with lobed leaves; its second output, *Lines*, is the grooves.
+- **The add menu** — `NODE_GROUPS` in `graph.js` sorts nodes into Pattern, Place, Shape, Finish and Older, and `GRAPH_LAYERS` is made from it: a new node goes into a group there. Fill faces, Bevel and Echo rings are under Older because Surface and Reshape do more, but they stay for saved graphs and for shading in SVG.
+- **Ready-made sets** (`chains.js`) — several wired nodes added in one tap, offered while an output is being plugged in. Same format as the relief presets, with `'in'` for that output.
 - **Holes** — a face or paint path may have a `hole`: one loop wound the other way, so the nonzero rule leaves it open. Reshape skips such shapes, and as a tile they count without the hole.
 - **Previews** — Points, Stamp, Select, Reshape, Stroke and Frame paint nothing. While nothing reads one of them, `compileGraph` sets its `preview` param and it draws screen-only marks (`preview: true` in the catalogue).
 - **Relief presets** (`reliefPresets.js`) are written as named nodes, `name: [layer, params, 'source.port', visible]`, which `graph.js` wires up; they show under *Relief* in the preset menu. A stamp goes over what it decorates because later nodes paint later.
@@ -649,7 +652,7 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 | `src/bands.js` | Band faces: band spines thickened into mitred faces, ridge facets, spine frames |
 | `src/ornaments.js` | Echo rings, face rims and the stone / gilt lighting colours |
 | `src/bandPattern.js` | Rope / plait / inline patterns along band faces |
-| `src/ornament/` | Symbols Stamp can draw, frame outlines, insets of any outline, and path helpers (arc length, room, turns) |
+| `src/ornament/` | Symbols Stamp can draw, acanthus leaves, scrolls and branches, frame outlines, insets of any outline, and path helpers (arc length, room, turns) |
 | `src/relief/` | WebGL2 relief renderer: height map, materials, lighting, timing page |
 | `src/palette.js` | Tile and region colours shared by both render paths |
 | `src/hankin.js` | All motif geometry: ray construction, intersection, thick bands, painters algorithm |

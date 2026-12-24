@@ -3,7 +3,7 @@ import { pointsOf } from './points.js'
 import { chosen } from './select.js'
 import { stamp } from './stamp.js'
 import { makeFaces, makeStrands, makeTiles } from './types.js'
-import { compileGraph, connect, makeNode, outputsOf } from './graph.js'
+import { addChain, chainsFor, compileGraph, connect, GRAPH_LAYERS, makeNode, NODE_GROUPS, outputsOf } from './graph.js'
 import { createEngine } from './engine.js'
 import { builtinRegistry } from './builtin.js'
 import { generateMultigrid } from '../penrose.js'
@@ -11,6 +11,10 @@ import { distToBoundary, pointInPolygon, signedArea } from '../geom/index.js'
 import { SYMBOLS } from '../ornament/symbols.js'
 import { insetShape, roundShape } from '../ornament/reshape.js'
 import { frameOutline } from '../ornament/frames.js'
+import { branches, scroll } from '../ornament/grow.js'
+import { acanthus } from '../ornament/acanthus.js'
+import { growLayer } from './grow.js'
+import { CHAINS } from './chains.js'
 import { frameLayer, reshapeLayer, strokeLayer } from './shapers.js'
 
 const box = (x, y, s = 10) => [[x, y], [x + s, y], [x + s, y + s], [x, y + s]]
@@ -124,6 +128,41 @@ describe('Stroke', () => {
   })
 })
 
+describe('Grow', () => {
+  const hexagon = Array.from({ length: 6 }, (_, i) => [50 * Math.cos(i * Math.PI / 3), 50 * Math.sin(i * Math.PI / 3)])
+  it('coils a scroll from a corner in to the middle, either way round', () => {
+    for (const side of [1, -1]) {
+      const line = scroll(hexagon, { turns: 1.5, side })
+      expect(Math.hypot(...line[0])).toBeCloseTo(50)
+      expect(Math.hypot(...line[line.length - 1])).toBeLessThan(10)
+      expect(line.slice(1).every(q => pointInPolygon(q, hexagon))).toBe(true)
+      let turned = 0
+      for (let i = 1; i < line.length; i++) turned += Math.asin((line[i - 1][0] * line[i][1] - line[i - 1][1] * line[i][0]) / Math.hypot(...line[i - 1]) / Math.hypot(...line[i]))
+      expect(turned / (2 * Math.PI)).toBeCloseTo(1.5 * side, 1)
+    }
+  })
+  it('branches toward every corner and stays inside', () => {
+    const all = branches(hexagon, { depth: 2 })
+    expect(all.filter(b => b.depth === 0)).toHaveLength(6)
+    expect(all.filter(b => b.depth === 2).length).toBeGreaterThan(6)
+    expect(all.every(b => b.pts.every(q => pointInPolygon(q, hexagon)))).toBe(true)
+  })
+  it('leaves small shapes bare, and marks only the outer tips as ends', () => {
+    const v = makeFaces([{ pts: hexagon, area: 6495 }, { pts: box(100, 0, 2), area: 4 }], { refLen: 10 })
+    const g = growLayer.run(v, params('grow', { rule: 'branch', depth: 1 }))
+    expect(g.polylines).toHaveLength(18)
+    expect(at(g, 'ends')).toHaveLength(12)
+    expect(growLayer.run(v, params('grow')).polylines).toHaveLength(1)
+  })
+  it('acanthus leaves keep inside the shape', () => {
+    const { shapes, lines } = acanthus(scroll(hexagon), 15, hexagon)
+    expect(shapes).toHaveLength(2)
+    expect(lines.length).toBeGreaterThan(6)
+    // The very root sits on the corner itself.
+    expect(shapes.flat().filter(q => Math.hypot(...q) < 48).every(q => pointInPolygon(q, hexagon))).toBe(true)
+  })
+})
+
 describe('Frame', () => {
   const patch = makeTiles(Array.from({ length: 400 }, (_, i) => [box(i % 20 * 10 - 100, Math.floor(i / 20) * 10 - 100), 0]), { refLen: 10 })
   it('keeps the tiles that show, clips them, and makes a ring for a border', () => {
@@ -181,6 +220,26 @@ describe('ornament nodes in a graph', () => {
       expect(evaluate(g).ops.find(o => o.kind === 'relief').paths.length).toBeGreaterThan(10)
     }, 20_000)
   }
+
+  it('every ready-made set wires up and draws, next to what is there', () => {
+    const t = makeNode('tiles'), h = makeNode('hankin', { thick: true, overlap: true }, { x: 200 })
+    const g = connect({ nodes: [t, h] }, t.id, 'tiles', h.id)
+    for (const c of CHAINS) {
+      expect(chainsFor(c.for[0])).toContain(c)
+      const wire = c.for[0] === 'tiles' ? { node: t.id, port: 'tiles' } : c.for[0] === 'faces' ? { node: h.id, port: 'bands' } : { node: h.id, port: 'strands' }
+      const next = addChain(g, c.id, wire)
+      expect(next.nodes).toHaveLength(2 + Object.keys(c.nodes).length)
+      expect(new Set(next.nodes.map(n => `${n.x},${n.y}`)).size).toBe(next.nodes.length)
+      const relief = evaluate(next).ops.filter(o => o.kind === 'relief')
+      expect(relief.length, c.id).toBeGreaterThan(0)
+      expect(relief.every(o => o.paths.length), c.id).toBe(true)
+    }
+  }, 30_000)
+
+  it('the add menu lists every node once', () => {
+    expect(new Set(GRAPH_LAYERS).size).toBe(GRAPH_LAYERS.length)
+    expect(NODE_GROUPS.map(g => g[0])).toEqual(['Pattern', 'Place', 'Shape', 'Finish', 'Older'])
+  })
 
   it('Select has the type of what it reads', () => {
     const t = makeNode('tiles'), p = makeNode('points'), s = makeNode('select')

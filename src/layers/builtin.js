@@ -23,6 +23,7 @@ import { surfaceLayer } from './surface.js'
 import { pointsLayer } from './points.js'
 import { stampLayer } from './stamp.js'
 import { selectLayer } from './select.js'
+import { growLayer } from './grow.js'
 import { frameLayer, reshapeLayer, strokeLayer } from './shapers.js'
 import { knotLayer } from './knotLayer.js'
 
@@ -289,7 +290,7 @@ export const cutPaperLayer = {
 export const BUILTIN_LAYERS = [
   tilesLayer, subtileLayer, guidesLayer, hankinLayer, celticLayer, edgeArcsLayer, kuficLayer, knotLayer, tileEdgesLayer,
   arrangeLayer, facesToTilesLayer, portLayer, faceFillLayer, faceOutlineLayer, cutPaperLayer,
-  ...EMBELLISH_LAYERS, surfaceLayer, pointsLayer, stampLayer, selectLayer, reshapeLayer, strokeLayer, frameLayer,
+  ...EMBELLISH_LAYERS, surfaceLayer, pointsLayer, stampLayer, selectLayer, reshapeLayer, strokeLayer, frameLayer, growLayer,
 ]
 
 export function builtinRegistry() {

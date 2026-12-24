@@ -29,7 +29,7 @@ export function insetShape(outline, d, eps) {
   if (easy) return [easy.pts]
   // Curves and waists: offset everything, then keep the loops that are really
   // d away from the outline all the way round.
-  const far = q => pointInPolygon(q, pts) && distToBoundary(q, pts) > d - eps * 2
+  const far = q => pointInPolygon(q, pts) && distToBoundary(q, pts) > d - Math.max(eps * 2, d * 0.03)
   return facesFromSegments(closedSegs(rawOffset(pts, d)), eps * 0.2)
     .map(f => cleanFace(f.pts, eps)).filter(f => f && closedSegs(f).every(s => far(s[0]) && far(mid(...s))))
 }

@@ -20,6 +20,7 @@
 // other layer.
 
 import { LAYER_UI, defaultParams } from './catalogue.js'
+import { CHAINS } from './chains.js'
 import { RELIEF_PRESETS } from './reliefPresets.js'
 import { MATERIALS, SCENE_DEFAULTS } from '../relief/materials.js'
 
@@ -28,7 +29,16 @@ const DEG = Math.PI / 180
 export const MOTIF_LAYERS = ['hankin', 'celtic', 'edge', 'kufic', 'knot']
 
 // The node types the editor offers, in menu order.
-export const GRAPH_LAYERS = ['subtile', 'hankin', 'celtic', 'edge', 'kufic', 'knot', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'points', 'stamp', 'select', 'reshape', 'stroke', 'frame', 'surface', 'guides', 'cut-paper']
+// Nodes the user can add, by what they are for. Older ones still work, but
+// newer nodes do more: Surface for fills and bevels, Reshape for rings.
+export const NODE_GROUPS = [
+  ['Pattern', ['subtile', 'hankin', 'celtic', 'edge', 'kufic', 'knot', 'grow']],
+  ['Place', ['points', 'stamp', 'select']],
+  ['Shape', ['reshape', 'stroke', 'frame']],
+  ['Finish', ['surface', 'band-pattern', 'guides', 'face-outline', 'cut-paper']],
+  ['Older', ['face-fill', 'bevel', 'echo']],
+]
+export const GRAPH_LAYERS = NODE_GROUPS.flatMap(g => g[1])
 
 export const TYPE_LABEL = { tiles: 'Tiles', strands: 'Strands', faces: 'Shapes', points: 'Points', paint: 'Paint', region: 'Paint', none: '' }
 
@@ -340,15 +350,39 @@ function chain(spec) {
 // spec: { name: [layer, params, 'source.port', visible] } (reliefPresets.js);
 // more: graph fields.
 function wire(spec, more = {}) {
+  return autoLayout({ nodes: Object.values(wired(spec)), ...more })
+}
+
+// Makes the nodes of a spec, by name. `input` is the wire 'in' stands for.
+function wired(spec, input = null) {
   const made = {}
   for (const [name, [layer, params, from = null, visible = true]] of Object.entries(spec)) {
     made[name] = makeNode(layer, params, { visible })
-    if (from) {
+    if (from === 'in') made[name].from = input
+    else if (from) {
       const [src, port] = from.split('.')
       made[name].from = { node: made[src].id, port }
     }
   }
-  return autoLayout({ nodes: Object.values(made), ...more })
+  return made
+}
+
+// The ready-made sets that fit an output of a type.
+export const chainsFor = type => CHAINS.filter(c => c.for.includes(type))
+
+// Adds a set of nodes to a graph, plugged into `from`, in the free space to
+// the right of it.
+export function addChain(graph, chainId, from) {
+  const spec = CHAINS.find(c => c.id === chainId)?.nodes
+  const src = graph.nodes.find(n => n.id === from.node)
+  if (!spec || !src) return graph
+  const nodes = [...graph.nodes], column = { [src.id]: src.x }
+  for (const n of Object.values(wired(spec, { node: from.node, port: from.port }))) {
+    const x = column[n.id] = column[n.from.node] + NODE_W + NODE_GAP_X
+    const above = nodes.filter(o => Math.abs(o.x - x) < NODE_W)
+    nodes.push({ ...n, x, y: above.length ? Math.max(...above.map(o => o.y + nodeHeight(o))) + NODE_GAP_Y : src.y })
+  }
+  return { ...graph, nodes, ...(graph.order ? { order: [...graph.order, ...nodes.slice(graph.nodes.length).map(n => n.id)] } : {}) }
 }
 
 export const GRAPH_PRESETS = [

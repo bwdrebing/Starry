@@ -851,7 +851,9 @@
 .graph-plugbar[data-type="faces"] { border-color: rgba(63, 209, 160, 0.5); }
 .graph-plugbar-label { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .graph-plugbar-label b { color: rgba(255, 255, 255, 0.9); font-weight: normal; }
-.graph-plugbar-new { display: flex; flex-wrap: wrap; gap: 4px; }
+.graph-plugbar-new { display: flex; flex-wrap: wrap; gap: 5px 12px; }
+.graph-menu-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.graph-menu-title { min-width: 3.4rem; color: rgba(255, 255, 255, 0.45); }
 
 .graph-area {
   position: relative;

@@ -1727,3 +1727,26 @@ test.describe('Reshape, Stroke and Frame nodes', () => {
     expect(svg).toMatch(/<path d="M [^"]+ Z M [^"]+ Z"/)
   })
 })
+
+test.describe('Grow node and ready-made sets', () => {
+  for (const id of ['tendril-growth', 'silver-midnight', 'branch-bough', 'gilded-acanthus']) {
+    test(`preset ${id}`, async ({ page }) => {
+      await reliefPreset(page, id, { width: 380, height: 420 })
+      expect(await canvasSnapshot(page)).toMatchSnapshot(`relief-${id}.png`, RELIEF)
+    })
+  }
+
+  test('a ready-made set plugs into an output', async ({ page }) => {
+    await page.goto('/?stack=1')
+    await waitForRender(page)
+    await openLayers(page)
+    const nodes = page.locator('.gnode')
+    const before = await nodes.count()
+    await page.locator('.gnode[data-layer="hankin"] [data-port="bands"]').first().click()
+    await expect(page.locator('#chain-leaves')).toHaveCount(0)
+    await page.locator('#chain-runes').click()
+    await expect(nodes).toHaveCount(before + 4)
+    await expect(page.locator('.graph-plugbar')).toHaveCount(0)
+    await page.locator(`${CANVAS}[data-relief="full"]`).waitFor({ timeout: 20_000 })
+  })
+})
