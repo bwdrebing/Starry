@@ -248,6 +248,12 @@ export const GRAPH_PRESETS = [
     ['hankin', { theta: 54 * DEG, thick: true, overlap: true, bandWidth: 0.24, gapMargin: 0.03 }, 0, 'tiles'],
     ['celtic', { width: 0.08, gap: 0.02, color: TEAL }, 1, 'gaps'],
   ]) },
+  { id: 'celtic-windows', label: 'Celtic, filled gaps', make: () => chain([
+    ['tiles'],
+    ['celtic', { width: 0.2, gap: 0.03, gapMargin: 0 }, 0, 'tiles'],
+    ['bevel', { finish: 'gilt' }, 1, 'bands'],
+    ['face-fill', { opacity: 0.6 }, 1, 'gaps'],
+  ]) },
   { id: 'nested', label: 'Three levels deep', make: () => chain([
     ['tiles'],
     ['hankin', { theta: 54 * DEG, thick: true, overlap: true, bandWidth: 0.16, gapMargin: 0.02 }, 0, 'tiles'],
