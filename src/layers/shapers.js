@@ -2,12 +2,13 @@
 
 import { dist, pointInPolygon, signedArea } from '../geom/index.js'
 import { patchInradius } from '../cutPaper.js'
+import { acanthus } from '../ornament/acanthus.js'
 import { frameOutline } from '../ornament/frames.js'
 import { insetShape, roundShape } from '../ornament/reshape.js'
 import { along, heading, middleOf, polar, turnBy } from '../ornament/path.js'
 import { itemsOf } from './items.js'
 import { linesOf, PREVIEW_Z } from './points.js'
-import { makeFaces, makeTiles } from './types.js'
+import { makeFaces, makeStrands, makeTiles } from './types.js'
 import { tileEdgeStrands } from './adapters.js'
 import { loop, strokeOp } from './paint.js'
 
@@ -41,7 +42,7 @@ export const reshapeLayer = {
 
 // ── Stroke ──────────────────────────────────────────────────────────────────
 
-export const STROKE_PROFILES = [['even', 'Even'], ['taper', 'Taper'], ['swell', 'Swell']]
+export const STROKE_PROFILES = [['even', 'Even'], ['taper', 'Taper'], ['swell', 'Swell'], ['acanthus', 'Acanthus']]
 const WIDTH = {
   even: () => 1,
   taper: (u, thin) => 1 - (1 - thin) * u,
@@ -51,7 +52,7 @@ const FORK = 0.64            // a branch is this much thinner than its parent
 
 // A line as an outline: width(u) across at the fraction u of its length.
 export function strokeOutline(line, width, step) {
-  const L = along(line), n = Math.max(2, Math.ceil(L.length / step))
+  const L = along(line), n = Math.max(2, Math.ceil(L.length / step))   // ends and middle at least
   // Even samples, plus the line's own corners so bends stay sharp.
   const at = new Set(Array.from({ length: n + 1 }, (_, i) => L.length * i / n))
   let s = 0
@@ -72,20 +73,29 @@ export function strokeOutline(line, width, step) {
   return [...left, ...right.reverse()]
 }
 
-// params: { profile, width, thin }
+// params: { profile, width, thin }. Acanthus gives each line leaves as well,
+// width across at the widest, with the grooves in them as Lines.
 export const strokeLayer = {
   id: 'stroke', input: 'strands', output: 'faces',
   run(v, p) {
-    const R = v.refLen, out = []
+    const R = v.refLen, out = [], lines = []
     linesOf(v).forEach((line, i) => {
       if (along(line).length < R * 1e-3) return
-      const depth = v.depths?.[i], w = p.width * R * (depth != null ? FORK ** depth : 1)
-      const shape = u => Math.max(R * 1e-3, w * WIDTH[p.profile](depth != null ? u * 0.5 : u, p.thin))
+      const depth = v.depths?.[i]
+      let w = p.width * R * (depth != null ? FORK ** depth : 1), profile = p.profile
+      if (profile === 'acanthus') {
+        const leaf = acanthus(line, w, v.insides?.[i])
+        for (const pts of leaf.shapes) out.push(face(signedArea(pts) < 0 ? pts.reverse() : pts))
+        lines.push(...leaf.lines)
+        profile = 'taper'
+        w = leaf.stem
+      }
+      const shape = u => Math.max(R * 1e-3, w * WIDTH[profile](depth != null ? u * 0.5 : u, p.thin))
       let pts = strokeOutline(line, shape, R * 0.03)
       if (signedArea(pts) < 0) pts = pts.reverse()
       out.push({ ...face(pts), spine: line, halfWidth: w / 2, p: line[line.length >> 1] })
     })
-    return makeFaces(out, { refLen: R, kind: 'stroke' })
+    return Object.assign(makeFaces(out, { refLen: R, kind: 'stroke' }), { ports: { lines: () => makeStrands({ polylines: lines, refLen: R }) } })
   },
   paint: (v, p) => (p.preview ? preview(v.faces) : []),
 }

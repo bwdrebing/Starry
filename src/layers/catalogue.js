@@ -23,6 +23,7 @@ import { NO_MATERIAL, PROFILES } from './surface.js'
 import { PLACES } from './points.js'
 import { SYMBOL_LIST } from './stamp.js'
 import { SELECT_BY } from './select.js'
+import { GROW_RULES } from './grow.js'
 import { FRAME_SHAPES, STROKE_PROFILES } from './shapers.js'
 import { isVarying } from './vary.js'
 
@@ -260,13 +261,28 @@ export const LAYER_UI = {
   },
   'stroke': {
     label: 'Stroke', input: 'strands', output: 'faces',
-    outputs: [{ port: 'shapes', type: 'faces', label: 'Shapes' }], paints: false, preview: true,
+    outputs: [{ port: 'shapes', type: 'faces', label: 'Shapes' }, { port: 'lines', type: 'strands', label: 'Lines' }], paints: false, preview: true,
     detail: p => (STROKE_PROFILES.find(o => o[0] === p.profile)?.[1] ?? '').toLowerCase(),
-    hint: 'Gives lines a width that can taper or swell, like a pen or a stem.',
+    hint: 'Gives lines a width that can taper or swell, like a pen or a stem, or turns them into acanthus leaves with grooves as Lines.',
     params: [
-      { key: 'profile', label: 'Width runs', type: 'select', options: STROKE_PROFILES, default: 'swell' },
+      { key: 'profile', label: 'Width runs', type: 'menu', options: STROKE_PROFILES, default: 'swell' },
       { key: 'width', label: 'Width', type: 'range', min: 0.01, max: 0.6, step: 0.005, default: 0.12 },
       { key: 'thin', label: 'Thin end', type: 'range', min: 0, max: 1, step: 0.05, default: 0.1, when: p => p.profile !== 'even' },
+    ],
+  },
+  'grow': {
+    label: 'Grow', input: ['tiles', 'faces'], output: 'strands',
+    outputs: [{ port: 'strands', type: 'strands', label: 'Strands' }], paints: false, preview: true,
+    detail: p => (GROW_RULES.find(o => o[0] === p.rule)?.[1] ?? '').toLowerCase(),
+    hint: 'Grows a scroll or a branching stem inside every shape. Plug it into a Stroke, or into Points to put leaves on it.',
+    params: [
+      { key: 'rule', label: 'Grows', type: 'select', options: GROW_RULES, default: 'scroll' },
+      { key: 'turns', label: 'Turns', type: 'range', min: 0.5, max: 3, step: 0.05, default: 1.5, when: p => p.rule === 'scroll' },
+      { key: 'side', label: 'Curls', type: 'select', options: [[1, '↻'], [-1, '↺'], [0, 'Mixed']], default: 1, when: p => p.rule === 'scroll' },
+      { key: 'depth', label: 'Forks', type: 'range', min: 0, max: 6, step: 1, default: 4, when: p => p.rule === 'branch' },
+      { key: 'spread', label: 'Spread', type: 'range', min: 10, max: 60, step: 1, default: 26, when: p => p.rule === 'branch' },
+      { key: 'room', label: 'Min room', type: 'range', min: 0, max: 1, step: 0.01, default: 0.2 },
+      { key: 'seed', label: 'Seed', type: 'range', min: 1, max: 50, step: 1, default: 1, when: p => p.rule === 'scroll' && p.side === 0 },
     ],
   },
   'frame': {

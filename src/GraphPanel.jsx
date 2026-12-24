@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { LAYER_UI, SCENE_CONTROLS, setParam } from './layers/catalogue.js'
 import {
-  GRAPH_LAYERS, GRAPH_PARAMS, GRAPH_PRESETS, MOTIF_LAYERS, NODE_GAP_X, NODE_GAP_Y, NODE_W, TYPE_LABEL,
+  addChain, chainsFor, NODE_GROUPS, GRAPH_PARAMS, GRAPH_PRESETS, MOTIF_LAYERS, NODE_GAP_X, NODE_GAP_Y, NODE_W, TYPE_LABEL,
   accepts, arrivesAs, autoLayout, canConnect, connect, disconnect, inputsOf, makeNode, movePaint, nodeHeight, outputsOf,
   paintOrder, readersOf, removeNode, resetPaintOrder, setScene, takesText, tilingOf, updateNode, usesRelief, withTiling,
 } from './layers/graph.js'
@@ -34,6 +34,23 @@ function nodeType(node, graph) {
 function wirePath(x1, y1, x2, y2) {
   const dx = Math.max(36, Math.abs(x2 - x1) / 2)
   return `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`
+}
+
+// Buttons for the nodes that fit, grouped by what they are for.
+function NodeMenu({ prefix, fits = () => true, onPick }) {
+  return NODE_GROUPS.map(([title, layers]) => {
+    const list = layers.filter(fits)
+    return list.length > 0 && (
+      <span key={title} className="graph-menu-group">
+        <span className="graph-menu-title">{title}</span>
+        {list.map(l => (
+          <button key={l} id={`${prefix}-${l}`} className="graph-btn" onClick={() => onPick(l)}>
+            <TypeIcon type={nodeType(l)} size={12} /> {LAYER_UI[l].label}
+          </button>
+        ))}
+      </span>
+    )
+  })
 }
 
 export default function GraphPanel({ graph, onGraphChange, useGraph, onUseGraphChange, problems, error, tilingName, tilingScale, tilingGrid, onExportPNG }) {
@@ -92,6 +109,15 @@ export default function GraphPanel({ graph, onGraphChange, useGraph, onUseGraphC
     setReveal(node.id)
     setPending(null)
     setAdding(false)
+  }
+
+  const plugChain = id => {
+    const next = addChain(graph, id, pending)
+    const added = next.nodes[graph.nodes.length]
+    change(next)
+    setSelected(added.id)
+    setReveal(added.id)
+    setPending(null)
   }
 
   // ── Dragging nodes by their header ───────────────────────────────────────
@@ -276,11 +302,16 @@ export default function GraphPanel({ graph, onGraphChange, useGraph, onUseGraphC
             <Plug type={pendingOut.type} filled /> Plug <b>{LAYER_UI[byId.get(pending.node).layer].label} · {pendingOut.label}</b> into an input, or a new
           </span>
           <span className="graph-plugbar-new">
-            {GRAPH_LAYERS.filter(l => accepts(inputsOf(l), pendingOut.type)).map(l => (
-              <button key={l} id={`plug-${l}`} className="graph-btn" onClick={() => addNode(l, pending)}>
-                <TypeIcon type={nodeType(l)} size={12} /> {LAYER_UI[l].label}
-              </button>
-            ))}
+            <NodeMenu prefix="plug" fits={l => accepts(inputsOf(l), pendingOut.type)} onPick={l => addNode(l, pending)} />
+            {chainsFor(pendingOut.type).length > 0 && (
+              <span className="graph-menu-group">
+                <span className="graph-menu-title">Ready-made</span>
+                {chainsFor(pendingOut.type).map(c => (
+                  <button key={c.id} id={`chain-${c.id}`} className="graph-btn" title={`Adds ${Object.keys(c.nodes).length} nodes`}
+                    onClick={() => plugChain(c.id)}>{c.label}</button>
+                ))}
+              </span>
+            )}
             <button className="graph-btn graph-btn-quiet" onClick={() => setPending(null)}>Cancel</button>
           </span>
         </div>
@@ -288,13 +319,9 @@ export default function GraphPanel({ graph, onGraphChange, useGraph, onUseGraphC
 
       {adding && (
         <div className="graph-plugbar">
-          <span className="graph-plugbar-label">Add an unplugged node</span>
+          <span className="graph-plugbar-label">Add an unplugged node, or tap an output for ready-made sets</span>
           <span className="graph-plugbar-new">
-            {GRAPH_LAYERS.map(l => (
-              <button key={l} id={`add-${l}`} className="graph-btn" onClick={() => addNode(l)}>
-                <TypeIcon type={nodeType(l)} size={12} /> {LAYER_UI[l].label}
-              </button>
-            ))}
+            <NodeMenu prefix="add" onPick={l => addNode(l)} />
             <button className="graph-btn graph-btn-quiet" onClick={() => setAdding(false)}>Cancel</button>
           </span>
         </div>

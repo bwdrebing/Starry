@@ -72,7 +72,9 @@ export function pointsOf(v, p) {
         put({ p: q, a: facing(heading(q, verts[adj[i][0]])), room: R * 0.15, n: adj[i].length })
       })
     } else if (p.at === 'ends') {
-      for (const l of lines) put({ p: l[l.length - 1], a: facing(heading(l[l.length - 2], l[l.length - 1])), room: R * 0.1 })
+      // Where another line carries on is no end.
+      const starts = new Set(lines.map(l => place(l[0], R / 50)))
+      for (const l of lines) if (!starts.has(place(l[l.length - 1], R / 50))) put({ p: l[l.length - 1], a: facing(heading(l[l.length - 2], l[l.length - 1])), room: R * 0.1 })
     } else if (p.at === 'centres') {
       for (const l of lines) { const L = along(l), m = L.at(L.length / 2); put({ p: m.p, a: facing(m.a), room: L.length / 2, n: 2 }) }
     } else if (p.at === 'corners' || p.at === 'mids') {

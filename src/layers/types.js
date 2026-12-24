@@ -92,6 +92,7 @@ function sampleBezier(B, steps = BEZIER_STEPS) {
 // face. An array, or a function computing it on first use. Falls back to
 // everything the value holds.
 // depths: for lines that branch, how many forks each polyline is from the root.
+// insides: the shape each polyline grew in, for what is made from it to stay in.
 // cutLines: optional function returning the lines cut paper cuts (above).
 // bands: optional function returning { spines, stopAt } for band faces (see
 // bands.js): the band centrelines as drawn after the weave (cut short under
@@ -99,9 +100,9 @@ function sampleBezier(B, steps = BEZIER_STEPS) {
 // centreline. Thin strands have no bands.
 export function makeStrands({
   under = [], over = [], center = [], polylines = [], beziers = [], dots = [],
-  halfWidth = 0, source = null, centreline = null, refLen = null, bands = null, cutLines = null, depths = null,
+  halfWidth = 0, source = null, centreline = null, refLen = null, bands = null, cutLines = null, depths = null, insides = null,
 } = {}) {
-  const strands = { type: 'strands', under, over, center, polylines, beziers, dots, halfWidth, source, refLen, depths }
+  const strands = { type: 'strands', under, over, center, polylines, beziers, dots, halfWidth, source, refLen, depths, insides }
   memo(strands, 'centrelines', () => {
     if (typeof centreline === 'function') return centreline()
     if (centreline) return centreline
