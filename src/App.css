@@ -847,6 +847,7 @@
 
 .graph-plugbar[data-type="tiles"] { border-color: rgba(90, 162, 245, 0.5); }
 .graph-plugbar[data-type="strands"] { border-color: rgba(255, 201, 77, 0.5); }
+.graph-plugbar[data-type="points"] { border-color: rgba(207, 155, 255, 0.5); }
 .graph-plugbar[data-type="faces"] { border-color: rgba(63, 209, 160, 0.5); }
 .graph-plugbar-label { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .graph-plugbar-label b { color: rgba(255, 255, 255, 0.9); font-weight: normal; }
@@ -968,6 +969,7 @@
 
 .gport-out[data-type="tiles"].on, .gport-in[data-type="tiles"].can { color: #5aa2f5; }
 .gport-out[data-type="strands"].on, .gport-in[data-type="strands"].can { color: #ffc94d; }
+.gport-out[data-type="points"].on, .gport-in[data-type="points"].can { color: #cf9bff; }
 .gport-out[data-type="faces"].on, .gport-in[data-type="faces"].can { color: #3fd1a0; }
 
 .type-icon { flex: none; }

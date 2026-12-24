@@ -75,7 +75,7 @@ export function Control({ id: owner, params, ctl, onChange }) {
     </div>
   )
   if (ctl.type === 'range') {
-    const shown = ctl.deg ? `${(v * 180 / Math.PI).toFixed(1)}°` : (ctl.step >= 1 ? String(v) : Number(v).toFixed(2))
+    const shown = ctl.zero && v === 0 ? ctl.zero : ctl.deg ? `${(v * 180 / Math.PI).toFixed(1)}°` : (ctl.step >= 1 ? String(v) : Number(v).toFixed(2))
     return row(<>
       <input id={id} type="range" min={ctl.min} max={ctl.max} step={ctl.step} value={v}
         onChange={e => onChange(ctl.key, Number(e.target.value))} />

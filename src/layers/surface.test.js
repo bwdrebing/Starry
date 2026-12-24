@@ -9,6 +9,8 @@ import { makeTiles, makeStrands } from './types.js'
 import { renderSVG } from './paint.js'
 import { densityFor, reliefLayers } from '../relief/view.js'
 import { generateGirih } from '../girih.js'
+import { generateMultigrid } from '../penrose.js'
+import toShapes from '../antwerp.js'
 
 const square = (x, s) => [[[x, 0], [x + s, 0], [x + s, s], [x, s]], {}]
 const tiles = makeTiles([square(0, 10), square(20, 10), square(40, 20)], { refLen: 10 })
@@ -49,13 +51,17 @@ describe('Surface', () => {
 
   it('every relief preset draws something for each surface', () => {
     const engine = createEngine(builtinRegistry())
-    const shapes = generateGirih(300, 300, 'dhb')
-    for (const preset of GRAPH_PRESETS.filter(p => p.label.endsWith('(relief)'))) {
+    const tilingFor = c => (c.startsWith('girih-') ? generateGirih(260, 260, c.slice(6))
+      : c.startsWith('penrose') ? generateMultigrid(260, 260, parseInt(c.slice(7)) || 5)
+        : toShapes({ configuration: c, width: 260, height: 260, shapeSize: 48 }).shapes)
+    for (const preset of GRAPH_PRESETS.filter(p => p.group === 'Relief')) {
       const { stack, problems } = compileGraph(preset.make())
-      expect(problems.size).toBe(0)
-      stack.find(e => e.layer === 'tiles').params.shapes = shapes
+      expect(problems.size, preset.id).toBe(0)
+      const root = stack.find(e => e.layer === 'tiles').params
+      root.shapes = tilingFor(root.config)
       const ops = engine.evaluate(stack).ops.filter(o => o.kind === 'relief')
       expect(ops.length).toBe(stack.filter(e => e.layer === 'surface').length)
+      expect(ops.every(o => o.paths.length), preset.id).toBe(true)
     }
   }, 30_000)
 })

@@ -6,6 +6,8 @@
 //   outputs: [{ port, type, label }]  named outputs; the first is the layer's
 //            value, the others its extra ports (engine.js); type 'same' is
 //            whatever the node reads
+//   preview: true for a layer that shows itself on screen (params.preview)
+//            while no other node reads it
 //   detail:  params => a word that tells two of these nodes apart
 //   paints:  false if the layer never draws (left out of the paint order)
 //   z:       the layer's own paint order, as in its definition
@@ -18,9 +20,13 @@
 
 import { MATERIALS } from '../relief/materials.js'
 import { NO_MATERIAL, PROFILES } from './surface.js'
+import { PLACES } from './points.js'
+import { SYMBOL_LIST } from './stamp.js'
+import { SELECT_BY } from './select.js'
 import { isVarying } from './vary.js'
 
 const DEG = Math.PI / 180
+const spaced = p => ['along', 'outline', 'scatter'].includes(p.at)
 const materialOptions = Object.entries(MATERIALS).map(([id, m]) => [id, m.label, m.group])
 const strandColor = { key: 'color', label: 'Colour', type: 'color', default: null }
 
@@ -184,6 +190,59 @@ export const LAYER_UI = {
       { key: 'shape', label: 'Strands', type: 'select', options: [['curved', 'Curved'], ['angular', 'Angular']], default: 'curved', when: p => p.style !== 'inline' },
       { key: 'ribbon', label: 'Outlined', type: 'toggle', default: true },
       strandColor,
+    ],
+  },
+  'points': {
+    label: 'Points', input: ['tiles', 'faces', 'strands'], output: 'points',
+    outputs: [{ port: 'points', type: 'points', label: 'Points' }], paints: false, preview: true,
+    detail: p => (PLACES.find(o => o[0] === p.at)?.[1] ?? '').toLowerCase(),
+    hint: 'Marks places on tiles, shapes or lines. Plug it into a Stamp.',
+    params: [
+      { key: 'at', label: 'Where', type: 'menu', options: PLACES, default: 'centres' },
+      { key: 'spacing', label: 'Spacing', type: 'range', min: 0.04, max: 1.5, step: 0.01, default: 0.25, when: spaced },
+      { key: 'margin', label: 'Clear ends', type: 'range', min: 0, max: 0.5, step: 0.01, default: 0.05, when: p => spaced(p) && p.at !== 'outline' },
+      { key: 'facing', label: 'Facing', type: 'select', options: [['along', 'Along'], ['outward', 'Outward'], ['upright', 'Upright']], default: 'along' },
+      { key: 'seed', label: 'Seed', type: 'range', min: 1, max: 50, step: 1, default: 1, when: p => p.at === 'scatter' },
+    ],
+  },
+  'stamp': {
+    label: 'Stamp', input: 'points', output: 'faces',
+    outputs: [{ port: 'shapes', type: 'faces', label: 'Shapes' }, { port: 'lines', type: 'strands', label: 'Lines' }], paints: false, preview: true,
+    detail: p => (SYMBOL_LIST.find(o => o[0] === p.symbol)?.[1] ?? '').toLowerCase(),
+    hint: 'Puts a symbol on every point. Lines are ribs, veins and glyph strokes. Give the result a Surface.',
+    params: [
+      { key: 'symbol', label: 'Symbol', type: 'menu', options: SYMBOL_LIST, default: 'star' },
+      { key: 'sizeBy', label: 'Size by', type: 'select', options: [['fixed', 'Fixed'], ['room', 'Room'], ['reach', 'Corner']], default: 'fixed' },
+      { key: 'size', label: 'Size', type: 'range', vary: true, min: 0.005, max: 1, step: 0.005, default: 0.15, when: p => p.sizeBy === 'fixed' },
+      { key: 'fit', label: 'Fill', type: 'range', vary: true, min: 0.05, max: 2, step: 0.01, default: 0.6, when: p => p.sizeBy !== 'fixed' },
+      { key: 'n', label: 'Points', type: 'range', min: 0, max: 24, step: 1, zero: 'Auto', default: 0, when: p => ['star', 'polygon'].includes(p.symbol) },
+      { key: 'ratio', label: 'Shape', type: 'range', vary: true, min: 0, max: 1, step: 0.01, zero: 'Auto', default: 0.45, when: p => !['polygon', 'dot', 'moon', 'glyph'].includes(p.symbol) },
+      { key: 'bend', label: 'Curl', type: 'range', min: -2, max: 2, step: 0.05, default: 0, when: p => p.symbol === 'leaf' },
+      { key: 'veins', label: 'Veins', type: 'toggle', default: false, when: p => p.symbol === 'leaf' },
+      { key: 'wane', label: 'Phase', type: 'range', vary: true, min: -1, max: 1, step: 0.05, default: -0.4, when: p => p.symbol === 'moon' },
+      { key: 'turn', label: 'Turn', type: 'range', min: -180, max: 180, step: 1, default: 0 },
+      { key: 'copies', label: 'Ring of', type: 'range', min: 0, max: 24, step: 1, zero: 'Auto', default: 1 },
+      { key: 'phase', label: 'Ring turn', type: 'range', min: 0, max: 1, step: 0.05, default: 0, when: p => p.copies !== 1 },
+      { key: 'offset', label: 'Offset', type: 'range', min: -1, max: 4, step: 0.05, default: 0 },
+      { key: 'mirror', label: 'Pairs', type: 'toggle', default: false },
+      { key: 'inside', label: 'Keep inside', type: 'toggle', default: false },
+      { key: 'seed', label: 'Seed', type: 'range', min: 1, max: 50, step: 1, default: 1, when: p => p.symbol === 'glyph' || [p.size, p.fit, p.ratio, p.wane].some(v => v?.vary === 'random') },
+    ],
+  },
+  'select': {
+    label: 'Select', input: ['tiles', 'faces', 'points'], output: 'same',
+    outputs: [{ port: 'matches', type: 'same', label: 'Matches' }, { port: 'rest', type: 'same', label: 'Rest' }], paints: false, preview: true,
+    detail: p => (p.by === 'sides' ? `${p.sides} sides` : SELECT_BY.find(o => o[0] === p.by)?.[1].toLowerCase()),
+    hint: 'Splits tiles, shapes or points in two, so each part can be treated differently.',
+    params: [
+      { key: 'by', label: 'By', type: 'menu', options: SELECT_BY, default: 'sides' },
+      { key: 'sides', label: 'Sides', type: 'range', min: 1, max: 14, step: 1, default: 4, when: p => p.by === 'sides' },
+      { key: 'rank', label: 'Rank', type: 'range', min: 1, max: 12, step: 1, default: 1, when: p => p.by === 'class' },
+      { key: 'distance', label: 'Within', type: 'range', min: 0.5, max: 20, step: 0.5, default: 4, when: p => p.by === 'near' },
+      { key: 'every', label: 'Every', type: 'range', min: 2, max: 12, step: 1, default: 2, when: p => p.by === 'every' },
+      { key: 'start', label: 'Start at', type: 'range', min: 1, max: 12, step: 1, default: 1, when: p => p.by === 'every' },
+      { key: 'share', label: 'Share', type: 'range', min: 0, max: 1, step: 0.05, default: 0.5, when: p => p.by === 'random' },
+      { key: 'seed', label: 'Seed', type: 'range', min: 1, max: 50, step: 1, default: 1, when: p => p.by === 'random' },
     ],
   },
   'surface': {
