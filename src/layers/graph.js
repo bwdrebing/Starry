@@ -20,6 +20,7 @@
 // other layer.
 
 import { LAYER_UI, defaultParams } from './catalogue.js'
+import { RELIEF_PRESETS } from './reliefPresets.js'
 import { MATERIALS, SCENE_DEFAULTS } from '../relief/materials.js'
 
 const DEG = Math.PI / 180
@@ -27,9 +28,9 @@ const DEG = Math.PI / 180
 export const MOTIF_LAYERS = ['hankin', 'celtic', 'edge', 'kufic', 'knot']
 
 // The node types the editor offers, in menu order.
-export const GRAPH_LAYERS = ['subtile', 'hankin', 'celtic', 'edge', 'kufic', 'knot', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'surface', 'guides', 'cut-paper']
+export const GRAPH_LAYERS = ['subtile', 'hankin', 'celtic', 'edge', 'kufic', 'knot', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'points', 'stamp', 'select', 'surface', 'guides', 'cut-paper']
 
-export const TYPE_LABEL = { tiles: 'Tiles', strands: 'Strands', faces: 'Shapes', paint: 'Paint', region: 'Paint', none: '' }
+export const TYPE_LABEL = { tiles: 'Tiles', strands: 'Strands', faces: 'Shapes', points: 'Points', paint: 'Paint', region: 'Paint', none: '' }
 
 // Named outputs of a node: [{ port, type, label }]. Takes a layer name, or a
 // node and its graph: an output marked 'same' (Select's, say) has the type of
@@ -222,6 +223,7 @@ export function compileGraph(graph) {
   const problems = new Map()
   const state = new Map()     // id → 'visiting' | 'ok' | 'bad'
   const helpers = new Set()
+  const read = new Set(graph.nodes.map(n => n.from?.node))
   const order = []
 
   // A paint order the user set replaces the layers' own z.
@@ -270,6 +272,7 @@ export function compileGraph(graph) {
     }
     const params = { ...n.params }
     delete params.gapMargin
+    if (LAYER_UI[n.layer].preview && !read.has(id)) params.preview = true
     stack.push({
       id, layer: n.layer, params, visible: n.visible !== false,
       ...(input ? { input } : {}), ...(zOf ? { z: zOf.get(id) } : {}),
@@ -323,19 +326,29 @@ const TEAL = 'rgba(110,230,200,0.9)'
 const BROWN = 'rgba(30,24,18,0.85)'
 const DARK_GOLD = 'rgba(70,40,8,0.9)'
 
-// Node fields for a motif that only feeds others, and a preset's picture.
-const HIDDEN = { visible: false }
-const scene = (ground, more = {}) => ({ ...SCENE_DEFAULTS, ground, ...more })
-
-function chain(spec, more = {}) {
-  // spec: [[layer, params, fromIndex, port, node fields], …]; more: graph fields
+function chain(spec) {
+  // spec: [[layer, params, fromIndex, port], …]
   const nodes = []
-  for (const [layer, params = {}, from = null, port = null, extra = {}] of spec) {
-    const n = makeNode(layer, params, extra)
+  for (const [layer, params = {}, from = null, port = null] of spec) {
+    const n = makeNode(layer, params)
     if (from != null) n.from = { node: nodes[from].id, port }
     nodes.push(n)
   }
-  return autoLayout({ nodes, ...more })
+  return autoLayout({ nodes })
+}
+
+// spec: { name: [layer, params, 'source.port', visible] } (reliefPresets.js);
+// more: graph fields.
+function wire(spec, more = {}) {
+  const made = {}
+  for (const [name, [layer, params, from = null, visible = true]] of Object.entries(spec)) {
+    made[name] = makeNode(layer, params, { visible })
+    if (from) {
+      const [src, port] = from.split('.')
+      made[name].from = { node: made[src].id, port }
+    }
+  }
+  return autoLayout({ nodes: Object.values(made), ...more })
 }
 
 export const GRAPH_PRESETS = [
@@ -430,46 +443,9 @@ export const GRAPH_PRESETS = [
     ['subtile', { fold: 6 }, 0, 'tiles'],
     ['hankin', { theta: 30 * DEG, thick: true, overlap: true, bandWidth: 0.12 }, 2, 'tiles'],
   ]) },
-  // Relief: the motif nodes are hidden and only feed the surfaces.
-  { id: 'deep-hall', label: 'Deep hall (relief)', make: () => chain([
-    ['tiles', { config: '8-4/m90/r(h4)', radius: 1, zoom: 2.2 }],
-    ['hankin', { theta: 28 * DEG, thick: true, overlap: true, overlapGap: 0.02, bandWidth: 0.17, gapMargin: 0 }, 0, 'tiles', HIDDEN],
-    ['kufic', { k: 9 }, 1, 'gaps', HIDDEN],
-    ['surface', { material: 'basalt', cut: true, height: 0.03, bevel: 0.012 }, 2, 'bands'],
-    ['surface', { material: 'gold', height: 0.07, bevel: 0.05 }, 1, 'bands'],
-  ], { scene: scene('granite') }) },
-  { id: 'stepped-vault', label: 'Stepped vault (relief)', make: () => chain([
-    ['tiles', { config: 'penrose8', radius: 1, zoom: 1.8 }],
-    ['hankin', { theta: 45 * DEG, thick: true, overlap: true, overlapGap: 0.02, bandWidth: 0.12, gapMargin: 0 }, 0, 'tiles', HIDDEN],
-    ['surface', { material: 'granite', profile: 'stepped', steps: 5, cut: true, height: 0.24, bevel: 0.22 }, 1, 'gaps'],
-    ['surface', { material: 'gold', height: 0.05, bevel: 0.036 }, 1, 'bands'],
-  ], { scene: scene('granite') }) },
-  { id: 'angular-knot', label: 'Angular knot (relief)', make: () => chain([
-    ['tiles', { config: '4/m45/r(h1)', radius: 1, zoom: 1.6 }],
-    ['celtic', { width: 0.26, tension: 0.05, gap: 0.015, breakProb: 0.2, breakSeed: 9 }, 0, 'tiles', HIDDEN],
-    ['surface', { material: 'silver', height: 0.09, bevel: 0.06, trim: 'gold', trimWidth: 0.03 }, 1, 'bands'],
-  ], { scene: scene('basalt') }) },
-  { id: 'jewel-tiles', label: 'Cut jewels (relief)', make: () => chain([
-    ['tiles', { config: 'girih-dhb', radius: 1 }],
-    ['surface', {
-      material: { vary: 'class', values: ['sapphire', 'emerald', 'ruby'] }, profile: 'gem', height: 0.3, bevel: 0.5,
-    }, 0, 'tiles'],
-    ['surface', { material: 'gold', lineWidth: 0.1, height: 0.06, bevel: 0.05 }, 0, 'edges'],
-  ], { scene: scene('basalt') }) },
-  { id: 'embers', label: 'Basalt and ember (relief)', make: () => chain([
-    ['tiles', { config: '6/m30/r(h1)', radius: 1, zoom: 1.3 }],
-    ['surface', {
-      material: { vary: 'random', values: ['basalt', 'slate', 'basalt', 'granite'] },
-      height: { vary: 'random', from: 0.06, to: 0.4 }, bevel: 0.07, seed: 4,
-    }, 0, 'tiles'],
-    ['surface', { material: 'none', cut: true, height: 0.02, lineWidth: 0.07, glow: 0.45, glowColor: '#ff5a0c', glowCore: 0.5 }, 0, 'edges'],
-  ], { scene: scene('basalt') }) },
-  { id: 'silver-enamel', label: 'Silver on enamel (relief)', make: () => chain([
-    ['tiles', { config: 'penrose', radius: 1, zoom: 1.8 }],
-    ['celtic', { width: 0.09, tension: 0.9, gap: 0.02, gapMargin: 0.02 }, 0, 'tiles', HIDDEN],
-    ['surface', { material: { vary: 'class', values: ['midnight', 'teal', 'night', 'teal'] }, profile: 'round', height: 0.05, bevel: 0.12 }, 1, 'gaps'],
-    ['surface', { material: 'silver', profile: 'round', height: 0.05, bevel: 0.05 }, 1, 'bands'],
-  ], { scene: scene('midnight') }) },
+  ...RELIEF_PRESETS.map(({ id, label, ground, exposure = 1, nodes }) => ({
+    id, label, group: 'Relief', make: () => wire(nodes, { scene: { ...SCENE_DEFAULTS, ground, exposure } }),
+  })),
 ]
 
 // Graphs are saved as JSON; drop anything the catalogue doesn't know, and

@@ -20,6 +20,9 @@ import { subtile } from '../subtile.js'
 import { EMBELLISH_LAYERS } from './embellish.js'
 import { kuficLayer } from './kuficLayer.js'
 import { surfaceLayer } from './surface.js'
+import { pointsLayer } from './points.js'
+import { stampLayer } from './stamp.js'
+import { selectLayer } from './select.js'
 import { knotLayer } from './knotLayer.js'
 
 const STRAND = 'rgba(255,255,255,0.85)'
@@ -288,7 +291,7 @@ export const cutPaperLayer = {
 export const BUILTIN_LAYERS = [
   tilesLayer, subtileLayer, guidesLayer, hankinLayer, celticLayer, edgeArcsLayer, kuficLayer, knotLayer, tileEdgesLayer,
   arrangeLayer, facesToTilesLayer, portLayer, faceFillLayer, faceOutlineLayer, cutPaperLayer,
-  ...EMBELLISH_LAYERS, surfaceLayer,
+  ...EMBELLISH_LAYERS, surfaceLayer, pointsLayer, stampLayer, selectLayer,
 ]
 
 export function builtinRegistry() {

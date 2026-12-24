@@ -17,14 +17,14 @@ import { hashString01 } from '../geom/index.js'
 export const VARY_MODES = [['random', 'Random'], ['class', 'By shape'], ['radius', 'From centre'], ['across', 'Across']]
 
 const STEPS = 4              // classes from `from` to `to` before they repeat
-const SPAN = 6               // reference lengths over which radius and across run
+const SPAN = 8               // reference lengths over which radius and across run
 
 export const isVarying = v => v !== null && typeof v === 'object' && typeof v.vary === 'string'
 
 const clamp01 = t => Math.min(1, Math.max(0, t))
 
 // Where an item is, on a grid coarse enough to ignore rounding noise.
-const place = (p, R) => `${Math.floor(p[0] / R * 16 + 0.371)},${Math.floor(p[1] / R * 16 + 0.371)}`
+export const place = (p, R) => `${Math.floor(p[0] / R * 16 + 0.371)},${Math.floor(p[1] / R * 16 + 0.371)}`
 
 // The value of setting v for an item. key names the setting, so two settings
 // of one item vary independently; refLen is the tiling's reference length.

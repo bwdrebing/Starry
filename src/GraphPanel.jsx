@@ -259,7 +259,10 @@ export default function GraphPanel({ graph, onGraphChange, useGraph, onUseGraphC
             if (p) { const g = p.make(); change(tilingOf(g) ? g : withTiling(g, tilingOf(graph))); setSelected(null); setPending(null) }
           }}>
           <option value="">Preset…</option>
-          {GRAPH_PRESETS.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
+          {[null, 'Relief'].map(group => {
+            const opts = GRAPH_PRESETS.filter(p => (p.group ?? null) === group).map(p => <option key={p.id} value={p.id}>{p.label}</option>)
+            return <optgroup key={group ?? ''} label={group ?? 'Line work'}>{opts}</optgroup>
+          })}
         </select>
         <button id="graph-tidy" className="graph-btn" onClick={() => onGraphChange(autoLayout(graph))} title="Tidy the layout">Tidy</button>
         <button id="add-node" className="graph-btn" onClick={() => { setAdding(a => !a); setPending(null) }}>+ Node</button>

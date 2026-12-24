@@ -1623,8 +1623,8 @@ test.describe('layer graph editor', () => {
 
 // Relief is lit on the graphics card: wait for the sharp picture, and allow for
 // small differences between cards.
-async function reliefPreset(page, id) {
-  await page.setViewportSize({ width: 520, height: 460 })
+async function reliefPreset(page, id, size = { width: 520, height: 460 }) {
+  await page.setViewportSize(size)
   await page.goto('/')
   await waitForRender(page)
   await pickPreset(page, id)
@@ -1693,4 +1693,14 @@ test.describe('relief renderer', () => {
     expect(seen.hi).toBeGreaterThan(200)
     expect(seen.warm).toBeGreaterThan(0.01)
   })
+})
+
+test.describe('Points, Stamp and Select nodes', () => {
+  for (const id of ['inscribed-straps', 'forge-light', 'riveted-bronze', 'lozenge-chain', 'gem-court', 'silver-inlay', 'autumn-leaves',
+    'starlight', 'flame-petals', 'laurel-paths', 'leaf-mandala', 'moon-phases', 'evening-flowers', 'ivory-hall']) {
+    test(`preset ${id}`, async ({ page }) => {
+      await reliefPreset(page, id, { width: 380, height: 420 })
+      expect(await canvasSnapshot(page)).toMatchSnapshot(`relief-${id}.png`, RELIEF)
+    })
+  }
 })

@@ -5,6 +5,7 @@
 //   Strands  motif output: centreline segments / polylines / Béziers, already
 //            woven (under / over / centre lists as the motif returns them)
 //   Faces    closed loops of a strand arrangement
+//   Points   places on the others, with a heading and a size (points.js)
 //   Paint    ordered fill and stroke operations for a renderer
 //
 // Each value is a plain object tagged with `type`. Anything expensive to
@@ -125,9 +126,9 @@ export function makeStrands({
 export function makeFaces(faces, { refLen = 1, depth = 0, kind = 'centre' } = {}) {
   const q = refLen * refLen * 1e-3
   const keyed = faces.map(f => ({ ...f, key: `${f.pts.length}:${Math.round(f.area / q)}` }))
-  const byArea = [...new Set(keyed.map(f => f.key))]
-    .map(k => [k, keyed.find(f => f.key === k).area])
-    .sort((a, b) => b[1] - a[1])
+  const firstArea = new Map()
+  for (const f of keyed) if (!firstArea.has(f.key)) firstArea.set(f.key, f.area)
+  const byArea = [...firstArea].sort((a, b) => b[1] - a[1])
   const clsOf = new Map(byArea.map(([k], i) => [k, i]))
   const list = keyed.map(({ key, ...f }) => ({ ...f, cls: clsOf.get(key) }))
   return { type: 'faces', faces: list, refLen, depth, kind }
