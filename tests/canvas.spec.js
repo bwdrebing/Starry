@@ -1476,6 +1476,88 @@ test.describe('layer graph editor', () => {
     expect(await canvasSnapshot(page)).toMatchSnapshot('stack-girih-hankin-gaps.png')
   })
 
+  test('a drag never outlives the mouse press', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await pickPreset(page, 'gaps')
+    const node = page.locator('.gnode[data-layer="guides"]')
+    const head = node.locator('.gnode-head')
+    const top = async () => (await node.boundingBox()).y
+
+    // A lost release (e.g. a context menu swallowed it): the next move with no
+    // button held ends the drag where it was, instead of the node leaping to
+    // the cursor later.
+    let box = await head.boundingBox()
+    await page.mouse.move(box.x + 40, box.y + 10)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 40, box.y + 50, { steps: 4 })
+    const dropped = await top()
+    await page.dispatchEvent('.gnode[data-layer="guides"] .gnode-head', 'contextmenu')
+    await page.mouse.up()
+    await page.mouse.move(box.x + 40, box.y + 120, { steps: 4 })
+    await expect(node).not.toHaveClass(/dragging/)
+    expect(Math.abs(await top() - dropped)).toBeLessThan(2)
+
+    // Same with a release the page never hears about at all.
+    box = await head.boundingBox()
+    const before = await top()
+    await page.mouse.move(box.x + 40, box.y + 10)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 40, box.y + 40, { steps: 4 })
+    const held = await top()
+    await page.evaluate(() => {
+      const stop = e => e.stopImmediatePropagation()
+      window.addEventListener('pointerup', stop, { capture: true, once: true })
+    })
+    await page.mouse.up()
+    await page.mouse.move(box.x + 40, box.y + 140, { steps: 4 })
+    await expect(node).not.toHaveClass(/dragging/)
+    expect(held - before).toBeGreaterThan(20)
+    expect(Math.abs(await top() - held)).toBeLessThan(2)
+
+    // Escape puts the node back.
+    box = await head.boundingBox()
+    const home = await top()
+    await page.mouse.move(box.x + 40, box.y + 10)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 40, box.y + 60, { steps: 4 })
+    await page.keyboard.press('Escape')
+    await page.mouse.up()
+    expect(Math.abs(await top() - home)).toBeLessThan(2)
+
+    // Ctrl-click (a Mac right-click) does not start a drag.
+    await page.keyboard.down('Control')
+    await page.mouse.move(box.x + 40, box.y + 10)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 40, box.y + 60, { steps: 4 })
+    await page.mouse.up()
+    await page.keyboard.up('Control')
+    expect(Math.abs(await top() - home)).toBeLessThan(2)
+  })
+
+  test('a node stays under the cursor when the pointer leaves the header', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await pickPreset(page, 'gaps')
+    const node = page.locator('.gnode[data-layer="guides"]')
+    const box = await node.locator('.gnode-head').boundingBox()
+    const nb = await node.boundingBox()
+    await page.mouse.move(box.x + 40, box.y + 10)
+    await page.mouse.down()
+    // Fast moves well outside the header, then back: the grab point holds.
+    await page.mouse.move(box.x + 300, box.y + 10)
+    await page.mouse.move(box.x - 30, box.y + 70)
+    await page.mouse.move(box.x + 80, box.y + 40)
+    const during = await node.boundingBox()
+    await page.mouse.up()
+    const after = await node.boundingBox()
+    expect(Math.abs(during.x - (nb.x + 40))).toBeLessThan(2)
+    expect(Math.abs(during.y - (nb.y + 30))).toBeLessThan(2)
+    expect(Math.abs(after.x - during.x)).toBeLessThan(2)
+    expect(Math.abs(after.y - during.y)).toBeLessThan(2)
+    await expect(node).not.toHaveClass(/selected/)
+  })
+
   test('on a phone the view shifts up so the pattern clears the drawer', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/')
