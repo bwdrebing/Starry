@@ -1432,4 +1432,21 @@ test.describe('layer graph editor', () => {
     expect(y).toBeLessThan(drawerTop)
     expect(Math.abs(y - drawerTop / 2)).toBeLessThan(12)
   })
+
+  test('on desktop the Layers drawer spans the viewport, inspector beside the graph', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await pickPreset(page, 'gaps')
+    const drawer = await page.locator('.drawer').boundingBox()
+    expect(drawer.x).toBe(0)
+    expect(drawer.width).toBe(1280)
+    await page.locator('.gnode-name').first().click()
+    const area = await page.locator('.graph-area').boundingBox()
+    const insp = await page.locator('.graph-inspector').boundingBox()
+    expect(insp.x).toBeGreaterThan(area.x + area.width - 1)
+    expect(Math.abs(insp.y - area.y)).toBeLessThan(2)
+    // Other tabs keep the narrow drawer docked on the right.
+    await openTab(page, 1)
+    expect((await page.locator('.drawer').boundingBox()).width).toBeLessThan(500)
+  })
 })

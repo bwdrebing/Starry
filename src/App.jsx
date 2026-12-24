@@ -463,14 +463,16 @@ export default function App() {
 
   // On narrow screens the drawer sits over the middle of the canvas: shift the
   // view up by half its height so the pattern stays centred in what's visible.
-  // (At >= 900 px the drawer docks to the right and nothing moves.)
+  // At >= 900 px the drawer docks to the right and nothing moves, except on the
+  // Layers tab, where it spans the full width and covers the middle again.
   const drawerRef = useRef(null)
   const [viewShiftY, setViewShiftY] = useState(0)
   useEffect(() => {
     const el = drawerRef.current
     if (!el) return
     const update = () => {
-      const covered = window.innerWidth < 900 ? el.getBoundingClientRect().height : 0
+      const covered = window.innerWidth < 900 || el.classList.contains('drawer-wide')
+        ? el.getBoundingClientRect().height : 0
       setViewShiftY(-Math.round(covered / 2))
     }
     update()
@@ -478,7 +480,7 @@ export default function App() {
     ro.observe(el)
     window.addEventListener('resize', update)
     return () => { ro.disconnect(); window.removeEventListener('resize', update) }
-  }, [])
+  }, [activeTab])
 
   return (
     <div className="app">
