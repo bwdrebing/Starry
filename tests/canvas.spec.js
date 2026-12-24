@@ -630,7 +630,7 @@ test.describe('edge-arc truchet', () => {
     await edgeArcs(page, { tiling: '1-Uniform: 6³ — Hexagonal' })
     const [download] = await Promise.all([
       page.waitForEvent('download'),
-      page.locator('.export-btn').click(),
+      page.locator('#export-svg').click(),
     ])
     const fs = await import('fs')
     const svg = fs.readFileSync(await download.path(), 'utf8')
@@ -781,7 +781,7 @@ test.describe('motif quick wins', () => {
     await page.locator('#laceria-toggle').click()
     const [download] = await Promise.all([
       page.waitForEvent('download'),
-      page.locator('.export-btn').click(),
+      page.locator('#export-svg').click(),
     ])
     const fs = await import('fs')
     const svg = fs.readFileSync(await download.path(), 'utf8')
@@ -999,7 +999,7 @@ test.describe('cut paper', () => {
     await cutPaper(page)
     const [download] = await Promise.all([
       page.waitForEvent('download'),
-      page.locator('.export-btn').click(),
+      page.locator('#export-svg').click(),
     ])
     const fs = await import('fs')
     const svg = fs.readFileSync(await download.path(), 'utf8')
@@ -1231,7 +1231,7 @@ test.describe('layer engine', () => {
     await page.locator('#star-fill-on').click()
     const [download] = await Promise.all([
       page.waitForEvent('download'),
-      page.locator('.export-btn').click(),
+      page.locator('#export-svg').click(),
     ])
     const fs = await import('fs')
     const svg = fs.readFileSync(await download.path(), 'utf8')
@@ -1619,6 +1619,58 @@ test.describe('layer graph editor', () => {
     await openTab(page, 1)
     expect((await page.locator('.drawer').boundingBox()).width).toBeLessThan(500)
   })
+})
+
+// Relief is lit on the graphics card: wait for the sharp picture, and allow for
+// small differences between cards.
+async function reliefPreset(page, id) {
+  await page.setViewportSize({ width: 520, height: 460 })
+  await page.goto('/')
+  await waitForRender(page)
+  await pickPreset(page, id)
+  await page.locator(`${CANVAS}[data-relief="full"]`).waitFor({ timeout: 20_000 })
+  await page.waitForTimeout(400)
+  await page.locator(`${CANVAS}[data-relief="full"]`).waitFor({ timeout: 20_000 })
+}
+const RELIEF = { maxDiffPixelRatio: 0.02 }
+
+test.describe('Surface node', () => {
+  for (const id of ['deep-hall', 'stepped-vault', 'angular-knot', 'jewel-tiles', 'embers', 'silver-enamel']) {
+    test(`preset ${id}`, async ({ page }) => {
+      await reliefPreset(page, id)
+      expect(await canvasSnapshot(page)).toMatchSnapshot(`relief-${id}.png`, RELIEF)
+    })
+  }
+
+  test('zooming moves the picture, then sharpens it', async ({ page }) => {
+    await reliefPreset(page, 'jewel-tiles')
+    const before = await canvasSnapshot(page)
+    await page.locator(CANVAS).dispatchEvent('wheel', { deltaY: -1 })
+    await expect(page.locator(CANVAS)).toHaveAttribute('data-relief', 'draft')
+    await page.locator(`${CANVAS}[data-relief="full"]`).waitFor({ timeout: 20_000 })
+    expect((await canvasSnapshot(page)).equals(before)).toBe(false)
+  })
+
+  test('PNG export is lit and larger than the screen; SVG export is flat colour', async ({ page }) => {
+    await reliefPreset(page, 'jewel-tiles')
+    const fs = await import('fs')
+    const [png] = await Promise.all([page.waitForEvent('download'), page.locator('#graph-png').click()])
+    const buf = fs.readFileSync(await png.path())
+    expect(buf.readUInt32BE(16)).toBeGreaterThan(900)
+    expect(buf.length).toBeGreaterThan(200_000)
+    await openTab(page, 2)
+    const [file] = await Promise.all([page.waitForEvent('download'), page.getByText('Export SVG').click()])
+    const svg = fs.readFileSync(await file.path(), 'utf8')
+    expect(svg).toContain('<rect id="ground"')
+    expect(svg).toContain('fill="#1e4fc2"')
+  })
+})
+
+test('8-fold quasi-periodic tiling is 8-fold', async ({ page }) => {
+  await page.goto('/')
+  await waitForRender(page)
+  await selectTiling(page, 'Quasi-periodic: 8-fold (Ammann-Beenker)')
+  expect(await canvasSnapshot(page)).toMatchSnapshot('ammann-beenker-default.png')
 })
 
 test.describe('relief renderer', () => {

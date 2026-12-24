@@ -6,15 +6,22 @@
 //   outputs: [{ port, type, label }]  named outputs; the first is the layer's
 //            value, the others its extra ports (engine.js); type 'same' is
 //            whatever the node reads
+//   detail:  params => a word that tells two of these nodes apart
 //   paints:  false if the layer never draws (left out of the paint order)
 //   z:       the layer's own paint order, as in its definition
 //
+// A control's `when(params, inputType)` hides it where it has no effect.
 // A param with `vary: true` can also hold a varying value (vary.js).
 //
 // Params are stored in engine units (θ in radians, widths as fractions of
 // the root reference length); a control with `deg: true` shows degrees.
 
+import { MATERIALS } from '../relief/materials.js'
+import { NO_MATERIAL, PROFILES } from './surface.js'
+import { isVarying } from './vary.js'
+
 const DEG = Math.PI / 180
+const materialOptions = Object.entries(MATERIALS).map(([id, m]) => [id, m.label, m.group])
 const strandColor = { key: 'color', label: 'Colour', type: 'color', default: null }
 
 export const LAYER_UI = {
@@ -24,8 +31,9 @@ export const LAYER_UI = {
     params: [
       { key: 'view', label: 'Fill', type: 'select', options: [['none', 'Off'], ['tiling', 'Coloured']], default: 'none' },
     ],
-    // The tiling's config string; null follows the one picked in the Tiling tab.
-    fixed: { config: null },
+    // The tiling's config string and its Scale (0–1); null follows the Tiling
+    // tab. zoom: how far in the view starts (null = 1).
+    fixed: { config: null, radius: null, zoom: null },
   },
   'subtile': {
     label: 'Subtiling', input: 'tiles', output: 'tiles',
@@ -68,7 +76,11 @@ export const LAYER_UI = {
       { key: 'ribbon', label: 'Ribbon', type: 'toggle', default: true },
       { key: 'width', label: 'Width', type: 'range', min: 0.04, max: 0.4, step: 0.01, default: 0.14, when: p => p.ribbon },
       { key: 'gap', label: 'Gap', type: 'range', min: 0, max: 0.2, step: 0.01, default: 0.04 },
-      { key: 'tension', label: 'Tension', type: 'range', min: 0.2, max: 1.2, step: 0.01, default: 0.66 },
+      { key: 'tension', label: 'Tension', type: 'range', min: 0.05, max: 1.2, step: 0.01, default: 0.66 },
+      // Strands turn back at a broken edge instead of crossing it.
+      { key: 'breakProb', label: 'Breaks', type: 'range', min: 0, max: 0.6, step: 0.01, default: 0 },
+      { key: 'breakSymmetric', label: 'Symmetric', type: 'toggle', default: true, when: p => p.breakProb > 0 },
+      { key: 'breakSeed', label: 'Seed', type: 'range', min: 1, max: 50, step: 1, default: 1, when: p => p.breakProb > 0 },
       strandColor,
     ],
   },
@@ -174,6 +186,26 @@ export const LAYER_UI = {
       strandColor,
     ],
   },
+  'surface': {
+    label: 'Surface', input: ['tiles', 'faces', 'strands'], output: 'paint',
+    detail: p => (isVarying(p.material) ? 'mixed' : MATERIALS[p.material]?.label ?? 'glow'),
+    hint: 'Carves shapes, tiles or lines out of stone, metal or gems. All surfaces are lit together as one picture.',
+    params: [
+      { key: 'material', label: 'Material', type: 'menu', vary: true, options: [...materialOptions, [NO_MATERIAL, 'None (shape only)', 'Other']], default: 'gold' },
+      { key: 'profile', label: 'Edge', type: 'menu', options: PROFILES, default: 'chamfer' },
+      { key: 'height', label: 'Height', type: 'range', vary: true, min: 0, max: 0.4, step: 0.005, default: 0.06 },
+      { key: 'bevel', label: 'Edge width', type: 'range', min: 0.005, max: 0.8, step: 0.005, default: 0.045, when: p => p.profile !== 'flat' },
+      { key: 'steps', label: 'Steps', type: 'range', min: 2, max: 8, step: 1, default: 4, when: p => p.profile === 'stepped' },
+      { key: 'cut', label: 'Cut in', type: 'toggle', default: false },
+      { key: 'lineWidth', label: 'Line width', type: 'range', min: 0.01, max: 0.4, step: 0.005, default: 0.05, when: (p, type) => type === 'strands' },
+      { key: 'trim', label: 'Trim', type: 'menu', options: [[NO_MATERIAL, 'None'], ...materialOptions], default: NO_MATERIAL },
+      { key: 'trimWidth', label: 'Trim width', type: 'range', min: 0.01, max: 0.2, step: 0.005, default: 0.04, when: p => p.trim !== NO_MATERIAL },
+      { key: 'glow', label: 'Glow', type: 'range', min: 0, max: 1, step: 0.05, default: 0 },
+      { key: 'glowColor', label: 'Light', type: 'menu', options: [['#ff5a0c', 'Ember'], ['#ffb050', 'Candle'], ['#8fb8ff', 'Moon'], ['#7dffb0', 'Green'], ['#dbe8ff', 'White']], default: '#ffb050', when: p => p.glow > 0 },
+      { key: 'glowCore', label: 'Burn', type: 'range', min: 0, max: 1, step: 0.05, default: 0.15, when: p => p.glow > 0 },
+      { key: 'seed', label: 'Seed', type: 'range', min: 1, max: 50, step: 1, default: 1, when: p => [p.material, p.height].some(v => v?.vary === 'random') },
+    ],
+  },
   'cut-paper': {
     label: 'Cut paper', input: 'strands', output: 'region',
     hint: 'The strands above as one solid region.',
@@ -183,6 +215,15 @@ export const LAYER_UI = {
     fixed: { frame: { shape: 'outline', width: 0.1, ratio: '5:4', portrait: true, size: 0.9 } },
   },
 }
+
+// Settings of the picture as a whole, shown while no node is selected and
+// saved with the graph (graph.scene). They only affect Surface nodes.
+export const SCENE_CONTROLS = [
+  { key: 'ground', label: 'Ground', type: 'menu', options: [...materialOptions, [NO_MATERIAL, 'None (see-through)', 'Other']] },
+  { key: 'light', label: 'Light', type: 'range', min: 0, max: 355, step: 5 },
+  { key: 'lift', label: 'Lift', type: 'range', min: 15, max: 75, step: 1 },
+  { key: 'exposure', label: 'Bright', type: 'range', min: 0.5, max: 2, step: 0.05 },
+]
 
 export const ADDABLE = ['guides', 'hankin', 'celtic', 'edge', 'kufic', 'knot', 'tile-edges', 'arrange', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'faces-to-tiles', 'cut-paper']
 

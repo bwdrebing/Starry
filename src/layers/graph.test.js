@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   compileGraph, makeNode, connect, canConnect, disconnect, removeNode, outputsOf, accepts,
-  GRAPH_PRESETS, sanitizeGraph, autoLayout, tilingOf, withTiling, paintOrder, movePaint, resetPaintOrder, arrivesAs,
+  GRAPH_PRESETS, sanitizeGraph, autoLayout, tilingOf, withTiling, paintOrder, movePaint, resetPaintOrder, arrivesAs, setScene,
 } from './graph.js'
 import { PRESETS } from './catalogue.js'
 import { createEngine } from './engine.js'
@@ -186,5 +186,11 @@ describe('layer graph', () => {
     const g = withTiling(GRAPH_PRESETS[0].make(), 'penrose')
     expect(tilingOf(sanitizeGraph(JSON.parse(JSON.stringify(g))))).toBe('penrose')
     expect(tilingOf(GRAPH_PRESETS[0].make())).toBe(null)
+  })
+
+  it('keeps the picture settings, dropping what it does not know', () => {
+    const g = setScene(GRAPH_PRESETS[0].make(), 'light', 90)
+    expect(sanitizeGraph(JSON.parse(JSON.stringify(g))).scene).toMatchObject({ light: 90, ground: 'basalt' })
+    expect(sanitizeGraph({ ...g, scene: { ground: 'cheese', lift: 'high' } }).scene).toEqual({ ground: 'basalt', light: 320, lift: 36, exposure: 1 })
   })
 })

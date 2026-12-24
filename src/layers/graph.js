@@ -20,13 +20,14 @@
 // other layer.
 
 import { LAYER_UI, defaultParams } from './catalogue.js'
+import { MATERIALS, SCENE_DEFAULTS } from '../relief/materials.js'
 
 const DEG = Math.PI / 180
 
 export const MOTIF_LAYERS = ['hankin', 'celtic', 'edge', 'kufic', 'knot']
 
 // The node types the editor offers, in menu order.
-export const GRAPH_LAYERS = ['subtile', 'hankin', 'celtic', 'edge', 'kufic', 'knot', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'guides', 'cut-paper']
+export const GRAPH_LAYERS = ['subtile', 'hankin', 'celtic', 'edge', 'kufic', 'knot', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'surface', 'guides', 'cut-paper']
 
 export const TYPE_LABEL = { tiles: 'Tiles', strands: 'Strands', faces: 'Shapes', paint: 'Paint', region: 'Paint', none: '' }
 
@@ -205,6 +206,14 @@ export function resetPaintOrder(graph) {
   return rest
 }
 
+// ── The picture as a whole ─────────────────────────────────────────────────
+
+export const usesRelief = graph => graph.nodes.some(n => n.layer === 'surface')
+
+export function setScene(graph, key, value) {
+  return { ...graph, scene: { ...SCENE_DEFAULTS, ...graph.scene, [key]: value } }
+}
+
 // The engine stack for a graph, and the nodes that can't be drawn:
 // { stack, problems: Map(nodeId → message), order: [nodeId] }.
 export function compileGraph(graph) {
@@ -314,15 +323,19 @@ const TEAL = 'rgba(110,230,200,0.9)'
 const BROWN = 'rgba(30,24,18,0.85)'
 const DARK_GOLD = 'rgba(70,40,8,0.9)'
 
-function chain(spec) {
-  // spec: [[layer, params, fromIndex, port], …]
+// Node fields for a motif that only feeds others, and a preset's picture.
+const HIDDEN = { visible: false }
+const scene = (ground, more = {}) => ({ ...SCENE_DEFAULTS, ground, ...more })
+
+function chain(spec, more = {}) {
+  // spec: [[layer, params, fromIndex, port, node fields], …]; more: graph fields
   const nodes = []
-  for (const [layer, params = {}, from = null, port = null] of spec) {
-    const n = makeNode(layer, params)
+  for (const [layer, params = {}, from = null, port = null, extra = {}] of spec) {
+    const n = makeNode(layer, params, extra)
     if (from != null) n.from = { node: nodes[from].id, port }
     nodes.push(n)
   }
-  return autoLayout({ nodes })
+  return autoLayout({ nodes, ...more })
 }
 
 export const GRAPH_PRESETS = [
@@ -417,6 +430,46 @@ export const GRAPH_PRESETS = [
     ['subtile', { fold: 6 }, 0, 'tiles'],
     ['hankin', { theta: 30 * DEG, thick: true, overlap: true, bandWidth: 0.12 }, 2, 'tiles'],
   ]) },
+  // Relief: the motif nodes are hidden and only feed the surfaces.
+  { id: 'deep-hall', label: 'Deep hall (relief)', make: () => chain([
+    ['tiles', { config: '8-4/m90/r(h4)', radius: 1, zoom: 2.2 }],
+    ['hankin', { theta: 28 * DEG, thick: true, overlap: true, overlapGap: 0.02, bandWidth: 0.17, gapMargin: 0 }, 0, 'tiles', HIDDEN],
+    ['kufic', { k: 9 }, 1, 'gaps', HIDDEN],
+    ['surface', { material: 'basalt', cut: true, height: 0.03, bevel: 0.012 }, 2, 'bands'],
+    ['surface', { material: 'gold', height: 0.07, bevel: 0.05 }, 1, 'bands'],
+  ], { scene: scene('granite') }) },
+  { id: 'stepped-vault', label: 'Stepped vault (relief)', make: () => chain([
+    ['tiles', { config: 'penrose8', radius: 1, zoom: 1.8 }],
+    ['hankin', { theta: 45 * DEG, thick: true, overlap: true, overlapGap: 0.02, bandWidth: 0.12, gapMargin: 0 }, 0, 'tiles', HIDDEN],
+    ['surface', { material: 'granite', profile: 'stepped', steps: 5, cut: true, height: 0.24, bevel: 0.22 }, 1, 'gaps'],
+    ['surface', { material: 'gold', height: 0.05, bevel: 0.036 }, 1, 'bands'],
+  ], { scene: scene('granite') }) },
+  { id: 'angular-knot', label: 'Angular knot (relief)', make: () => chain([
+    ['tiles', { config: '4/m45/r(h1)', radius: 1, zoom: 1.6 }],
+    ['celtic', { width: 0.26, tension: 0.05, gap: 0.015, breakProb: 0.2, breakSeed: 9 }, 0, 'tiles', HIDDEN],
+    ['surface', { material: 'silver', height: 0.09, bevel: 0.06, trim: 'gold', trimWidth: 0.03 }, 1, 'bands'],
+  ], { scene: scene('basalt') }) },
+  { id: 'jewel-tiles', label: 'Cut jewels (relief)', make: () => chain([
+    ['tiles', { config: 'girih-dhb', radius: 1 }],
+    ['surface', {
+      material: { vary: 'class', values: ['sapphire', 'emerald', 'ruby'] }, profile: 'gem', height: 0.3, bevel: 0.5,
+    }, 0, 'tiles'],
+    ['surface', { material: 'gold', lineWidth: 0.1, height: 0.06, bevel: 0.05 }, 0, 'edges'],
+  ], { scene: scene('basalt') }) },
+  { id: 'embers', label: 'Basalt and ember (relief)', make: () => chain([
+    ['tiles', { config: '6/m30/r(h1)', radius: 1, zoom: 1.3 }],
+    ['surface', {
+      material: { vary: 'random', values: ['basalt', 'slate', 'basalt', 'granite'] },
+      height: { vary: 'random', from: 0.06, to: 0.4 }, bevel: 0.07, seed: 4,
+    }, 0, 'tiles'],
+    ['surface', { material: 'none', cut: true, height: 0.02, lineWidth: 0.07, glow: 0.45, glowColor: '#ff5a0c', glowCore: 0.5 }, 0, 'edges'],
+  ], { scene: scene('basalt') }) },
+  { id: 'silver-enamel', label: 'Silver on enamel (relief)', make: () => chain([
+    ['tiles', { config: 'penrose', radius: 1, zoom: 1.8 }],
+    ['celtic', { width: 0.09, tension: 0.9, gap: 0.02, gapMargin: 0.02 }, 0, 'tiles', HIDDEN],
+    ['surface', { material: { vary: 'class', values: ['midnight', 'teal', 'night', 'teal'] }, profile: 'round', height: 0.05, bevel: 0.12 }, 1, 'gaps'],
+    ['surface', { material: 'silver', profile: 'round', height: 0.05, bevel: 0.05 }, 1, 'bands'],
+  ], { scene: scene('midnight') }) },
 ]
 
 // Graphs are saved as JSON; drop anything the catalogue doesn't know, and
@@ -434,6 +487,11 @@ export function sanitizeGraph(g) {
   const ids = new Set(nodes.map(n => n.id))
   for (const n of nodes) if (n.from && !ids.has(n.from.node)) n.from = null
   const out = { nodes }
+  if (g.scene && typeof g.scene === 'object') {
+    out.scene = { ...SCENE_DEFAULTS }
+    for (const k of ['light', 'lift', 'exposure']) if (Number.isFinite(g.scene[k])) out.scene[k] = g.scene[k]
+    if (MATERIALS[g.scene.ground] || g.scene.ground === 'none') out.scene.ground = g.scene.ground
+  }
   if (Array.isArray(g.order)) out.order = g.order.map(String).filter(id => ids.has(id))
   return out
 }
@@ -441,6 +499,14 @@ export function sanitizeGraph(g) {
 // The tiling a graph asks for (its Tiling node's config string), or null.
 export const tilingOf = graph => graph.nodes.find(n => n.layer === 'tiles')?.params.config ?? null
 
-export function withTiling(graph, config) {
-  return { ...graph, nodes: graph.nodes.map(n => n.layer === 'tiles' ? { ...n, params: { ...n.params, config } } : n) }
-}
+export const radiusOf = graph => graph.nodes.find(n => n.layer === 'tiles')?.params.radius ?? null
+
+export const zoomOf = graph => graph.nodes.find(n => n.layer === 'tiles')?.params.zoom ?? 1
+
+const setTiles = (graph, params) => ({
+  ...graph, nodes: graph.nodes.map(n => n.layer === 'tiles' ? { ...n, params: { ...n.params, ...params } } : n),
+})
+
+// A newly picked tiling opens at its own scale.
+export const withTiling = (graph, config) => setTiles(graph, { config, radius: null, zoom: null })
+export const withRadius = (graph, radius) => setTiles(graph, { radius })
