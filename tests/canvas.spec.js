@@ -1272,6 +1272,23 @@ test.describe('layer graph editor', () => {
     expect(await canvasSnapshot(page)).toMatchSnapshot('stack-penrose-kufic-carved.png')
   })
 
+  test('girih — Knotwork in the gaps between Hankin bands', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Girih: Decagons, Hexagons & Bowties')
+    await pickPreset(page, 'knot-gaps')
+    await expect(page.locator(`${CANVAS}[data-engine="layers"]`)).toHaveCount(1)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-girih-knot-gaps.png')
+  })
+
+  test('girih — gilt Knotwork: bevelled bands, filled gaps', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Girih: Decagons, Hexagons & Bowties')
+    await pickPreset(page, 'knot-gilt')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-girih-knot-gilt.png')
+  })
+
   test('girih — Hankin in the gaps between Hankin bands', async ({ page }) => {
     await page.goto('/')
     await waitForRender(page)

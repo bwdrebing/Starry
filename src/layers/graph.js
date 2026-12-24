@@ -5,7 +5,7 @@
 // reads from: from = { node, port }. Nodes have named outputs:
 //
 //   Tiling, Subtiling         → Tiles, Edges (the tile outlines as strands)
-//   Hankin / Celtic / Edges / Kufic → Strands, Gaps, Centres, Bands (faces)
+//   Hankin / Celtic / Edges / Kufic / Knotwork → Strands, Gaps, Centres, Bands (faces)
 //   fills, outlines, cut paper → nothing (they only paint)
 //
 // Gaps, Centres and Bands (the shapes inside the bands, empty for thin
@@ -294,6 +294,17 @@ export const GRAPH_PRESETS = [
     ['tiles'],
     ['kufic', { frame: false }, 0, 'tiles'],
     ['bevel', { finish: 'gilt', profile: 'sunk', base: false }, 1, 'bands'],
+  ]) },
+  { id: 'knot-gaps', label: 'Knotwork in Hankin gaps', make: () => chain([
+    ['tiles'],
+    ['hankin', { theta: 54 * DEG, thick: true, overlap: true, bandWidth: 0.12, gapMargin: 0.02 }, 0, 'tiles'],
+    ['knot', { k: 7, border: false }, 1, 'gaps'],
+  ]) },
+  { id: 'knot-gilt', label: 'Gilt knotwork', make: () => chain([
+    ['tiles'],
+    ['knot', { gapMargin: 0 }, 0, 'tiles'],
+    ['bevel', { finish: 'gilt' }, 1, 'bands'],
+    ['face-fill', { opacity: 0.6 }, 1, 'gaps'],
   ]) },
   { id: 'subtile-penrose', label: 'Decagons on Penrose', make: () => chain([
     ['tiles', { config: 'penrose' }],

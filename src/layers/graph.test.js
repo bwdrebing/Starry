@@ -4,6 +4,8 @@ import {
   GRAPH_PRESETS, sanitizeGraph, autoLayout, tilingOf, withTiling,
 } from './graph.js'
 import { PRESETS } from './catalogue.js'
+import { createEngine } from './engine.js'
+import { builtinRegistry } from './builtin.js'
 
 const strip = stack => stack.map(e => ({ layer: e.layer, visible: e.visible !== false, params: e.params }))
 
@@ -64,6 +66,34 @@ describe('layer graph', () => {
       expect(strip(stack).map(e => ({ ...e, visible: hide.has(e.layer) ? true : e.visible })))
         .toEqual(strip(old).map(e => ({ ...e })))
     }
+  })
+
+  it('a Knotwork node feeds bands and gaps, and reads any motif\'s gaps', () => {
+    const engine = createEngine(builtinRegistry())
+    const S = [[[[0, 0], [100, 0], [100, 100], [0, 100]], {}]]
+    const run = nodes => {
+      const { stack, problems } = compileGraph(nodes)
+      expect(problems.size).toBe(0)
+      return engine.evaluate(stack.map(e => e.layer === 'tiles' ? { ...e, params: { ...e.params, shapes: S } } : e))
+    }
+    const g = GRAPH_PRESETS.find(p => p.id === 'knot-gilt').make()
+    const { byId, ops } = run(g)
+    const knot = g.nodes.find(n => n.layer === 'knot').id
+    const tileArea = 100 * 100
+    for (const port of ['bands', 'gaps']) {
+      const { faces } = byId.get(`${knot}~${port}`).value
+      expect(faces.length).toBeGreaterThan(3)
+      expect(Math.max(...faces.map(f => f.area))).toBeLessThan(tileArea / 4)   // never the whole tile
+    }
+    // Ground, then the gap fills, the ribbon, the bevel on it, the outlines.
+    const at = group => ops.findIndex(o => o.group === group)
+    const fill = ops.findIndex(o => o.kind === 'fill' && o.group !== 'knot-ground')
+    expect(at('knot-ground')).toBeLessThan(fill)
+    expect(fill).toBeLessThan(at('knot-ribbon'))
+    expect(at('knot-ribbon')).toBeLessThan(at('finish'))
+    expect(at('finish')).toBeLessThan(at('knot-outline'))
+    const inGaps = GRAPH_PRESETS.find(p => p.id === 'knot-gaps').make()
+    expect(run(inGaps).ops.some(o => o.group === 'knot-ribbon' && o.paths.length)).toBe(true)
   })
 
   it('sanitizes saved graphs and lays nodes out by depth', () => {

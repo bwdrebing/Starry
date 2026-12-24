@@ -3,7 +3,9 @@
 // Output is Strands, so a Knotwork node has the same ports as the other motifs:
 //   Strands  the knots (cut paper cuts both ribbon boundary lines plus the
 //            tile outlines, as in the legacy render)
-//   Gaps / Centres  faces between the knot centrelines and the tile outlines
+//   Gaps / Centres  the spaces the knots enclose. The tile outlines are left
+//            out: the space round a knot is a ring, and faces have no holes, so
+//            it would come out as the whole tile lying over the knot
 //   Bands    the ribbons as band faces
 // Paint is knotPaint, the same ops the legacy path draws.
 
@@ -26,6 +28,7 @@ export function knotStrands(tiles, p) {
   // Cut-paper strand width is measured in cells, not tile edges: the
   // ribbons are a cell's fraction wide.
   strands.cutUnit = s
+  strands.selfContained = true
   return strands
 }
 

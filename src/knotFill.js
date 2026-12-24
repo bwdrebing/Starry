@@ -40,6 +40,12 @@ const OUTLINE = 0.08   // ribbon outline line, in cells
 const GAP = 0.07       // clearance where a ribbon passes under, in cells
 const BORDER = 0.12    // tile border line, in cells
 
+// Paint order in the layer graph: the ground goes under face fills (−1) and
+// the ribbon under bevels (−0.5), so steps fed by a Knotwork node's Gaps or
+// Bands show; the outlines stay on top (0).
+const Z_GROUND = -2
+const Z_RIBBON = -0.75
+
 export const KNOT_DEFAULTS = {
   k: 4, width: 0.32, breaks: 0.2, frame: true, symmetric: true, vary: false, border: true, seed: 1, ground: 'dark',
 }
@@ -218,14 +224,14 @@ export function knotPaint(shapes, opts) {
     if (!grounds.has(col)) grounds.set(col, [])
     grounds.get(col).push(loop(g.verts))
   }
-  const ops = [...grounds].map(([col, paths]) => fillOp(paths, { color: col, exportColor: col }, { group: 'knot-ground' }))
+  const ops = [...grounds].map(([col, paths]) => fillOp(paths, { color: col, exportColor: col }, { group: 'knot-ground', z: Z_GROUND }))
   const gold = { color: KNOT_INK, exportColor: KNOT_INK }
   if (o.border) {
     ops.push(strokeOp(geom.map(g => loop(g.verts)), { ...gold, width: BORDER * s, join: 'miter', miterLimit: 10 },
-      { group: 'knot-border' }))
+      { group: 'knot-border', z: Z_GROUND }))
   }
   const w = o.width * s
-  ops.push(strokeOp(geom.flatMap(g => g.runs.map(polyline)), { ...gold, width: w, join: 'round' }, { group: 'knot-ribbon' }))
+  ops.push(strokeOp(geom.flatMap(g => g.runs.map(polyline)), { ...gold, width: w, join: 'round' }, { group: 'knot-ribbon', z: Z_RIBBON }))
   ops.push(strokeOp(geom.flatMap(g => g.edges.map(polyline)),
     { color: KNOT_OUTLINE, exportColor: KNOT_OUTLINE, width: OUTLINE * s, cap: 'round', join: 'round' },
     { group: 'knot-outline' }))
@@ -265,12 +271,7 @@ export function getKnotBandSpines(shapes, opts) {
 
 export const KNOT_STOP = GAP
 
-// Centrelines of the knots (un-gapped) and the tile outlines, for face
-// extraction in the layer engine.
+// Un-gapped centrelines of the knots, for face extraction in the layer engine.
 export function getKnotCentrelines(shapes, opts) {
-  const lines = []
-  for (const g of getKnotGeometry(shapes, opts)) {
-    lines.push(...g.centre(), [...g.verts, g.verts[0]])
-  }
-  return lines
+  return getKnotGeometry(shapes, opts).flatMap(g => g.centre())
 }
