@@ -94,27 +94,126 @@ export default function GraphPanel({ graph, onGraphChange, useGraph, onUseGraphC
   }
 
   // ── Dragging nodes by their header ───────────────────────────────────────
-  const onHeadDown = (e, node) => {
-    if (e.button != null && e.button !== 0) return
-    drag.current = { id: node.id, sx: e.clientX, sy: e.clientY, x0: node.x, y0: node.y, moved: false }
-    e.currentTarget.setPointerCapture?.(e.pointerId)
+  // A drag lives on `window`, not the header: moves and the release are seen
+  // wherever the pointer goes, even if pointer capture fails or is lost. It
+  // ends on release, cancel, lost capture, window blur, a context menu (Mac
+  // ctrl-click opens one and swallows the release) or a move with no button
+  // held, so a drag can never outlive the press and make the node leap to the
+  // cursor later. Escape puts the node back. Positions follow the area's
+  // scroll, and the area scrolls by itself while the pointer is near an edge.
+  const latest = useRef({})
+  latest.current = { graph, onGraphChange }
+
+  const dragPoint = d => {
+    const el = area.current
+    const dx = d.cx - d.sx + (el ? el.scrollLeft - d.sl : 0)
+    const dy = d.cy - d.sy + (el ? el.scrollTop - d.st : 0)
+    return { dx, dy, x: Math.max(0, Math.round(d.x0 + dx)), y: Math.max(0, Math.round(d.y0 + dy)) }
   }
-  const onHeadMove = e => {
+
+  const endDrag = (commit = true) => {
     const d = drag.current
     if (!d) return
-    const dx = e.clientX - d.sx, dy = e.clientY - d.sy
-    if (!d.moved && Math.hypot(dx, dy) < 4) return
-    d.moved = true
-    setDragPos({ id: d.id, x: Math.max(0, Math.round(d.x0 + dx)), y: Math.max(0, Math.round(d.y0 + dy)) })
-  }
-  const onHeadUp = () => {
-    const d = drag.current
     drag.current = null
-    if (!d) return
-    if (d.moved && dragPos) onGraphChange(updateNode(graph, d.id, n => ({ ...n, x: dragPos.x, y: dragPos.y })))
-    else setSelected(s => (s === d.id ? null : d.id))
+    d.cleanup()
+    if (d.moved) {
+      if (commit && d.pos) {
+        const { graph: g, onGraphChange: set } = latest.current
+        set(updateNode(g, d.id, n => ({ ...n, x: d.pos.x, y: d.pos.y })))
+      }
+      // The release after a drag must not also count as a click (that would
+      // deselect, or toggle a port under the pointer).
+      const swallow = ev => { ev.stopPropagation(); ev.preventDefault() }
+      window.addEventListener('click', swallow, { capture: true, once: true })
+      setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 0)
+    } else if (commit) {
+      setSelected(s => (s === d.id ? null : d.id))
+    }
     setDragPos(null)
   }
+
+  const stepDrag = d => {
+    const p = dragPoint(d)
+    if (!d.moved && Math.hypot(p.dx, p.dy) < 4) return
+    d.moved = true
+    if (d.pos && d.pos.x === p.x && d.pos.y === p.y) return
+    d.pos = { x: p.x, y: p.y }
+    setDragPos({ id: d.id, x: p.x, y: p.y })
+  }
+
+  // Scroll the area while the pointer sits near (or past) one of its edges.
+  const EDGE = 28, MAX_STEP = 14
+  const autoScroll = () => {
+    const d = drag.current, el = area.current
+    if (!d || !el) return
+    d.raf = 0
+    if (!d.moved) return
+    const r = el.getBoundingClientRect()
+    const push = (lo, hi, c) => (c < lo + EDGE ? -Math.min(MAX_STEP, (lo + EDGE - c) / 2)
+      : c > hi - EDGE ? Math.min(MAX_STEP, (c - hi + EDGE) / 2) : 0)
+    const vx = push(r.left, r.right, d.cx), vy = push(r.top, r.bottom, d.cy)
+    if (!vx && !vy) return
+    const l = el.scrollLeft, t = el.scrollTop
+    el.scrollLeft += vx
+    el.scrollTop += vy
+    if (el.scrollLeft === l && el.scrollTop === t) return
+    stepDrag(d)
+    d.raf = requestAnimationFrame(autoScroll)
+  }
+
+  const onHeadDown = (e, node) => {
+    if (!e.isPrimary || (e.button != null && e.button !== 0)) return
+    if (e.pointerType === 'mouse' && e.ctrlKey) return   // Mac right-click
+    endDrag(false)
+    e.preventDefault()           // no text selection or native drag from here
+    const el = area.current
+    const d = {
+      id: node.id, pointerId: e.pointerId, x0: node.x, y0: node.y,
+      sx: e.clientX, sy: e.clientY, cx: e.clientX, cy: e.clientY,
+      sl: el?.scrollLeft ?? 0, st: el?.scrollTop ?? 0, moved: false, pos: null, raf: 0,
+    }
+    const target = e.currentTarget
+    const mine = ev => ev.pointerId === d.pointerId
+    const move = ev => {
+      if (!mine(ev)) return
+      // A mouse move with no button held means the release was lost.
+      if (ev.pointerType === 'mouse' && !(ev.buttons & 1)) { endDrag(true); return }
+      d.cx = ev.clientX; d.cy = ev.clientY
+      stepDrag(d)
+      if (d.moved && !d.raf) d.raf = requestAnimationFrame(autoScroll)
+    }
+    const up = ev => { if (mine(ev)) endDrag(true) }
+    const cancel = ev => { if (mine(ev)) endDrag(d.moved) }
+    const lost = ev => { if (mine(ev) && drag.current === d) endDrag(true) }
+    const blur = () => endDrag(true)
+    const key = ev => { if (ev.key === 'Escape') { ev.preventDefault(); endDrag(false) } }
+    const scroll = () => { if (d.moved) stepDrag(d) }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', cancel)
+    window.addEventListener('blur', blur)
+    window.addEventListener('contextmenu', blur)
+    window.addEventListener('keydown', key)
+    el?.addEventListener('scroll', scroll)
+    target.addEventListener('lostpointercapture', lost)
+    try { target.setPointerCapture(e.pointerId) } catch { /* pointer already gone */ }
+    d.cleanup = () => {
+      if (d.raf) cancelAnimationFrame(d.raf)
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', cancel)
+      window.removeEventListener('blur', blur)
+      window.removeEventListener('contextmenu', blur)
+      window.removeEventListener('keydown', key)
+      el?.removeEventListener('scroll', scroll)
+      target.removeEventListener('lostpointercapture', lost)
+      try { if (target.hasPointerCapture?.(d.pointerId)) target.releasePointerCapture(d.pointerId) } catch { /* gone */ }
+    }
+    drag.current = d
+  }
+
+  // A drag in progress when the panel unmounts (tab switch) is dropped.
+  useEffect(() => () => { drag.current?.cleanup(); drag.current = null }, [])
 
   // ── Layout extents and wires ─────────────────────────────────────────────
   const placed = graph.nodes.map(pos)
@@ -228,8 +327,7 @@ export default function GraphPanel({ graph, onGraphChange, useGraph, onUseGraphC
                 className={`gnode${selected === n.id ? ' selected' : ''}${n.visible ? '' : ' hidden'}${problem ? ' unfed' : ''}${dragPos?.id === n.id ? ' dragging' : ''}`}
                 style={{ left: n.x, top: n.y, width: NODE_W, height: nodeHeight(n) }}
                 title={problem ?? undefined}>
-                <div className="gnode-head" onPointerDown={e => onHeadDown(e, n)} onPointerMove={onHeadMove}
-                  onPointerUp={onHeadUp} onPointerCancel={onHeadUp}>
+                <div className="gnode-head" onPointerDown={e => onHeadDown(e, n)}>
                   <TypeIcon type={nodeType(n.layer)} />
                   <span className="gnode-name">{ui.label}{n.layer === 'tiles' && tilingName ? <small> {tilingName}</small> : null}</span>
                   {problem && <span className="gnode-problem" aria-label={problem}>!</span>}
