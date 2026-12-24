@@ -129,7 +129,7 @@ function inwardNormal(a, b, sgn) {
 
 const OFFSETS = [[0, 0], [0.5, 0.5], [0.5, 0], [0, 0.5]]
 
-function latticeCells(local, s, margin, ux, uy, ox, oy, R) {
+function latticeCells(local, s, margin, ux, uy, ox, oy, R, keep = null) {
   const wx = -uy, wy = ux
   const cells = new Map()
   for (let i = -R; i <= R; i++) {
@@ -137,6 +137,7 @@ function latticeCells(local, s, margin, ux, uy, ox, oy, R) {
       const a = (i + ox) * s, b = (j + oy) * s
       const p = [a * ux + b * wx, a * uy + b * wy]
       if (!inside(p, local) || distToEdges(p, local) < margin) continue
+      if (keep && !keep(p, ux, uy)) continue
       cells.set(`${i},${j}`, { i, j, p })
     }
   }
@@ -159,6 +160,8 @@ function cellAt(cells, [a, b], ox, oy) {
   return cells.has(k) ? k : null
 }
 
+export { inside as pointInTile, distToEdges }
+
 // Largest group (non-identity elements) leaving the cell set invariant.
 function symmetryGroup(cells, ox, oy) {
   for (const g of GROUPS) {
@@ -171,7 +174,9 @@ function symmetryGroup(cells, ox, oy) {
   return []
 }
 
-function chooseLattice(local, s, margin, symmetric) {
+// Also used by the knotwork fill (knotFill.js), which passes `keep` to accept
+// only cells whose whole square lies inside the tile.
+export function chooseLattice(local, s, margin, symmetric, keep = null) {
   let R = 2
   for (const [x, y] of local) R = Math.max(R, Math.ceil(Math.hypot(x, y) / s) + 2)
   const dirs = []
@@ -186,7 +191,7 @@ function chooseLattice(local, s, margin, symmetric) {
   for (const ang of dirs) {
     const ux = Math.cos(ang), uy = Math.sin(ang)
     for (const [ox, oy] of OFFSETS) {
-      const cells = latticeCells(local, s, margin, ux, uy, ox, oy, R)
+      const cells = latticeCells(local, s, margin, ux, uy, ox, oy, R, keep)
       const group = symmetric ? symmetryGroup(cells, ox, oy) : []
       // Symmetric: a symmetric lattice beats an asymmetric one unless it
       // loses more than about 15 % of the cells per group element.

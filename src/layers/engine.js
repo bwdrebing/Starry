@@ -10,7 +10,8 @@
 //     key: p => string,           // optional: cache key for params (default: keyOf)
 //     run(input, params, ctx),    // → value
 //     paint(value, params, ctx),  // optional → paint ops (see paint.js)
-//     z: number,                  // optional paint order (default 0; stack order breaks ties)
+//     z: number,                  // optional paint order (default 0; stack order breaks ties);
+//                                 // entry.z overrides an op's own z, which overrides this
 //   }
 //
 // A stack is an array of entries { id, layer, params, visible = true,
@@ -114,8 +115,7 @@ export function createEngine(registry) {
       results.push(r)
       byId.set(slot, r)
       if (r.visible) {
-        const z = entry.z ?? def.z ?? 0
-        for (const op of r.paint) ops.push({ op, z, n: ops.length })
+        for (const op of r.paint) ops.push({ op, z: entry.z ?? op.z ?? def.z ?? 0, n: ops.length })
       }
     })
     // Paint in stack order, except layers with a z (e.g. fills at −1 go under

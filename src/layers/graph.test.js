@@ -4,6 +4,8 @@ import {
   GRAPH_PRESETS, sanitizeGraph, autoLayout, tilingOf, withTiling,
 } from './graph.js'
 import { PRESETS } from './catalogue.js'
+import { createEngine } from './engine.js'
+import { builtinRegistry } from './builtin.js'
 
 const strip = stack => stack.map(e => ({ layer: e.layer, visible: e.visible !== false, params: e.params }))
 
@@ -63,6 +65,60 @@ describe('layer graph', () => {
       const hide = new Set(['arrange', 'faces-to-tiles'])
       expect(strip(stack).map(e => ({ ...e, visible: hide.has(e.layer) ? true : e.visible })))
         .toEqual(strip(old).map(e => ({ ...e })))
+    }
+  })
+
+  it('a Knotwork node feeds bands and gaps, and reads any motif\'s gaps', () => {
+    const engine = createEngine(builtinRegistry())
+    const S = [[[[0, 0], [100, 0], [100, 100], [0, 100]], {}]]
+    const run = nodes => {
+      const { stack, problems } = compileGraph(nodes)
+      expect(problems.size).toBe(0)
+      return engine.evaluate(stack.map(e => e.layer === 'tiles' ? { ...e, params: { ...e.params, shapes: S } } : e))
+    }
+    const g = GRAPH_PRESETS.find(p => p.id === 'knot-gilt').make()
+    const { byId, ops } = run(g)
+    const knot = g.nodes.find(n => n.layer === 'knot').id
+    const tileArea = 100 * 100
+    for (const port of ['bands', 'gaps']) {
+      const { faces } = byId.get(`${knot}~${port}`).value
+      expect(faces.length).toBeGreaterThan(3)
+      expect(Math.max(...faces.map(f => f.area))).toBeLessThan(tileArea / 4)   // never the whole tile
+    }
+    // Ground, then the gap fills, the ribbon, the bevel on it, the outlines.
+    const at = group => ops.findIndex(o => o.group === group)
+    const fill = ops.findIndex(o => o.kind === 'fill' && o.group !== 'knot-ground')
+    expect(at('knot-ground')).toBeLessThan(fill)
+    expect(fill).toBeLessThan(at('knot-ribbon'))
+    expect(at('knot-ribbon')).toBeLessThan(at('finish'))
+    expect(at('finish')).toBeLessThan(at('knot-outline'))
+    const inGaps = GRAPH_PRESETS.find(p => p.id === 'knot-gaps').make()
+    expect(run(inGaps).ops.some(o => o.group === 'knot-ribbon' && o.paths.length)).toBe(true)
+  })
+
+  it('Knotwork stays clear of the bands of the motif it sits in, from Gaps and Centres', () => {
+    const engine = createEngine(builtinRegistry())
+    const S = []
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
+      const x = i * 100, y = j * 100
+      S.push([[[x, y], [x + 100, y], [x + 100, y + 100], [x, y + 100]], {}])
+    }
+    const toSeg = (p, a, b) => {
+      const x = b[0] - a[0], y = b[1] - a[1]
+      const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * x + (p[1] - a[1]) * y) / (x * x + y * y || 1)))
+      return Math.hypot(p[0] - a[0] - t * x, p[1] - a[1] - t * y)
+    }
+    for (const port of ['gaps', 'centres']) for (const bandWidth of [0.1, 0.3]) for (const frame of [true, false]) {
+      const t = makeNode('tiles'), h = makeNode('hankin', { thick: true, overlap: true, bandWidth })
+      const k = makeNode('knot', { k: 12, frame })
+      let g = connect({ nodes: [t, h, k] }, t.id, 'tiles', h.id)
+      g = connect(g, h.id, port, k.id)
+      const { byId } = engine.evaluate(compileGraph(g).stack
+        .map(e => e.layer === 'tiles' ? { ...e, params: { ...e.params, shapes: S } } : e))
+      const bands = byId.get(h.id).value, pts = byId.get(k.id).value.polylines.flat().filter((_, i) => i % 5 === 0)
+      expect(pts.length).toBeGreaterThan(20)
+      const near = Math.min(...pts.map(p => Math.min(...bands.centrelines.map(c => toSeg(p, c[0], c[c.length - 1])))))
+      expect(near).toBeGreaterThan(bands.halfWidth)
     }
   })
 

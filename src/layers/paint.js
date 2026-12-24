@@ -14,6 +14,8 @@
 //   rule: 'nonzero' | 'evenodd', exportColor }
 // clip: closed paths the op is clipped to (nonzero), e.g. Kufic corridors
 //   kept inside each tile's frame.
+// z: optional paint order for this op alone (see engine.js), so one layer can
+//   put its ground under other layers' fills and its outlines over them.
 // group: SVG group id for export (e.g. 'fills', 'under', 'over', 'centre').
 // screenOnly: guides and marks that the SVG export leaves out.
 // svgSeparate: one <path> per entry in the SVG (pen plotters), even where the

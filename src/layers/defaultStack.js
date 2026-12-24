@@ -2,7 +2,7 @@
 // props it always has; this turns them into layers:
 //
 //   Tiling view   tiles (coloured)
-//   Motif view    tiles → guides → motif (Hankin / Rosette / Celtic / Edge arcs / Kufic)
+//   Motif view    tiles → guides → motif (Hankin / Rosette / Celtic / Edge arcs / Kufic / Knotwork)
 //   Cut paper     tiles → motif or tile edges (hidden) → cut-paper region
 //
 // Returns null for what the engine does not draw yet (the vertex Truchet
@@ -24,6 +24,10 @@ export function buildDefaultStack(s) {
         theta: s.theta, parquet, ...s.celtic, breaks: s.breaks,
         regionFill: s.regionFill, breakMarks: !s.hideTiling,
       } }
+    }
+    if (s.motifType === 'knot') {
+      // z 0 keeps all of it over the guides, as the legacy path draws it.
+      return { id: 'motif', layer: 'knot', params: { ...s.knot }, z: 0 }
     }
     if (s.motifType === 'kufic') {
       return { id: 'motif', layer: 'kufic', params: { ...s.kufic } }
