@@ -394,7 +394,9 @@ the patch boundary is all breaks, so the knot closes inside the tile.
   draw the same `knotPaint()` ops. Bands = the trimmed ribbon runs; Gaps /
   Centres = only the spaces the knots enclose (`selfContained` strands: no tile
   or patch outlines, since the ring round a knot would become a face covering
-  the whole tile). In the graph its ops carry their own `z`: ground and border
+  the whole tile). Fed another motif's Centres, whose faces run on under the
+  bands, the knot packs into the open part only: `arrange` puts the band's
+  half-width on the faces as `clear`, and it reaches the tiles' meta. In the graph its ops carry their own `z`: ground and border
   −2, ribbon −0.75, outlines 0, so fills and bevels read from it show; the
   default stack sets `z: 0` on the entry to match the legacy order over the
   guides. Graph presets: *Knotwork in Hankin gaps* and *Gilt knotwork*.

@@ -11,6 +11,8 @@
 //
 //   • Cells — a cell is kept only when its whole square lies inside the tile
 //     (Frame on: a quarter cell inside), so the knot never crosses a tile edge.
+//     In a layer graph, tiles made from another motif's Centres run on under
+//     its bands; there the cells also stay clear of the band's half-width.
 //   • Symmetric — lattices whose cell set is mirror- or half-turn-symmetric
 //     are preferred (kufic.js), and breaks are chosen per symmetry orbit.
 //   • Weave — Celtic's own: an under strand stops a small gap short of the
@@ -156,11 +158,12 @@ function buildKnot(lat, local, o, s, knotKey) {
   return { runs, edges, cut, centre }
 }
 
-function buildTile(vertices, o, s) {
+function buildTile(vertices, o, s, clear = 0) {
   const c = vertexCentroid(vertices)
   const local = vertices.map(([x, y]) => [x - c[0], y - c[1]])
-  const fr = o.frame ? 0.25 * s : 0
-  const ck = classKey(local)
+  // `clear`: how far a band above reaches in over a Centres face (adapters.js).
+  const fr = (o.frame ? 0.25 * s : 0) + clear
+  const ck = clear ? `${classKey(local)}|${clear.toFixed(3)}` : classKey(local)
   let lat = classCache.lattices.get(ck)
   if (!lat) {
     const keep = (p, ux, uy) => {
@@ -199,7 +202,7 @@ export function getKnotGeometry(shapes, opts) {
     const v = shape[0]
     if (!v || v.length < 3) continue
     let g = tileCache.get(shape)
-    if (!g || g.key !== key) { g = { key, geom: buildTile(v, o, s) }; tileCache.set(shape, g) }
+    if (!g || g.key !== key) { g = { key, geom: buildTile(v, o, s, shape[1]?.clear ?? 0) }; tileCache.set(shape, g) }
     out.push({ ...g.geom, shape })
   }
   return out
