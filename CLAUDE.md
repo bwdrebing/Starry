@@ -268,7 +268,7 @@ joins points on tile edges, so strands flow from tile to tile.
 - **Export** — `getEdgeTruchetSVG` emits plain Béziers as `C` path commands,
   ribbons / gapped strands as polylines and stub dots as `<circle>`s.
 
-The canvas takes `motifType` (`'hankin'` | `'rosette'` | `'celtic'` | `'truchet'` | `'edge'` | `'kufic'`) and `edgePoints`,
+The canvas takes `motifType` (`'hankin'` | `'rosette'` | `'celtic'` | `'truchet'` | `'edge'` | `'kufic'` | `'knot'`) and `edgePoints`,
 `edgeSeed`, `edgeStyle` (`'line'` | `'ribbon'`), `edgeWidth`, `edgeWeave`. The
 vertex Truchet (`truchet` / `squareTruchet` configs) is untouched; Hankin
 output is unchanged (parquet handles are hidden while Edge arcs is active).
@@ -344,6 +344,37 @@ stay equal everywhere (BD rejected warped spoke/ring grids for this reason).
   as outer walks; before, they could be shrunk away as bounded faces.
 - **SVG** — ink paths, then corridors in a `clip-path` group.
 - **Layer engine** (`src/layers/kuficLayer.js`) — layer `kufic` (Tiles → Strands), a graph node and a Motif choice in the default stack. Both render paths draw the same `kuficPaint()` ops, so legacy and Layers are pixel-identical. Strands carry the corridor polylines (`halfWidth` s/4), tile outlines as `centrelines`, corridor spines as `bandSpines` (so the **Bands** output is the corridors, one band face per corridor run) and a `cutRegion()` override that cut paper uses as-is. Graph presets: *Kufic in Hankin gaps* (Hankin thick → Gaps → Kufic, frame off, 9 cells) and *Carved Kufic* (Kufic → Bands → gilt sunk bevel).
+
+### 6d. Knotwork fill (`src/knotFill.js`)
+
+Motif → Type → **Knotwork**: Kufic's sibling, a self-contained Celtic knot in
+every tile. Each tile packs square cells (one size per tiling,
+`referenceEdgeLength / k`, Cells slider 2–12, default 4) with kufic.js's
+`chooseLattice`, given a `keep` predicate so only cells whose whole square is
+inside the tile (Frame on: a quarter cell inside) are kept. The cells are run
+through the Celtic medial construction (`getCelticPolylines`) at θ = 45° in a
+normalised frame (cell side 20, so Celtic's 0.5 px edge keys never collide):
+the patch boundary is all breaks, so the knot closes inside the tile.
+
+- **Breaks** — each interior cell edge is broken with probability Breaks
+  (default 0.2), keyed on its orbit under the lattice's symmetry group when
+  Symmetric is on. Repeat stamps one knot per tile class (translates), Vary
+  seeds per tile centroid; Reshuffle changes the seed (default 1).
+- **Drawing** — ground fill per tile (dark navy or the tile's palette colour),
+  optional gold border, then the gold ribbon: Celtic line-mode centrelines
+  trimmed at `width/2 + GAP` (so under strands stop a gap short of the over
+  ribbon), chained into runs (`chainRuns`) and stroked at the ribbon width;
+  then the ribbon-mode boundary lines (trimmed at GAP) as a dark outline. An
+  earlier version drew piece halves in two layers without trimming; it left
+  anti-aliasing seams at every join. Widths above ~0.45 of a cell make the
+  break U-turns' offset lines self-intersect, hence the slider cap.
+- **Cut paper** — both ribbon boundary lines (zero gap) plus the tile outlines;
+  the strand width is measured in **cells** (`knotCellSize`; Strands carry
+  `cutUnit`, which the cut-paper layer uses for the half width). Frames work as
+  usual. Knots don't touch the tile outline, so they float in the paper.
+- **Layer engine** (`src/layers/knotLayer.js`) — layer `knot` (Tiles →
+  Strands), a graph node and a Motif choice in the default stack; both paths
+  draw the same `knotPaint()` ops. Bands output = the trimmed ribbon runs.
 
 ### 7. Cut-paper render (`src/cutPaper.js`)
 
@@ -507,6 +538,7 @@ All state lives in `App`. Key controls:
 | Guides | `showTilingGuide`, `showAmbo` | Tiling outlines on/off; midpoint (ambo) lines |
 | Regions | `regionFill` | Celtic and Edge arcs: two-colour faces |
 | Cells / Straight / Frame / Symmetric / Glyphs / Lattice / Reshuffle / Ink | `kuficCells`, `kuficStraight`, `kuficFrame`, `kuficSymmetric`, `kuficVary`, `kuficGlobal`, `kuficSeed`, `kuficInk`, `kuficOutline`, `kuficOutlineWidth` | Kufic labyrinth controls |
+| Cells / Width / Breaks / Frame / Symmetric / Glyphs / Reshuffle / Ground / Border | `knotOpts` (`k`, `width`, `breaks`, `frame`, `symmetric`, `vary`, `seed`, `ground`, `border`) | Knotwork fill controls |
 | Engine | `engine` | Legacy draw path or the layer engine (identical output) |
 | Layers tab | `layerGraph`, `useStack` | Draw from a node graph of layers instead of the controls |
 | Render | `cutPaper` | Lines, or the motif as one solid cut-paper region |
@@ -572,6 +604,7 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 | `src/celtic.js` | Celtic knot motif: medial-graph pieces, weave trimming, breaklines, random/symmetric breaks |
 | `src/rosette.js` | Lee rosettes in regular 7+-gons: shoulder/petal construction, offset bands, polyline weave |
 | `src/kufic.js` | Kufic labyrinth: packed square cells per tile, symmetric maze carve, clipped corridors |
+| `src/knotFill.js` | Knotwork fill: a Celtic knot on packed square cells in every tile |
 | `src/edgeTruchet.js` | Edge-arc Truchet for any tiling: edge points, matchings, Bézier arcs, ribbons, weave |
 | `src/cutPaper.js` | Cut-paper render: centreline network → one mitred region (planar faces + offset) |
 | `src/penrose.js` | Quasi-periodic tiling via de Bruijn multigrid |

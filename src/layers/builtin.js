@@ -19,6 +19,7 @@ import { tilingViewColors, tileFill, CELTIC_REGION_COLORS } from '../palette.js'
 import { subtile } from '../subtile.js'
 import { EMBELLISH_LAYERS } from './embellish.js'
 import { kuficLayer } from './kuficLayer.js'
+import { knotLayer } from './knotLayer.js'
 
 const STRAND = 'rgba(255,255,255,0.85)'
 const LACERIA = 'rgba(255,196,80,0.95)'
@@ -247,7 +248,7 @@ export const cutPaperLayer = {
     if (s.cutRegion) return s.cutRegion()
     const shapes = s.tiles.shapes
     const R = s.tiles.refLen
-    const half = p.width * R / 2
+    const half = p.width * (s.cutUnit ?? R) / 2
     let lines = [...s.cutLines]
     const frame = p.frame
     const grow = Math.max(frame.width * R, 2 * half) - half
@@ -270,7 +271,7 @@ export const cutPaperLayer = {
 }
 
 export const BUILTIN_LAYERS = [
-  tilesLayer, subtileLayer, guidesLayer, hankinLayer, celticLayer, edgeArcsLayer, kuficLayer, tileEdgesLayer,
+  tilesLayer, subtileLayer, guidesLayer, hankinLayer, celticLayer, edgeArcsLayer, kuficLayer, knotLayer, tileEdgesLayer,
   arrangeLayer, facesToTilesLayer, faceFillLayer, faceOutlineLayer, cutPaperLayer,
   ...EMBELLISH_LAYERS,
 ]
