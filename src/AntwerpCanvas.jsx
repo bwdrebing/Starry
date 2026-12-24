@@ -5,6 +5,8 @@ import { createEngine } from './layers/engine.js'
 import { builtinRegistry } from './layers/builtin.js'
 import { buildDefaultStack } from './layers/defaultStack.js'
 import { renderCanvas, renderSVG } from './layers/paint.js'
+import { createReliefView, isRelief, reliefImage, sceneOf } from './relief/view.js'
+import { groundColor } from './relief/flat.js'
 import { PALETTE, DEFAULT_COLOR, MULTIGRID_COLORS, GIRIH_COLORS, SUBGRID_COLORS, CELTIC_REGION_COLORS, tileFill } from './palette.js'
 import { drawHankin, getHankinSegments, getStarPolygons, referenceEdgeLength } from './hankin'
 import { drawCeltic, getCelticPaths, getCelticPolylines, getCelticRegions, nearestEdge, randomCelticBreaks, edgeKey } from './celtic'
@@ -56,19 +58,26 @@ function fmt(n) { return n.toFixed(4) }
 function segPath([p1, p2]) { return `M ${fmt(p1[0])},${fmt(p1[1])} L ${fmt(p2[0])},${fmt(p2[1])}` }
 
 function downloadSVG(svg) {
-  const blob = new Blob([svg], { type: 'image/svg+xml' })
+  download(new Blob([svg], { type: 'image/svg+xml' }), 'starry-pattern.svg')
+}
+
+function download(blob, name) {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = 'starry-pattern.svg'
+  a.download = name
   a.click()
   URL.revokeObjectURL(url)
 }
 
-const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSize = 48, mode = 'tiling', theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, showMotif = true, parquetDirection = 'none', thetaMin = Math.PI / 4, thetaMax = Math.PI / 4, radius = 1, parquetFunction = 'wave-ltr', animSpeed = 1, onTileClick = null, selectedTileIdx = -1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, onParquetParamChange = null, skip = 0, truchetSpiral = 0, motifType = 'hankin', celticRibbon = true, celticWidth = 0.18, celticTension = 0.66, celticGap = 0.04, edgePoints = 1, edgeSeed = 1, edgeStyle = 'line', edgeWidth = 0.5, edgeWeave = false, subDepth = 2, starFill = false, laceria = false, hideTiling = false, showAmbo = false, thetaBySides = null, regionFill = false, onSideCounts = null, rosetteQ = 1, cutPaper = false, cutWidth = 0.1, cutFrame = DEFAULT_CUT_FRAME, engine = 'legacy', customStack = null, onStackError = null, onStackNotes = null, viewShiftY = 0, kuficCells = 5, kuficFrame = true, kuficSymmetric = false, kuficStraight = 0.8, kuficSeed = 1, kuficVary = false, kuficGlobal = false, kuficInk = 'gold', kuficOutline = 'none', kuficOutlineWidth = 0.5, knotOpts = null }, ref) {
+const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSize = 48, mode = 'tiling', theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, showMotif = true, parquetDirection = 'none', thetaMin = Math.PI / 4, thetaMax = Math.PI / 4, radius = 1, parquetFunction = 'wave-ltr', animSpeed = 1, onTileClick = null, selectedTileIdx = -1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, onParquetParamChange = null, skip = 0, truchetSpiral = 0, motifType = 'hankin', celticRibbon = true, celticWidth = 0.18, celticTension = 0.66, celticGap = 0.04, edgePoints = 1, edgeSeed = 1, edgeStyle = 'line', edgeWidth = 0.5, edgeWeave = false, subDepth = 2, starFill = false, laceria = false, hideTiling = false, showAmbo = false, thetaBySides = null, regionFill = false, onSideCounts = null, rosetteQ = 1, cutPaper = false, cutWidth = 0.1, cutFrame = DEFAULT_CUT_FRAME, engine = 'legacy', customStack = null, onStackError = null, onStackNotes = null, viewShiftY = 0, kuficCells = 5, kuficFrame = true, kuficSymmetric = false, kuficStraight = 0.8, kuficSeed = 1, kuficVary = false, kuficGlobal = false, kuficInk = 'gold', kuficOutline = 'none', kuficOutlineWidth = 0.5, knotOpts = null, scene = null, startZoom = 1 }, ref) {
   const canvasRef = useRef(null)
   const allShapesRef = useRef([])
   const shapesRef = useRef([])
+  // The canvas in CSS pixels. Its bitmap is that size too, except while a
+  // relief picture is on it, when it follows the screen's pixel ratio.
+  const startZoomRef = useRef(startZoom)
+  const sizeRef = useRef({ W: 600, H: 500 })
   const transformRef = useRef({ x: 0, y: 0, scale: 1 })
   // Vertical offset of the view centre in CSS px (negative = up), so the
   // pattern stays centred in the part of the canvas the drawer doesn't cover.
@@ -324,16 +333,43 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     })
   }, [])
 
-  const draw = useCallback(() => {
-    const canvas = canvasRef.current
+  // Lays the relief picture (or, without WebGL2, just its ground colour) onto
+  // ctx, whose transform is the view's. Returns the state for data-relief.
+  const sceneRef = useRef(sceneOf(scene))
+  const reliefViewRef = useRef(null)
+  const redrawRef = useRef(null)
+  const drawRelief = useCallback((ctx, ops, view, target) => {
+    const sc = sceneRef.current
+    ctx.save()
+    const { a, d } = ctx.getTransform()
+    ctx.setTransform(a / view.scale, 0, 0, d / view.scale, 0, 0)
+    let state
+    if (target) {
+      const img = reliefImage(ops, view, sc, target.ratio)
+      if (img) ctx.drawImage(img, 0, 0, view.width, view.height)
+      state = img ? 'full' : 'flat'
+    } else {
+      if (!reliefViewRef.current) reliefViewRef.current = createReliefView(() => redrawRef.current?.())
+      state = reliefViewRef.current.draw(ctx, ops, view, sc)
+    }
+    const ground = groundColor(sc)
+    if (state === 'flat' && ground) {
+      ctx.fillStyle = ground
+      ctx.fillRect(0, 0, view.width, view.height)
+    }
+    ctx.restore()
+    return state
+  }, [])
+
+  // Draws one frame. target: null for the screen, or { canvas, ratio } to
+  // draw the same view into another canvas for export.
+  const drawInto = useCallback(target => {
+    const canvas = target?.canvas ?? canvasRef.current
     if (!canvas) return
     const ctx = canvas.getContext('2d')
-    const W = canvas.width
-    const H = canvas.height
+    const { W, H } = sizeRef.current
     const { x, y, scale } = transformRef.current
     const currentMode = modeRef.current
-
-    ctx.clearRect(0, 0, W, H)
 
     const firstMeta = shapesRef.current[0]?.[1]
     const isTruchet = firstMeta?.truchet === true || firstMeta?.squareTruchet === true
@@ -341,8 +377,38 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     const now = performance.now() / 1000
     const layerStack = engineModeRef.current === 'layers' ? currentStack(now, isTruchet) : null
 
+    // A hand-built stack can be incomplete (a layer with nothing to read):
+    // draw nothing and report it to the panel.
+    let ops = [], err = null
+    if (layerStack) {
+      try {
+        const out = layerEngineRef.current.evaluate(layerStack, { time: now })
+        ops = out.ops
+        const notes = {}
+        for (const r of out.results) if (r.layer === 'subtile' && r.value.problem) notes[r.slot] = r.value.problem
+        const key = JSON.stringify(notes)
+        if (key !== stackNotesRef.current) {
+          stackNotesRef.current = key
+          onStackNotesRef.current?.(notes)
+        }
+      } catch (e) {
+        err = e.message
+      }
+    }
+    const relief = ops.filter(isRelief)
+    if (!relief.length) delete canvas.dataset.relief
+    const ratio = target?.ratio ?? (relief.length ? Math.min(2, window.devicePixelRatio || 1) : 1)
+    const bw = Math.round(W * ratio), bh = Math.round(H * ratio)
+    if (canvas.width !== bw || canvas.height !== bh) {
+      canvas.width = bw
+      canvas.height = bh
+    }
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
+    ctx.clearRect(0, 0, W, H)
+
+    const view = { width: W, height: H, x: W / 2 + x, y: H / 2 + y + (target ? 0 : viewShiftRef.current), scale }
     ctx.save()
-    ctx.translate(W / 2 + x, H / 2 + y + viewShiftRef.current)
+    ctx.translate(view.x, view.y)
     ctx.scale(scale, scale)
 
     if (isTruchet) {
@@ -385,18 +451,15 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
         }
       }
     } else if (layerStack) {
-      // A hand-built stack can be incomplete (a layer with nothing to read):
-      // draw nothing and report it to the panel.
-      let err = null
       try {
-        const { ops, results } = layerEngineRef.current.evaluate(layerStack, { time: now })
-        renderCanvas(ctx, ops, scale)
-        const notes = {}
-        for (const r of results) if (r.layer === 'subtile' && r.value.problem) notes[r.slot] = r.value.problem
-        const key = JSON.stringify(notes)
-        if (key !== stackNotesRef.current) {
-          stackNotesRef.current = key
-          onStackNotesRef.current?.(notes)
+        if (relief.length) {
+          // All surfaces are one lit picture, laid down where the first is.
+          const i = ops.indexOf(relief[0])
+          renderCanvas(ctx, ops.slice(0, i), scale)
+          canvas.dataset.relief = drawRelief(ctx, relief, view, target)
+          renderCanvas(ctx, canvas.dataset.relief === 'flat' ? ops.slice(i) : ops.slice(i).filter(op => !isRelief(op)), scale)
+        } else {
+          renderCanvas(ctx, ops, scale)
         }
       } catch (e) {
         err = e.message
@@ -641,7 +704,10 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     // Which path drew this frame (tests and A/B checks read it).
     canvas.dataset.engine = layerStack ? 'layers' : 'legacy'
     if (shapesRef.current.length > 0) canvas.dataset.rendered = '1'
-  }, [celticOpts, hankinExtra, getCutContours, currentStack])
+  }, [celticOpts, hankinExtra, getCutContours, currentStack, drawRelief])
+  const draw = useCallback(() => drawInto(null), [drawInto])
+  useEffect(() => { redrawRef.current = draw }, [draw])
+  useEffect(() => () => reliefViewRef.current?.dispose(), [])
 
   // Keep refs in sync and redraw when display props change
   useEffect(() => {
@@ -685,11 +751,12 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     cutFrameRef.current = cutFrame
     engineModeRef.current = engine
     customStackRef.current = customStack
+    sceneRef.current = sceneOf(scene)
     onStackErrorRef.current = onStackError
     onStackNotesRef.current = onStackNotes
     applyRadius()
     draw()
-  }, [starFill, laceria, hideTiling, showAmbo, thetaBySides, regionFill, onSideCounts, mode, theta, delta, debug, thick, overlap, overlapGap, bandWidth, showMotif, parquetDirection, thetaMin, thetaMax, radius, parquetFunction, animSpeed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale, onParquetParamChange, skip, truchetSpiral, motifType, celticRibbon, celticWidth, celticTension, celticGap, edgePoints, edgeSeed, edgeStyle, edgeWidth, edgeWeave, rosetteQ, cutPaper, cutWidth, cutFrame, engine, customStack, onStackError, onStackNotes, kuficCells, kuficFrame, kuficSymmetric, kuficStraight, kuficSeed, kuficVary, kuficGlobal, kuficInk, kuficOutline, kuficOutlineWidth, knotOpts, applyRadius, draw])
+  }, [starFill, laceria, hideTiling, showAmbo, thetaBySides, regionFill, onSideCounts, mode, theta, delta, debug, thick, overlap, overlapGap, bandWidth, showMotif, parquetDirection, thetaMin, thetaMax, radius, parquetFunction, animSpeed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale, onParquetParamChange, skip, truchetSpiral, motifType, celticRibbon, celticWidth, celticTension, celticGap, edgePoints, edgeSeed, edgeStyle, edgeWidth, edgeWeave, rosetteQ, cutPaper, cutWidth, cutFrame, engine, customStack, scene, onStackError, onStackNotes, kuficCells, kuficFrame, kuficSymmetric, kuficStraight, kuficSeed, kuficVary, kuficGlobal, kuficInk, kuficOutline, kuficOutlineWidth, knotOpts, applyRadius, draw])
 
   useEffect(() => {
     viewShiftRef.current = viewShiftY
@@ -727,13 +794,14 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     const H = rect.height || 500
     canvas.width = W
     canvas.height = H
+    sizeRef.current = { W: canvas.width, H: canvas.height }
 
     if (configuration === 'truchet') {
       allShapesRef.current = generateTruchetTiling(W, H)
     } else if (configuration === 'squareTruchet') {
       allShapesRef.current = generateSquareTruchetTiling(W, H)
     } else if (configuration.startsWith('penrose')) {
-      const sym = parseInt(configuration.slice(6)) || 5
+      const sym = parseInt(configuration.slice(7)) || 5
       allShapesRef.current = generateMultigrid(W, H, sym)
     } else if (configuration.startsWith('girih-')) {
       allShapesRef.current = generateGirih(W, H, configuration.slice(6))
@@ -764,9 +832,17 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
       onSideCountsRef.current?.(counts.sort((a, b) => a - b))
     }
 
-    transformRef.current = { x: 0, y: 0, scale: 1 }
+    transformRef.current = { x: 0, y: 0, scale: startZoomRef.current }
     draw()
   }, [configuration, shapeSize, subDepth, applyRadius, draw])
+
+  // A graph may ask for a closer first view.
+  useEffect(() => {
+    if (startZoomRef.current === startZoom) return
+    startZoomRef.current = startZoom
+    transformRef.current = { x: 0, y: 0, scale: startZoom }
+    draw()
+  }, [startZoom, draw])
 
   // All canvas interaction: pan/pinch/zoom, parquet handle drag (mouse + touch), cursor feedback.
   useEffect(() => {
@@ -1068,11 +1144,26 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
       }
       return best ? Math.round(leeClassicTheta(best) * 1800 / Math.PI) / 10 : null
     },
+    // The view as a picture, with relief lit. Transparent where there is no
+    // ground; line patterns get the app's black.
+    exportPNG() {
+      const { W, H } = sizeRef.current
+      const canvas = document.createElement('canvas')
+      const ratio = Math.min(3, Math.sqrt(6e6 / (W * H)))
+      drawInto({ canvas, ratio })
+      if (!canvas.dataset.relief) {
+        const ctx = canvas.getContext('2d')
+        ctx.setTransform(1, 0, 0, 1, 0, 0)
+        ctx.globalCompositeOperation = 'destination-over'
+        ctx.fillStyle = '#000'
+        ctx.fillRect(0, 0, canvas.width, canvas.height)
+      }
+      canvas.toBlob(blob => blob && download(blob, 'starry-pattern.png'), 'image/png')
+    },
     exportSVG() {
       const canvas = canvasRef.current
       if (!canvas) return
-      const W = canvas.width
-      const H = canvas.height
+      const { W, H } = sizeRef.current
       const { x, y, scale } = transformRef.current
       const shapes = shapesRef.current
 
@@ -1087,7 +1178,10 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
         // Layers path: one group per paint group; screen-only guides left out.
         let ops = []
         try { ops = layerEngineRef.current.evaluate(layerStack, { time: 0 }).ops } catch { /* incomplete stack */ }
-        const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">
+        // Relief is flat here: its ground is a plain rectangle.
+        const ground = ops.some(isRelief) ? groundColor(sceneRef.current) : null
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${ground ? `
+<rect id="ground" width="${W}" height="${H}" fill="${ground}"/>` : ''}
 <g transform="translate(${px(W / 2 + x)},${px(H / 2 + y)}) scale(${px(scale)})">
 ${renderSVG(ops, scale)}
 </g>

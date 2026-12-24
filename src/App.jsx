@@ -3,7 +3,7 @@ import StarryCanvas from './StarryCanvas'
 import AntwerpCanvas from './AntwerpCanvas'
 import TilingThumbnail from './TilingThumbnail'
 import GraphPanel from './GraphPanel'
-import { GRAPH_PRESETS, compileGraph, sanitizeGraph, tilingOf, withTiling } from './layers/graph.js'
+import { GRAPH_PRESETS, compileGraph, radiusOf, sanitizeGraph, tilingOf, withRadius, withTiling, zoomOf } from './layers/graph.js'
 import { VERTEX_COLORS } from './truchet'
 import { SQUARE_VERTEX_COLORS } from './squareTruchet'
 import { KNOT_DEFAULTS } from './knotFill.js'
@@ -142,6 +142,8 @@ TILINGS.push(...TILINGS
       config: DUAL_CONFIG_OVERRIDES[t.config] ?? `dual:${t.config}`,
     }
   }))
+
+const openingRadius = index => (TILINGS[index].config.startsWith('sub-') ? 1 : 0.15)
 
 export default function App() {
   const canvasRef = useRef(null)
@@ -401,9 +403,23 @@ export default function App() {
   useEffect(() => {
     // Subdivision tilings are about the change of scale across the canvas,
     // so they open showing the whole patch.
-    setRadius(TILINGS[tilingIndex].config.startsWith('sub-') ? 1 : 0.15)
+    setRadius(openingRadius(tilingIndex))
     if (!TILINGS[tilingIndex].truchetConfig) setMotifType(t => t === 'truchet' ? 'hankin' : t)
   }, [tilingIndex])
+
+  // A graph may set the scale too (relief presets fill the screen).
+  const graphRadius = radiusOf(layerGraph)
+  const hadRadius = useRef(false)
+  useEffect(() => {
+    if (!graphDraws) return
+    if (graphRadius != null) setRadius(graphRadius)
+    else if (hadRadius.current) setRadius(openingRadius(tilingIndex))
+    hadRadius.current = graphRadius != null
+  }, [graphDraws, graphRadius, tilingIndex])
+  const chooseRadius = r => {
+    setRadius(r)
+    if (graphRadius != null) setLayerGraph(g => withRadius(g, r))
+  }
 
   // Scroll the selected tiling into view after the panel opens
   useEffect(() => {
@@ -421,7 +437,7 @@ export default function App() {
         <span className="prop-label">Scale</span>
         <div className="prop-control">
           <input id="radius-slider" type="range" min={0.05} max={1} step={0.05}
-            value={radius} onChange={e => setRadius(Number(e.target.value))} />
+            value={radius} onChange={e => chooseRadius(Number(e.target.value))} />
         </div>
         <span className="prop-value">{Math.round(radius * 100)}%</span>
       </div>
@@ -531,6 +547,8 @@ export default function App() {
           edgeWeave={edgeWeave}
           engine={engine}
           customStack={engine === 'layers' && useStack ? compiledGraph.stack : null}
+          startZoom={graphDraws ? zoomOf(layerGraph) : 1}
+          scene={layerGraph.scene ?? null}
           onStackError={setStackError}
           onStackNotes={setStackNotes}
           cutPaper={cutPaper && !isAnyTruchet}
@@ -1091,6 +1109,7 @@ export default function App() {
                 : <GraphPanel graph={layerGraph} onGraphChange={setLayerGraph}
                     useGraph={useStack && engine === 'layers'} onUseGraphChange={chooseUseStack}
                     tilingName={tilingShortLabel(currentTiling.label)} tilingScale={tilingScale} tilingGrid={tilingGrid}
+                    onExportPNG={() => canvasRef.current?.exportPNG()}
                     problems={graphProblems} error={useStack && !compiledGraph.problems.size ? stackError : null} />
             )}
 
@@ -1595,8 +1614,11 @@ export default function App() {
                 )}
 
                 <div className="prop-row prop-row-action">
-                  <button className="export-btn" onClick={() => canvasRef.current?.exportSVG()}>
+                  <button id="export-svg" className="export-btn" onClick={() => canvasRef.current?.exportSVG()}>
                     Export SVG
+                  </button>
+                  <button id="export-png" className="export-btn" onClick={() => canvasRef.current?.exportPNG()}>
+                    Export PNG
                   </button>
                 </div>
 

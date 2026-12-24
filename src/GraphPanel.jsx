@@ -7,12 +7,13 @@
 // The graph is compiled to a plain engine stack in App (layers/graph.js).
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { LAYER_UI, setParam } from './layers/catalogue.js'
+import { LAYER_UI, SCENE_CONTROLS, setParam } from './layers/catalogue.js'
 import {
   GRAPH_LAYERS, GRAPH_PARAMS, GRAPH_PRESETS, MOTIF_LAYERS, NODE_GAP_X, NODE_GAP_Y, NODE_W, TYPE_LABEL,
   accepts, arrivesAs, autoLayout, canConnect, connect, disconnect, inputsOf, makeNode, movePaint, nodeHeight, outputsOf,
-  paintOrder, readersOf, removeNode, resetPaintOrder, takesText, tilingOf, updateNode, withTiling,
+  paintOrder, readersOf, removeNode, resetPaintOrder, setScene, takesText, tilingOf, updateNode, usesRelief, withTiling,
 } from './layers/graph.js'
+import { SCENE_DEFAULTS } from './relief/materials.js'
 import { Control } from './LayerControls.jsx'
 import { Plug, TYPE_COLOR, TypeIcon } from './TypeIcon.jsx'
 
@@ -35,7 +36,7 @@ function wirePath(x1, y1, x2, y2) {
   return `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`
 }
 
-export default function GraphPanel({ graph, onGraphChange, useGraph, onUseGraphChange, problems, error, tilingName, tilingScale, tilingGrid }) {
+export default function GraphPanel({ graph, onGraphChange, useGraph, onUseGraphChange, problems, error, tilingName, tilingScale, tilingGrid, onExportPNG }) {
   const [selected, setSelected] = useState(null)
   const [pending, setPending] = useState(null)       // { node, port } waiting for an input
   const [adding, setAdding] = useState(false)
@@ -329,7 +330,7 @@ export default function GraphPanel({ graph, onGraphChange, useGraph, onUseGraphC
                 title={problem ?? undefined}>
                 <div className="gnode-head" onPointerDown={e => onHeadDown(e, n)}>
                   <TypeIcon type={nodeType(n, graph)} />
-                  <span className="gnode-name">{ui.label}{n.layer === 'tiles' && tilingName ? <small> {tilingName}</small> : null}</span>
+                  <span className="gnode-name">{ui.label}{(n.layer === 'tiles' ? tilingName : ui.detail) && <small> {n.layer === 'tiles' ? tilingName : ui.detail(n.params)}</small>}</span>
                   {problem && <span className="gnode-problem" aria-label={problem}>!</span>}
                   <button className="gnode-eye" aria-label={n.visible ? 'Hide node' : 'Show node'}
                     title={n.visible ? 'Hide (still feeds the nodes it is plugged into)' : 'Show'}
@@ -375,6 +376,16 @@ export default function GraphPanel({ graph, onGraphChange, useGraph, onUseGraphC
           <div className="layer-hint">
             Tap an output, then an input, to plug them together. Tap a node’s name to edit it; drag it to move it.
           </div>
+          {usesRelief(graph) && (
+            <div className="graph-scene">
+              <div className="paint-order-head">
+                <span>Picture</span>
+                <button id="graph-png" className="graph-btn" onClick={onExportPNG}>Save PNG</button>
+              </div>
+              {SCENE_CONTROLS.map(ctl => <Control key={ctl.key} id="scene" params={{ ...SCENE_DEFAULTS, ...graph.scene }} ctl={ctl}
+                onChange={(k, v) => change(setScene(graph, k, v))} />)}
+            </div>
+          )}
           <PaintOrder graph={graph} byId={byId} onChange={change} onSelect={setSelected} />
         </div>
       )}
@@ -399,7 +410,7 @@ function PaintOrder({ graph, byId, onChange, onSelect }) {
           return (
             <li key={id} data-paint={id} className={n.visible ? '' : 'off'}>
               <button className="paint-order-name" onClick={() => onSelect(id)}>
-                <TypeIcon type={nodeType(n, graph)} size={12} /> {label}
+                <TypeIcon type={nodeType(n, graph)} size={12} /> {label}{LAYER_UI[n.layer].detail && <small> {LAYER_UI[n.layer].detail(n.params)}</small>}
               </button>
               <button className="paint-order-move" aria-label={`Move ${label} up`} disabled={i === 0} onClick={() => onChange(movePaint(graph, id, 1))}>↑</button>
               <button className="paint-order-move" aria-label={`Move ${label} down`} disabled={i === ids.length - 1} onClick={() => onChange(movePaint(graph, id, -1))}>↓</button>
@@ -415,7 +426,7 @@ function Inspector({ node, graph, byId, problem, onChange, tilingName, tilingSca
   const ui = LAYER_UI[node.layer]
   const src = node.from && byId.get(node.from.node)
   const srcOut = src && outputsOf(src, graph).find(o => o.port === node.from.port)
-  const ctls = ui.params.filter(c => !c.when || c.when(node.params))
+  const ctls = ui.params.filter(c => !c.when || c.when(node.params, srcOut?.type))
   const set = (k, v) => onChange(updateNode(graph, node.id, n => setParam(n, k, v)))
   return (
     <div className="graph-inspector" data-layer={node.layer}>

@@ -10,7 +10,7 @@ import {
 } from './adapters.js'
 import { strokeOp, fillOp, segPath, polyline, loop } from './paint.js'
 import { getEdgeTruchetRegions } from '../edgeTruchet.js'
-import { edgeKey } from '../celtic.js'
+import { edgeKey, randomCelticBreaks } from '../celtic.js'
 import {
   buildCutRegion, boundaryEdges, FRAME_RATIOS, patchInradius, framePolygon,
   insetConvex, clipToConvex, closedPolyline,
@@ -19,6 +19,7 @@ import { tilingViewColors, tileFill, CELTIC_REGION_COLORS } from '../palette.js'
 import { subtile } from '../subtile.js'
 import { EMBELLISH_LAYERS } from './embellish.js'
 import { kuficLayer } from './kuficLayer.js'
+import { surfaceLayer } from './surface.js'
 import { knotLayer } from './knotLayer.js'
 
 const STRAND = 'rgba(255,255,255,0.85)'
@@ -123,12 +124,14 @@ export const hankinLayer = {
 }
 
 // Celtic knot. params: celtic options (theta, parquet, ribbon, width, …,
-// breaks) + regionFill + breakMarks.
+// breaks) + regionFill + breakMarks; or, instead of breaks, breakProb,
+// breakSymmetric and breakSeed for random ones (the graph node).
 export const celticLayer = {
   id: 'celtic', input: 'tiles', output: 'strands',
   volatile: isFn,
   run(tiles, p) {
-    const s = celticStrands(tiles, p)
+    const breaks = p.breakProb > 0 ? randomCelticBreaks(tiles.shapes, p.breakProb, p.breakSymmetric, p.breakSeed) : p.breaks
+    const s = celticStrands(tiles, { ...p, breaks })
     s.tiles = tiles
     return s
   },
@@ -285,7 +288,7 @@ export const cutPaperLayer = {
 export const BUILTIN_LAYERS = [
   tilesLayer, subtileLayer, guidesLayer, hankinLayer, celticLayer, edgeArcsLayer, kuficLayer, knotLayer, tileEdgesLayer,
   arrangeLayer, facesToTilesLayer, portLayer, faceFillLayer, faceOutlineLayer, cutPaperLayer,
-  ...EMBELLISH_LAYERS,
+  ...EMBELLISH_LAYERS, surfaceLayer,
 ]
 
 export function builtinRegistry() {

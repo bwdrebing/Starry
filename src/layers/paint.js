@@ -3,6 +3,8 @@
 //
 // An op is
 //   { kind: 'stroke' | 'fill' | 'fillStroke', paths, separate, style, group, screenOnly }
+// or { kind: 'relief', … } (surface.js): carved shapes that the app lights as one
+// picture (relief/view.js). These renderers draw them flat.
 // paths: [{ pts, closed } | { bez: [P, C1, C2, Q] } | { circle: [x, y, r] }]
 //   (fillStroke paths carry their own { fill, stroke } colours; no stroke
 //   colour fills only)
@@ -22,6 +24,10 @@
 // screenOnly: guides and marks that the SVG export leaves out.
 // svgSeparate: one <path> per entry in the SVG (pen plotters), even where the
 //   canvas strokes them as one path.
+
+import { flatRelief } from '../relief/flat.js'
+
+const flat = ops => ops.flatMap(op => (op.kind === 'relief' ? flatRelief(op) : [op]))
 
 export function strokeOp(paths, style, extra = {}) { return { kind: 'stroke', paths, style, ...extra } }
 export function fillOp(paths, style, extra = {}) { return { kind: 'fill', paths, style, ...extra } }
@@ -62,7 +68,7 @@ function applyStyle(ctx, s, scale) {
 // Draws paint ops in order. `scale` is the view zoom, so screen widths stay
 // constant while zooming.
 export function renderCanvas(ctx, ops, scale) {
-  for (const op of ops) {
+  for (const op of flat(ops)) {
     const s = op.style ?? {}
     ctx.save()
     applyStyle(ctx, s, scale)
@@ -120,7 +126,7 @@ export function renderSVG(ops, scale) {
   const out = []
   let open = null
   let clips = 0
-  for (const op of ops) {
+  for (const op of flat(ops)) {
     if (op.screenOnly) continue
     const g = op.group ?? null
     if (g !== open) {

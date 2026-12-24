@@ -66,7 +66,7 @@ function renderThumbnail(configuration, size) {
   let shapes = []
   let lineScale = 1
   if (configuration.startsWith('penrose')) {
-    const sym = parseInt(configuration.slice(6)) || 5
+    const sym = parseInt(configuration.slice(7)) || 5
     // The multigrid sizes its tiles for the full canvas, far too fine to
     // read at thumbnail scale; generate for a larger virtual canvas so the
     // thumbnail zooms in on the tiling's rotationally symmetric centre.
