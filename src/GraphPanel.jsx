@@ -35,7 +35,7 @@ function wirePath(x1, y1, x2, y2) {
   return `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`
 }
 
-export default function GraphPanel({ graph, onGraphChange, useGraph, onUseGraphChange, problems, error, tilingName, tilingScale, tilingGrid }) {
+export default function GraphPanel({ graph, onGraphChange, useGraph, onUseGraphChange, problems, error, tilingName, tilingScale, tilingGrid, onExportSlices }) {
   const [selected, setSelected] = useState(null)
   const [pending, setPending] = useState(null)       // { node, port } waiting for an input
   const [adding, setAdding] = useState(false)
@@ -370,7 +370,7 @@ export default function GraphPanel({ graph, onGraphChange, useGraph, onUseGraphC
 
       {sel ? <Inspector node={sel} graph={graph} byId={byId} problem={problems?.get(sel.id)}
         tilingName={tilingName} tilingScale={tilingScale} tilingGrid={tilingGrid}
-        onChange={g => change(g)} /> : (
+        onChange={g => change(g)} onExportSlices={onExportSlices} /> : (
         <div className="layer-hint graph-hint">
           Tap an output, then an input, to plug them together. Tap a node’s name to edit it; drag it to move it.
         </div>
@@ -379,7 +379,7 @@ export default function GraphPanel({ graph, onGraphChange, useGraph, onUseGraphC
   )
 }
 
-function Inspector({ node, graph, byId, problem, onChange, tilingName, tilingScale, tilingGrid }) {
+function Inspector({ node, graph, byId, problem, onChange, tilingName, tilingScale, tilingGrid, onExportSlices }) {
   const ui = LAYER_UI[node.layer]
   const src = node.from && byId.get(node.from.node)
   const srcOut = src && outputsOf(src.layer).find(o => o.port === node.from.port)
@@ -396,6 +396,16 @@ function Inspector({ node, graph, byId, problem, onChange, tilingName, tilingSca
       {problem && <div className="layer-error" role="alert">{problem}</div>}
       {ui.hint && <div className="layer-hint">{ui.hint}</div>}
       {ctls.map(ctl => <Control key={ctl.key} id={node.id} params={node.params} ctl={ctl} onChange={set} />)}
+      {node.layer === 'dome' && node.params.paper && node.params.paper !== 'off' && (
+        <div className="prop-row prop-row-sub">
+          <span className="prop-label" />
+          <div className="prop-control">
+            <button className="export-btn" id={`layer-${node.id}-export-slices`} onClick={() => onExportSlices?.(node.id)}>
+              Export cut sheet
+            </button>
+          </div>
+        </div>
+      )}
       {node.layer === 'tiles' && (
         <>
           {tilingScale}

@@ -6,7 +6,7 @@
 //
 //   Tiling, Subtiling         → Tiles, Edges (the tile outlines as strands)
 //   Hankin / Celtic / Edges / Kufic / Knotwork → Strands, Gaps, Centres, Bands (faces)
-//   fills, outlines, cut paper → nothing (they only paint)
+//   fills, outlines, cut paper, dome → nothing (they only paint)
 //
 // Gaps, Centres and Bands (the shapes inside the bands, empty for thin
 // strands) plug into a Faces input (fills, outlines, bevel, …) or straight into
@@ -26,7 +26,7 @@ const DEG = Math.PI / 180
 export const MOTIF_LAYERS = ['hankin', 'celtic', 'edge', 'kufic', 'knot']
 
 // The node types the editor offers, in menu order.
-export const GRAPH_LAYERS = ['subtile', 'hankin', 'celtic', 'edge', 'kufic', 'knot', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'guides', 'cut-paper']
+export const GRAPH_LAYERS = ['subtile', 'hankin', 'celtic', 'edge', 'kufic', 'knot', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'guides', 'cut-paper', 'dome']
 
 export const TYPE_LABEL = { tiles: 'Tiles', strands: 'Strands', faces: 'Shapes', paint: 'Paint', region: 'Paint', none: '' }
 
@@ -219,12 +219,14 @@ const GOLD = 'rgba(255,196,80,0.95)'
 const TEAL = 'rgba(110,230,200,0.9)'
 const BROWN = 'rgba(30,24,18,0.85)'
 const DARK_GOLD = 'rgba(70,40,8,0.9)'
+// The flat motif a Dome reads: still feeds it, but stays out of the picture.
+const HIDDEN = { visible: false }
 
 function chain(spec) {
   // spec: [[layer, params, fromIndex, port, extra], …]
   const nodes = []
-  for (const [layer, params = {}, from = null, port = null] of spec) {
-    const n = makeNode(layer, params)
+  for (const [layer, params = {}, from = null, port = null, extra = {}] of spec) {
+    const n = makeNode(layer, params, extra)
     if (from != null) n.from = { node: nodes[from].id, port }
     nodes.push(n)
   }
@@ -316,6 +318,21 @@ export const GRAPH_PRESETS = [
     ['guides', {}, 0, 'tiles'],
     ['subtile', { fold: 6 }, 0, 'tiles'],
     ['hankin', { theta: 30 * DEG, thick: true, overlap: true, bandWidth: 0.12 }, 2, 'tiles'],
+  ]) },
+  { id: 'dome', label: 'Muqarnas dome', make: () => chain([
+    ['tiles', { config: 'girih-rosette' }],
+    ['hankin', { theta: 36 * DEG }, 0, 'tiles', HIDDEN],
+    ['dome', {}, 1, 'strands'],
+  ]) },
+  { id: 'dome-section', label: 'Dome in section', make: () => chain([
+    ['tiles', { config: 'girih-rosette' }],
+    ['hankin', { theta: 54 * DEG, thick: true, overlap: true, bandWidth: 0.14 }, 0, 'tiles', HIDDEN],
+    ['dome', { tilt: 90 * DEG, slice: true, surface: 'plaster', point: 0.45, height: 1.1 }, 1, 'strands'],
+  ]) },
+  { id: 'dome-paper', label: 'Paper dome (slotted ribs)', make: () => chain([
+    ['tiles', { config: 'girih-rosette' }],
+    ['hankin', { theta: 36 * DEG }, 0, 'tiles', HIDDEN],
+    ['dome', { paper: 'xy', look: 'outside', tilt: 55 * DEG, turn: 30 * DEG }, 1, 'strands'],
   ]) },
 ]
 

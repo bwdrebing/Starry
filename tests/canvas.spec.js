@@ -1306,6 +1306,28 @@ test.describe('layer graph editor', () => {
     expect(await canvasSnapshot(page)).toMatchSnapshot('stack-girih-nested.png')
   })
 
+  test('girih rosette — Hankin lifted into a muqarnas dome', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await pickPreset(page, 'dome')
+    await expect(page.locator(`${CANVAS}[data-engine="layers"]`)).toHaveCount(1)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-dome.png')
+  })
+
+  test('girih rosette — dome in section (sliced, side elevation)', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await pickPreset(page, 'dome-section')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-dome-section.png')
+  })
+
+  test('girih rosette — paper dome of slotted ribs', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await pickPreset(page, 'dome-paper')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-dome-paper.png')
+  })
+
   test('penrose — zellij face fill', async ({ page }) => {
     await page.goto('/')
     await waitForRender(page)
