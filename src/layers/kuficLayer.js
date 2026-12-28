@@ -1,18 +1,19 @@
 // Kufic labyrinth as an engine layer (see ../kufic.js for the motif itself).
 //
 // Output is Strands, so a Kufic node has the same ports as the other motifs:
-//   Strands  the corridors (cut paper cuts the ink as paper, as in the legacy
-//            render: tile outlines with the corridors as holes)
-//   Bands    the corridors as band faces (square ends), e.g. for a bevel that
-//            sinks them into the ink
-//   Gaps / Centres  the tiles themselves (inset by half a corridor for Gaps):
-//            a maze has no closed loops, so there are no smaller faces
+//   Strands  the corridors, or the script's strokes (cut paper cuts the ink
+//            as paper, as in the legacy render)
+//   Bands    the corridors (maze) or the ink strokes (script) as band faces,
+//            e.g. for a bevel that sinks / raises them
+//   Gaps / Centres  maze: the tiles themselves (inset by half a corridor for
+//            Gaps), as a maze has no closed loops; script: the letters'
+//            counters (mim / waw / ha eyes), never a whole tile
 // Paint is kuficPaint, the same ops the legacy path draws.
 
 import { makeStrands } from './types.js'
 import { getKuficGeometry, getKuficCutInput, getKuficCutContours, kuficPaint, kuficInkFor } from '../kufic.js'
 
-// params: { k, frame, symmetric, straight, seed, vary, global, ink, outline, outlineWidth }
+// params: { style, k, frame, symmetric, straight, seed, vary, global, ink, outline, outlineWidth, dots, big }
 export function kuficStrands(tiles, p) {
   const shapes = tiles.shapes
   const geom = getKuficGeometry(shapes, p)
@@ -20,11 +21,22 @@ export function kuficStrands(tiles, p) {
   const strands = makeStrands({
     polylines: geom.flatMap(g => g.lines.filter(l => l.pts.length > 1).map(l => l.pts)),
     halfWidth: s / 4, source: 'kufic', refLen: tiles.refLen,
-    // Faces come from the tile outlines only (corridors are trees).
-    centreline: () => geom.map(g => [...g.verts, g.verts[0]]),
-    bands: () => ({ spines: getKuficCutInput(shapes, p).corridors, stopAt: 0 }),
+    // Maze: faces come from the tile outlines only (corridors are trees).
+    // Script: the letters' counters, so face fills colour the eyes.
+    centreline: () => p.style === 'script'
+      ? geom.flatMap(g => g.counters())
+      : geom.map(g => [...g.verts, g.verts[0]]),
+    // Bands: the maze's corridors, or the script's ink strokes.
+    bands: () => ({
+      spines: p.style === 'script'
+        ? geom.flatMap(g => [...g.lines.filter(l => l.pts.length > 1).map(l => l.pts), ...g.ties])
+        : getKuficCutInput(shapes, p).corridors,
+      stopAt: 0,
+    }),
   })
   strands.cutRegion = () => getKuficCutContours(shapes, p)
+  // Script counters close on themselves: no tile outlines in the faces.
+  if (p.style === 'script') strands.selfContained = true
   return strands
 }
 

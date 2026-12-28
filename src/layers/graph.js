@@ -295,6 +295,12 @@ export const GRAPH_PRESETS = [
     ['kufic', { frame: false }, 0, 'tiles'],
     ['bevel', { finish: 'gilt', profile: 'sunk', base: false }, 1, 'bands'],
   ]) },
+  { id: 'kufic-script', label: 'Kufic script, gilt', make: () => chain([
+    ['tiles'],
+    ['kufic', { style: 'script', k: 14, frame: false, dots: 'colour' }, 0, 'tiles'],
+    ['bevel', { finish: 'gilt' }, 1, 'bands'],
+    ['face-fill', { opacity: 0.8 }, 1, 'centres'],
+  ]) },
   { id: 'knot-gaps', label: 'Knotwork in Hankin gaps', make: () => chain([
     ['tiles'],
     ['hankin', { theta: 54 * DEG, thick: true, overlap: true, bandWidth: 0.12, gapMargin: 0.02 }, 0, 'tiles'],

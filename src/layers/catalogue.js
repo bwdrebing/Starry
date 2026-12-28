@@ -75,11 +75,14 @@ export const LAYER_UI = {
   },
   'kufic': {
     label: 'Kufic', input: 'tiles', output: 'strands',
-    hint: 'A square-Kufic maze in every tile: even corridors on an ink fill.',
+    hint: 'Square Kufic in every tile: a maze of even corridors, or letter-like script with dots and a big letter on large tiles.',
     params: [
-      { key: 'k', label: 'Cells', type: 'range', min: 2, max: 16, step: 1, default: 5 },
+      { key: 'style', label: 'Style', type: 'select', options: [['maze', 'Maze'], ['script', 'Script']], default: 'maze' },
+      { key: 'k', label: 'Cells', type: 'range', min: 2, max: 24, step: 1, default: 5 },
       { key: 'straight', label: 'Straight', type: 'range', min: 0, max: 1, step: 0.05, default: 0.8 },
       { key: 'frame', label: 'Frame', type: 'toggle', default: true },
+      { key: 'dots', label: 'Dots', type: 'select', options: [['off', 'Off'], ['ink', 'Ink'], ['colour', 'Red']], default: 'ink', when: p => p.style === 'script' },
+      { key: 'big', label: 'Big letter', type: 'toggle', default: true, when: p => p.style === 'script' },
       { key: 'symmetric', label: 'Symmetric', type: 'toggle', default: true },
       { key: 'vary', label: 'Vary', type: 'toggle', default: false },
       { key: 'global', label: 'Global grid', type: 'toggle', default: false },

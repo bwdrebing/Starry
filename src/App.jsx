@@ -193,6 +193,9 @@ export default function App() {
   const [kuficInk, setKuficInk] = useState('gold')          // 'gold' | 'tiles'
   const [kuficOutline, setKuficOutline] = useState('none')  // tile outline: 'none' | 'line' | 'band'
   const [kuficOutlineWidth, setKuficOutlineWidth] = useState(0.5) // band width in cells
+  const [kuficStyle, setKuficStyle] = useState('maze')       // 'maze' | 'script' (letter-like writing)
+  const [kuficDots, setKuficDots] = useState('ink')          // script dots: 'off' | 'ink' | 'colour'
+  const [kuficBig, setKuficBig] = useState(true)             // script: one big letter on large tiles
   // Knotwork fill: a Celtic knot in every tile (src/knotFill.js).
   const [knotOpts, setKnotOpts] = useState({ ...KNOT_DEFAULTS })
   const setKnot = (key, value) => setKnotOpts(o => ({ ...o, [key]: typeof value === 'function' ? value(o[key]) : value }))
@@ -546,6 +549,9 @@ export default function App() {
           kuficInk={kuficInk}
           kuficOutline={kuficOutline}
           kuficOutlineWidth={kuficOutlineWidth}
+          kuficStyle={kuficStyle}
+          kuficDots={kuficDots}
+          kuficBig={kuficBig}
           knotOpts={knotOpts}
           starFill={starFill && !isRosette}
           laceria={laceria}
@@ -717,9 +723,21 @@ export default function App() {
                 {isKufic && (
                   <>
                     <div className="prop-row">
+                      <span className="prop-label">Style</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          <button id="kufic-style-maze" className={kuficStyle === 'maze' ? 'active' : ''} onClick={() => setKuficStyle('maze')}
+                            title="Even corridors carved through solid ink">Maze</button>
+                          <button id="kufic-style-script" className={kuficStyle === 'script' ? 'active' : ''}
+                            onClick={() => { setKuficStyle('script'); setKuficCells(k => Math.max(k, 10)) }}
+                            title="Letter-like writing: letters on baselines, long strokes filling the rest">Script</button>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="prop-row">
                       <span className="prop-label">Cells</span>
                       <div className="prop-control">
-                        <input id="kufic-cells-slider" type="range" min={2} max={12} step={1}
+                        <input id="kufic-cells-slider" type="range" min={2} max={24} step={1}
                           title="Cell size: cells per tile edge (one size for the whole tiling)"
                           value={kuficCells} onChange={e => setKuficCells(Number(e.target.value))} />
                       </div>
@@ -729,7 +747,7 @@ export default function App() {
                       <span className="prop-label">Straight</span>
                       <div className="prop-control">
                         <input id="kufic-straight-slider" type="range" min={0} max={1} step={0.05}
-                          title="How strongly corridors keep going straight"
+                          title={kuficStyle === 'script' ? 'How strongly filler strokes keep going straight' : 'How strongly corridors keep going straight'}
                           value={kuficStraight} onChange={e => setKuficStraight(Number(e.target.value))} />
                       </div>
                       <span className="prop-value">{kuficStraight.toFixed(2)}</span>
@@ -745,6 +763,34 @@ export default function App() {
                         </button>
                       </div>
                     </div>
+                    {kuficStyle === 'script' && (
+                      <>
+                        <div className="prop-row">
+                          <span className="prop-label">Dots</span>
+                          <div className="prop-control">
+                            <div className="seg-ctrl">
+                              <button id="kufic-dots-off" className={kuficDots === 'off' ? 'active' : ''} onClick={() => setKuficDots('off')}
+                                title="No dotted letters">Off</button>
+                              <button id="kufic-dots-ink" className={kuficDots === 'ink' ? 'active' : ''} onClick={() => setKuficDots('ink')}
+                                title="Letter dots in the ink colour">Ink</button>
+                              <button id="kufic-dots-colour" className={kuficDots === 'colour' ? 'active' : ''} onClick={() => setKuficDots('colour')}
+                                title="Letter dots in red">Red</button>
+                            </div>
+                          </div>
+                        </div>
+                        <div className="prop-row">
+                          <span className="prop-label">Big letter</span>
+                          <div className="prop-control">
+                            <button id="kufic-big-toggle"
+                              className={`toggle-switch${kuficBig ? ' on' : ''}`}
+                              onClick={() => setKuficBig(v => !v)}
+                              aria-label="One letter drawn large in the middle of tiles big enough for it" title="One letter drawn large in the middle of tiles big enough for it">
+                              <span className="toggle-knob" />
+                            </button>
+                          </div>
+                        </div>
+                      </>
+                    )}
                     <div className="prop-row">
                       <span className="prop-label">Symmetric</span>
                       <div className="prop-control">
@@ -1495,7 +1541,7 @@ export default function App() {
                       </div>
                     </div>
                     {cutPaper && isKufic && showMotif && (
-                      <div className="empty-hint">Kufic cuts the ink as paper; the corridors are the holes</div>
+                      <div className="empty-hint">Kufic cuts the ink as paper; the {kuficStyle === 'script' ? 'ground is' : 'corridors are'} the holes</div>
                     )}
                     {cutPaper && !(isKufic && showMotif) && (
                       <>

@@ -331,7 +331,7 @@ ink band are both half a cell wide, and the lattice is never warped, so widths
 stay equal everywhere (BD rejected warped spoke/ring grids for this reason).
 
 - **Cells** — one cell size per tiling, `s = referenceEdgeLength / k` (Cells
-  slider, 2–12, default 5). Each tile packs undistorted squares: a cell is kept
+  slider, 2–24, default 5). Each tile packs undistorted squares: a cell is kept
   when its centre is inside the tile and at least `0.75 s` (Frame on) or
   `0.5 s` (Frame off) from every edge. Frame off makes the ink band across a
   shared edge `s/2`, like every other band. Corridors are clipped to a mitred
@@ -360,6 +360,7 @@ stay equal everywhere (BD rejected warped spoke/ring grids for this reason).
   `buildCutRegion` treats near-zero-area walks (a tree's down-and-back walk)
   as outer walks; before, they could be shrunk away as bounded faces.
 - **SVG** — ink paths, then corridors in a `clip-path` group.
+- **Script** (Style → Script, `src/kuficScript.js`) — letter-like writing instead of a maze, after the square-Kufic rule "absolute evenness of full and empty spaces". The ink is drawn *on* the cells (strokes s/2 wide through cell centres) and the ground is what is left, so as long as every cell is inked, two unjoined neighbours show an s/2 slit and widths stay even; the design is the choice of which neighbours to join. Order: the outer cell ring is a baseline loop (word breaks drop an edge now and then); on deep tiles extra baselines (rows) run across every 5 cells; glyph templates in baseline coordinates stand on them (alif / lam stems, lam-alif, mim / waw / fa counters, ha, dal, kaf, sin / shin, ba / ta dots, spelling nothing); alif stems grow inward round-robin and fold when blocked; leftover cells are covered by straight filler paths joined onto stroke ends. Dots are only the glyphs' own (all or none): *Off*, *Ink*, or *Red* (`KUFIC_DOT`). **Big letter**: when the tile's depth allows macro cells of m ≥ 2 cells, one glyph is drawn near the centre in macro cells, each solid (m·s − s/2 square) with s/2 slits, counters as rings round an empty macro cell that the small writing fills. Symmetric mode places every piece with its images (a dot may never land on a stroke cell). Painting: tiles filled with ink, ground laid as runs of cells stroked 1.5 s wide (a half-cell moat round the ring) clipped to the tile, then strokes, ties and dots. Frame on: margin 1.25 s, ink frame, one tie per baseline word across the moat. Cut paper: each tile's ground network (cell sides no stroke crosses, plus the moat) through `buildCutRegion`, clipped to convex tiles with Frame off; loose dots / floating words come out as loose paper. Selecting Script in the drawer raises Cells to at least 10. Graph: Bands = the ink strokes, Centres = the letters' counters (2-core of the strokes off the baselines, `selfContained`, never a whole tile; Gaps are empty since counters are exactly one ground unit wide). Preset *Kufic script, gilt* (bevel on the strokes, counters filled). Kufic ops carry `z` (fills −2, strokes / corridors −0.75, outline 0; the default stack sets entry z 0), which also made the *Carved Kufic* bevel visible.
 - **Layer engine** (`src/layers/kuficLayer.js`) — layer `kufic` (Tiles → Strands), a graph node and a Motif choice in the default stack. Both render paths draw the same `kuficPaint()` ops, so legacy and Layers are pixel-identical. Strands carry the corridor polylines (`halfWidth` s/4), tile outlines as `centrelines`, corridor spines as `bandSpines` (so the **Bands** output is the corridors, one band face per corridor run) and a `cutRegion()` override that cut paper uses as-is. Graph presets: *Kufic in Hankin gaps* (Hankin thick → Gaps → Kufic, frame off, 9 cells) and *Carved Kufic* (Kufic → Bands → gilt sunk bevel).
 
 ### 6d. Knotwork fill (`src/knotFill.js`)
@@ -562,7 +563,7 @@ All state lives in `App`. Key controls:
 | Per side | `perSideTheta`, `sideThetaDeg` | Separate θ per polygon class |
 | Guides | `showTilingGuide`, `showAmbo` | Tiling outlines on/off; midpoint (ambo) lines |
 | Regions | `regionFill` | Celtic and Edge arcs: two-colour faces |
-| Cells / Straight / Frame / Symmetric / Glyphs / Lattice / Reshuffle / Ink | `kuficCells`, `kuficStraight`, `kuficFrame`, `kuficSymmetric`, `kuficVary`, `kuficGlobal`, `kuficSeed`, `kuficInk`, `kuficOutline`, `kuficOutlineWidth` | Kufic labyrinth controls |
+| Style / Cells / Straight / Frame / Dots / Big letter / Symmetric / Glyphs / Lattice / Reshuffle / Ink | `kuficStyle`, `kuficCells`, `kuficStraight`, `kuficFrame`, `kuficDots`, `kuficBig`, `kuficSymmetric`, `kuficVary`, `kuficGlobal`, `kuficSeed`, `kuficInk`, `kuficOutline`, `kuficOutlineWidth` | Kufic labyrinth / script controls |
 | Cells / Width / Breaks / Frame / Symmetric / Glyphs / Reshuffle / Ground / Border | `knotOpts` (`k`, `width`, `breaks`, `frame`, `symmetric`, `vary`, `seed`, `ground`, `border`) | Knotwork fill controls |
 | Engine | `engine` | Legacy draw path or the layer engine (identical output) |
 | Layers tab | `layerGraph`, `useStack` | Draw from a node graph of layers instead of the controls |
@@ -628,7 +629,8 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 | `src/spiral.js` | Spiral Truchet arcs: polyline sampling and spiral-boundary occlusion |
 | `src/celtic.js` | Celtic knot motif: medial-graph pieces, weave trimming, breaklines, random/symmetric breaks |
 | `src/rosette.js` | Lee rosettes in regular 7+-gons: shoulder/petal construction, offset bands, polyline weave |
-| `src/kufic.js` | Kufic labyrinth: packed square cells per tile, symmetric maze carve, clipped corridors |
+| `src/kufic.js` | Kufic labyrinth: packed square cells per tile, symmetric maze carve, clipped corridors; script painting and cut paper |
+| `src/kuficScript.js` | Kufic script: baselines, glyph templates, folding ascenders, filler, big letter |
 | `src/knotFill.js` | Knotwork fill: a Celtic knot on packed square cells in every tile |
 | `src/edgeTruchet.js` | Edge-arc Truchet for any tiling: edge points, matchings, Bézier arcs, ribbons, weave |
 | `src/cutPaper.js` | Cut-paper render: centreline network → one mitred region (planar faces + offset) |

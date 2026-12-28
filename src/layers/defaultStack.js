@@ -30,7 +30,8 @@ export function buildDefaultStack(s) {
       return { id: 'motif', layer: 'knot', params: { ...s.knot }, z: 0 }
     }
     if (s.motifType === 'kufic') {
-      return { id: 'motif', layer: 'kufic', params: { ...s.kufic } }
+      // z 0 keeps all of it over the guides, as the legacy path draws it.
+      return { id: 'motif', layer: 'kufic', params: { ...s.kufic }, z: 0 }
     }
     if (s.motifType === 'edge') {
       return { id: 'motif', layer: 'edge', params: { ...s.edge, regionFill: s.regionFill, rev: s.rev } }

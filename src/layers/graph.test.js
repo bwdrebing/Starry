@@ -96,6 +96,33 @@ describe('layer graph', () => {
     expect(run(inGaps).ops.some(o => o.group === 'knot-ribbon' && o.paths.length)).toBe(true)
   })
 
+  it('a Kufic script node: even strokes, counters as gaps, bevel over the strokes', () => {
+    const engine = createEngine(builtinRegistry())
+    const S = [[[[0, 0], [300, 0], [300, 300], [0, 300]], {}]]
+    const { stack, problems } = compileGraph(GRAPH_PRESETS.find(p => p.id === 'kufic-script').make())
+    expect(problems.size).toBe(0)
+    const { byId, ops } = engine.evaluate(stack.map(e => e.layer === 'tiles' ? { ...e, params: { ...e.params, shapes: S } } : e))
+    const kufic = stack.find(e => e.layer === 'kufic')
+    const strands = byId.get(kufic.id).value
+    expect(strands.polylines.length).toBeGreaterThan(10)
+    // Every stroke runs along the lattice in whole cells: segments are
+    // multiples of the cell size (300 / 14).
+    const s = 300 / 14
+    for (const l of strands.polylines) for (let i = 1; i < l.length; i++) {
+      const d = Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]) / s
+      expect(Math.abs(d - Math.round(d))).toBeLessThan(1e-6)
+    }
+    // Centres are the letters' counters: some, none near the whole tile.
+    const { faces } = byId.get(`${kufic.id}~centres`).value
+    expect(faces.length).toBeGreaterThan(0)
+    expect(Math.max(...faces.map(f => f.area))).toBeLessThan(300 * 300 / 20)
+    // The big letter and red dots are drawn; the bevel sits over the strokes.
+    const at = (group, kind) => ops.findIndex(o => o.group === group && (!kind || o.kind === kind))
+    expect(at('kufic-dots')).toBeGreaterThan(-1)
+    expect(at('kufic-ground')).toBeLessThan(at('kufic-ink', 'stroke'))
+    expect(at('kufic-ink', 'stroke')).toBeLessThan(at('finish'))
+  })
+
   it('Knotwork stays clear of the bands of the motif it sits in, from Gaps and Centres', () => {
     const engine = createEngine(builtinRegistry())
     const S = []
