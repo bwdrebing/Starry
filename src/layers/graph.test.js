@@ -122,6 +122,41 @@ describe('layer graph', () => {
     }
   })
 
+  it('an Arabesque node feeds bands, gaps and cut paper, and reads any motif\'s gaps', () => {
+    const engine = createEngine(builtinRegistry())
+    const S = [[[[0, 0], [300, 0], [300, 300], [0, 300]], {}]]
+    const run = nodes => {
+      const { stack, problems } = compileGraph(nodes)
+      expect(problems.size).toBe(0)
+      return engine.evaluate(stack.map(e => e.layer === 'tiles' ? { ...e, params: { ...e.params, shapes: S } } : e))
+    }
+    const g = GRAPH_PRESETS.find(p => p.id === 'arabesque-gilt').make()
+    const { byId, ops } = run(g)
+    const ara = g.nodes.find(n => n.layer === 'arabesque').id
+    // Bands into a bevel: the bevel paints over the ink, under nothing opaque.
+    const at = group => ops.findIndex(o => o.group === group)
+    expect(at('arabesque-ground')).toBeLessThan(at('arabesque-ink'))
+    expect(at('arabesque-ink')).toBeLessThan(at('finish'))
+    expect(byId.get(`${ara}~bands`).value.faces.length).toBeGreaterThan(10)
+    // Gaps and Centres: the spaces stems close off, never the whole tile.
+    for (const port of ['gaps', 'centres']) {
+      const t = makeNode('tiles'), a = makeNode('arabesque', { width: 0.04, interlace: 1 }), f = makeNode('face-fill')
+      let gg = connect({ nodes: [t, a, f] }, t.id, 'tiles', a.id)
+      gg = connect(gg, a.id, port, f.id)
+      const { faces } = run(gg).byId.get(`${a.id}~${port}`).value
+      if (port === 'centres') expect(faces.length).toBeGreaterThan(0)
+      expect(Math.max(0, ...faces.map(x => x.area))).toBeLessThan(300 * 300 / 2)
+    }
+    // Strands into cut paper: the ink is the paper, so there are holes.
+    const t = makeNode('tiles'), a = makeNode('arabesque'), c = makeNode('cut-paper')
+    let gc = connect({ nodes: [t, a, c] }, t.id, 'tiles', a.id)
+    gc = connect(gc, a.id, 'strands', c.id)
+    expect(run(gc).byId.get(c.id).value.length).toBeGreaterThan(5)
+    // In another motif's gaps.
+    const inGaps = GRAPH_PRESETS.find(p => p.id === 'arabesque-gaps').make()
+    expect(run(inGaps).ops.some(o => o.group === 'arabesque-ink' && o.paths.length)).toBe(true)
+  })
+
   it('sanitizes saved graphs and lays nodes out by depth', () => {
     const g = GRAPH_PRESETS[0].make()
     const back = sanitizeGraph(JSON.parse(JSON.stringify(g)))
