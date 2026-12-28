@@ -1091,7 +1091,8 @@ export default function App() {
                 : <GraphPanel graph={layerGraph} onGraphChange={setLayerGraph}
                     useGraph={useStack && engine === 'layers'} onUseGraphChange={chooseUseStack}
                     tilingName={tilingShortLabel(currentTiling.label)} tilingScale={tilingScale} tilingGrid={tilingGrid}
-                    problems={graphProblems} error={useStack && !compiledGraph.problems.size ? stackError : null} />
+                    problems={graphProblems} error={useStack && !compiledGraph.problems.size ? stackError : null}
+                    onExportSlices={id => canvasRef.current?.exportDomeSlices(id)} />
             )}
 
             {/* ── STYLE TAB ─────────────────────────────────────────────── */}

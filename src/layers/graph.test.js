@@ -151,4 +151,39 @@ describe('layer graph', () => {
     expect(tilingOf(sanitizeGraph(JSON.parse(JSON.stringify(g))))).toBe('penrose')
     expect(tilingOf(GRAPH_PRESETS[0].make())).toBe(null)
   })
+
+  it('a Dome node reads any motif\'s Strands or a tiling\'s Edges and paints over the flat pattern', () => {
+    const engine = createEngine(builtinRegistry())
+    const S = []
+    for (let i = -3; i < 3; i++) for (let j = -3; j < 3; j++) {
+      const x = i * 50, y = j * 50
+      S.push([[[x, y], [x + 50, y], [x + 50, y + 50], [x, y + 50]], {}])
+    }
+    const run = g => {
+      const { stack, problems } = compileGraph(g)
+      expect(problems.size).toBe(0)
+      return engine.evaluate(stack.map(e => e.layer === 'tiles' ? { ...e, params: { ...e.params, shapes: S } } : e))
+    }
+    expect(outputsOf('dome')).toEqual([])
+    for (const id of ['dome', 'dome-section', 'dome-paper', 'dome-relief']) {
+      const g = GRAPH_PRESETS.find(p => p.id === id).make()
+      const { ops } = run(g)
+      // Only the dome paints: the motif node it reads is hidden.
+      expect(ops.length).toBeGreaterThan(0)
+      expect(ops.every(o => o.group === 'dome')).toBe(true)
+    }
+    // From a tiling's Edges, and from Hankin's Gaps through another motif.
+    const t = makeNode('tiles'), d = makeNode('dome')
+    const fromEdges = run(connect({ nodes: [t, d] }, t.id, 'edges', d.id))
+    const covered = run(connect({ nodes: [t, { ...d, params: { ...d.params, backdrop: true } }] }, t.id, 'edges', d.id))
+    expect(covered.ops[0].group).toBe('dome-backdrop')               // cover, then the dome (z 1) over everything
+    const scene = fromEdges.ops.find(o => o.kind === 'fillStroke' && o.group === 'dome')
+    expect(scene.paths.some(p => p.fill)).toBe(true)
+    expect(scene.paths.some(p => !p.fill && p.stroke)).toBe(true)          // lines on the surface
+    const h = makeNode('hankin', { thick: true, overlap: true }), c = makeNode('celtic'), d2 = makeNode('dome')
+    let g = connect({ nodes: [t, h, c, d2] }, t.id, 'tiles', h.id)
+    g = connect(g, h.id, 'gaps', c.id)
+    g = connect(g, c.id, 'strands', d2.id)
+    expect(run(g).ops.find(o => o.kind === 'fillStroke' && o.group === 'dome').paths.length).toBeGreaterThan(50)
+  })
 })

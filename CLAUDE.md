@@ -401,6 +401,14 @@ the patch boundary is all breaks, so the knot closes inside the tile.
   default stack sets `z: 0` on the entry to match the legacy order over the
   guides. Graph presets: *Knotwork in Hankin gaps* and *Gilt knotwork*.
 
+### 6e. Dome projection (`src/dome.js`, `src/domeSlices.js`, `src/layers/domeLayer.js`)
+
+Graph node **Dome** (layer `dome`, Strands → Paint, `z: 1`): lifts the tiles a motif was built on into a vault of small domes, like a muqarnas elevation drawn from its plan, and draws the motif on it in 3D. Graph-only (no drawer control); presets *Muqarnas dome*, *Dome in section*, *Paper dome (slotted ribs)*, *Paper dome (bas-relief)*, all on `girih-rosette` with the Hankin node hidden.
+
+- **Heights** — the plan is the vertical projection. Tiles whose centroid is within Radius × patch inradius are kept; rings are a BFS over shared edges from the tiles nearest the centre. *Smooth*: each point takes the profile at its radius (one shell). *Stepped*: each tile sits flat at the profile of its ring's mean nearest-corner radius, with vertical walls between rings and down to the ground at the rim. Profile `domeProfile(u, point)`: round at 0, two-centred (pointed) above. Each tile adds a cell bulge `cell·√area·(1−s²)`, s = 0 at the centroid, 1 on the outline (star-shaped about the centroid).
+- **Drawing** — orthographic camera (Tilt 0 = straight up/down, 90° = side elevation; Turn; View from below = inside the vault, from above = outside; Slice keeps the far half). Painter's algorithm: tile fans cut into quads, sorted far to near and shaded (two-sided Lambert). Motif lines are cut into refLen/10 pieces and drawn right after the quad under each piece's midpoint (sorting the pieces on their own fails against large quads). One `fillStroke` op; `paint.js` fillStroke paths may omit `fill` and carry their own `screenWidth`. *Cover flat* paints a dark ground over the patch; otherwise hide the motif node.
+- **Paper slices** (`paper`: Layers / X ribs / Y ribs / X + Y / Relief, `domeMm` finished width, `paperMm` card) — `domeField` gives the surface as a height field. Layers: one per card thickness, contours by marching squares on a 200² grid (`contours`, crossings off the dome bisected on the real field so outlines follow the dome's edge); from below each layer is a ring (disc 1.06 × rim minus the region above it) plus a cap, from above the solid cross-section; the motif is scored on the strip of each layer that shows. Ribs: the profile under the surface along evenly spaced lines; X + Y is a sliceform, X ribs slotted from the top and Y ribs from the bottom to half the height at each crossing, slot = card width. Relief (`reliefSlices`): a bas-relief of the far half seen side on, frames parallel to the cut (turned plan y' = 0) from the cut back to the far wall, each a rectangle with the dome's hollow at that depth cut out, then a solid back; depth squished to `squish` × the dome's reach (frame count = squished depth / card), motif scored on each frame's showing strip. The preview stands the pieces in 3D (ribs split into strips between crossings so the painter's order holds). The inspector's **Export cut sheet** (`exportDomeSlices(nodeId)` on the canvas) downloads `slicesSVG`: pieces shelf-packed on a 600 mm-wide sheet, cut red, scores and labels blue.
+
 ### 7. Cut-paper render (`src/cutPaper.js`)
 
 Style → Render → **Cut paper** draws the motif as one solid region, for cutting
@@ -631,6 +639,8 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 | `src/kufic.js` | Kufic labyrinth: packed square cells per tile, symmetric maze carve, clipped corridors |
 | `src/knotFill.js` | Knotwork fill: a Celtic knot on packed square cells in every tile |
 | `src/edgeTruchet.js` | Edge-arc Truchet for any tiling: edge points, matchings, Bézier arcs, ribbons, weave |
+| `src/dome.js` | Dome projection: rings, heights, cell bulge, orthographic painter's-algorithm scene |
+| `src/domeSlices.js` | Paper slices of the dome: stacked layers, ribs, slotted sliceform, cut-sheet SVG |
 | `src/cutPaper.js` | Cut-paper render: centreline network → one mitred region (planar faces + offset) |
 | `src/penrose.js` | Quasi-periodic tiling via de Bruijn multigrid |
 | `src/girih.js` | Periodic girih tilings (decagon / hexagon / bow tie) |

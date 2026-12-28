@@ -5,6 +5,7 @@ import { createEngine } from './layers/engine.js'
 import { builtinRegistry } from './layers/builtin.js'
 import { buildDefaultStack } from './layers/defaultStack.js'
 import { renderCanvas, renderSVG } from './layers/paint.js'
+import { domeSlicesSVG } from './layers/domeLayer.js'
 import { PALETTE, DEFAULT_COLOR, MULTIGRID_COLORS, GIRIH_COLORS, SUBGRID_COLORS, CELTIC_REGION_COLORS, tileFill } from './palette.js'
 import { drawHankin, getHankinSegments, getStarPolygons, referenceEdgeLength } from './hankin'
 import { drawCeltic, getCelticPaths, getCelticPolylines, getCelticRegions, nearestEdge, randomCelticBreaks, edgeKey } from './celtic'
@@ -55,12 +56,12 @@ function touchCenter(touches) {
 function fmt(n) { return n.toFixed(4) }
 function segPath([p1, p2]) { return `M ${fmt(p1[0])},${fmt(p1[1])} L ${fmt(p2[0])},${fmt(p2[1])}` }
 
-function downloadSVG(svg) {
+function downloadSVG(svg, name = 'starry-pattern.svg') {
   const blob = new Blob([svg], { type: 'image/svg+xml' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = 'starry-pattern.svg'
+  a.download = name
   a.click()
   URL.revokeObjectURL(url)
 }
@@ -1067,6 +1068,15 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
         if (v && v.length > best && wantsRosette(v)) best = v.length
       }
       return best ? Math.round(leeClassicTheta(best) * 1800 / Math.PI) / 10 : null
+    },
+    // A Dome node's paper slices as a cut sheet (millimetres).
+    exportDomeSlices(nodeId) {
+      const stack = currentStack(0, false)
+      if (!stack) return
+      let res = null
+      try { res = layerEngineRef.current.evaluate(stack, { time: 0 }).byId.get(nodeId) } catch { /* incomplete stack */ }
+      const svg = res && domeSlicesSVG(res.value)
+      if (svg) downloadSVG(svg, 'starry-dome-slices.svg')
     },
     exportSVG() {
       const canvas = canvasRef.current

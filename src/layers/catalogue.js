@@ -172,9 +172,33 @@ export const LAYER_UI = {
     ],
     fixed: { frame: { shape: 'outline', width: 0.1, ratio: '5:4', portrait: true, size: 0.9 } },
   },
+  'dome': {
+    label: 'Dome', input: 'strands', output: 'paint',
+    hint: 'Lifts the pattern into a vault of small domes: the centre tile highest, each ring a step lower, every tile curved. Plug any motif’s Strands (or a tiling’s Edges) into it, and hide that motif’s node (●) so the flat pattern stays out of the picture.',
+    params: [
+      { key: 'tilt', label: 'Tilt', type: 'range', min: 0, max: 90 * DEG, step: 1 * DEG, deg: true, default: 35 * DEG },
+      { key: 'turn', label: 'Turn', type: 'range', min: 0, max: 360 * DEG, step: 1 * DEG, deg: true, default: 0 },
+      { key: 'look', label: 'View', type: 'select', options: [['inside', 'From below'], ['outside', 'From above']], default: 'inside' },
+      { key: 'slice', label: 'Slice', type: 'toggle', default: false },
+      { key: 'tiers', label: 'Rings', type: 'select', options: [['smooth', 'Smooth'], ['rings', 'Stepped']], default: 'smooth' },
+      { key: 'height', label: 'Height', type: 'range', min: 0.1, max: 1.5, step: 0.01, default: 0.9 },
+      { key: 'point', label: 'Point', type: 'range', min: 0, max: 1, step: 0.01, default: 0.25 },
+      { key: 'cell', label: 'Cell curve', type: 'range', min: -0.6, max: 0.6, step: 0.01, default: 0.25 },
+      { key: 'size', label: 'Radius', type: 'range', min: 0.2, max: 1.2, step: 0.01, default: 0.9 },
+      { key: 'surface', label: 'Surface', type: 'select', options: [['stone', 'Stone'], ['plaster', 'Plaster'], ['gilt', 'Gilt'], ['tiles', 'Tiles']], default: 'stone' },
+      strandColor,
+      { key: 'lineWidth', label: 'Line', type: 'range', min: 0.5, max: 4, step: 0.1, default: 1.5 },
+      { key: 'backdrop', label: 'Cover flat', type: 'toggle', default: false },
+      { key: 'paper', label: 'Paper', type: 'select', options: [['off', 'Off'], ['z', 'Layers'], ['x', 'X ribs'], ['y', 'Y ribs'], ['xy', 'X + Y'], ['relief', 'Relief']], default: 'off' },
+      { key: 'count', label: 'Ribs', type: 'range', min: 3, max: 40, step: 1, default: 12, when: p => ['x', 'y', 'xy'].includes(p.paper) },
+      { key: 'squish', label: 'Depth', type: 'range', min: 0.05, max: 1, step: 0.01, default: 0.3, when: p => p.paper === 'relief' },
+      { key: 'paperMm', label: 'Card mm', type: 'range', min: 0.3, max: 6, step: 0.1, default: 1.5, when: p => p.paper && p.paper !== 'off' },
+      { key: 'domeMm', label: 'Width mm', type: 'range', min: 50, max: 600, step: 10, default: 200, when: p => p.paper && p.paper !== 'off' },
+    ],
+  },
 }
 
-export const ADDABLE = ['guides', 'hankin', 'celtic', 'edge', 'kufic', 'knot', 'tile-edges', 'arrange', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'faces-to-tiles', 'cut-paper']
+export const ADDABLE = ['guides', 'hankin', 'celtic', 'edge', 'kufic', 'knot', 'tile-edges', 'arrange', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'faces-to-tiles', 'cut-paper', 'dome']
 
 let counter = 0
 const newId = layer => `${layer}-${Date.now().toString(36)}-${(counter++).toString(36)}`

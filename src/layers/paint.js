@@ -5,7 +5,8 @@
 //   { kind: 'stroke' | 'fill' | 'fillStroke', paths, separate, style, group, screenOnly }
 // paths: [{ pts, closed } | { bez: [P, C1, C2, Q] } | { circle: [x, y, r] }]
 //   (fillStroke paths carry their own { fill, stroke } colours; no stroke
-//   colour fills only)
+//   colour fills only, no fill strokes only; screenWidth on a path overrides
+//   the op's stroke width, so one op can paint a depth-sorted 3D scene)
 // separate: begin a new path (and fill / stroke) for each entry. Translucent
 //   strokes that overlap look different drawn one by one, so a motif that has
 //   always been drawn that way keeps it.
@@ -71,10 +72,15 @@ export function renderCanvas(ctx, ops, scale) {
     }
     const rule = s.rule ?? 'nonzero'
     if (op.kind === 'fillStroke') {
+      const w = ctx.lineWidth
       for (const p of op.paths) {
         ctx.beginPath(); tracePath(ctx, p)
-        ctx.fillStyle = p.fill; ctx.fill()
-        if (p.stroke) { ctx.strokeStyle = p.stroke; ctx.stroke() }
+        if (p.fill) { ctx.fillStyle = p.fill; ctx.fill() }
+        if (p.stroke) {
+          ctx.strokeStyle = p.stroke
+          ctx.lineWidth = p.screenWidth != null ? p.screenWidth / scale : w
+          ctx.stroke()
+        }
       }
     } else if (op.separate) {
       for (const p of op.paths) {
@@ -142,9 +148,12 @@ export function renderSVG(ops, scale) {
       for (const d of ds) out.push(`    <path d="${d}" fill="${color}" stroke="none"${rule}/>`)
     } else if (op.kind === 'fillStroke') {
       for (const p of op.paths) {
+        const fill = p.fill ? esc(p.fill) : 'none'
+        const w = p.screenWidth != null ? p.screenWidth / scale : width
+        const cap = s.cap && s.cap !== 'butt' ? ` stroke-linecap="${s.cap}"` : ''
         out.push(p.stroke
-          ? `    <path d="${pathData(p)}" fill="${esc(p.fill)}" stroke="${esc(p.stroke)}" stroke-width="${f(width)}"/>`
-          : `    <path d="${pathData(p)}" fill="${esc(p.fill)}" stroke="none"/>`)
+          ? `    <path d="${pathData(p)}" fill="${fill}" stroke="${esc(p.stroke)}" stroke-width="${f(w)}"${cap}/>`
+          : `    <path d="${pathData(p)}" fill="${fill}" stroke="none"/>`)
       }
     } else {
       const color = esc(s.exportColor ?? '#000')
