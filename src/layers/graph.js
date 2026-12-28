@@ -334,6 +334,11 @@ export const GRAPH_PRESETS = [
     ['hankin', { theta: 36 * DEG }, 0, 'tiles', HIDDEN],
     ['dome', { paper: 'xy', look: 'outside', tilt: 55 * DEG, turn: 30 * DEG }, 1, 'strands'],
   ]) },
+  { id: 'dome-relief', label: 'Paper dome (bas-relief)', make: () => chain([
+    ['tiles', { config: 'girih-rosette' }],
+    ['hankin', { theta: 36 * DEG }, 0, 'tiles', HIDDEN],
+    ['dome', { paper: 'relief', look: 'outside', tilt: 75 * DEG, turn: 25 * DEG, paperMm: 1 }, 1, 'strands'],
+  ]) },
 ]
 
 // Graphs are saved as JSON; drop anything the catalogue doesn't know, and

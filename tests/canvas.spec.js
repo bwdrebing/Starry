@@ -1328,6 +1328,13 @@ test.describe('layer graph editor', () => {
     expect(await canvasSnapshot(page)).toMatchSnapshot('stack-dome-paper.png')
   })
 
+  test('girih rosette — paper dome as a bas-relief', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await pickPreset(page, 'dome-relief')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-dome-relief.png')
+  })
+
   test('penrose — zellij face fill', async ({ page }) => {
     await page.goto('/')
     await waitForRender(page)

@@ -190,6 +190,7 @@ export function domeCamera(o = {}, H = 0) {
   const rot = (x, y) => [cf * x - sf * y, sf * x + cf * y]
   return {
     rot,
+    unrot: (x, y) => [cf * x + sf * y, -sf * x + cf * y],
     project(x, y, z) {
       const [xr, yr] = rot(x, y)
       return [xr, yr * dy + z * dz + shift, yr * cy + z * cz]

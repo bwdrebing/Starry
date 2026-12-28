@@ -11,12 +11,18 @@
 //        lines across the plan.
 //   xy   both families, slotted halfway so they slide together (a
 //        sliceform): x ribs are slotted from the top, y ribs from the bottom.
+//   relief  a bas-relief of half the dome, seen side on: frames parallel to
+//        the cut, from the cut back to the far wall, each with the hollow of
+//        the dome at that depth cut out, so the stack forms the empty vault.
+//        Depth is squished (`squish` × the dome's radius), the last sheet is
+//        a solid back, and the motif is scored on the strip of each frame
+//        that shows.
 //
 // Sizes: `domeMm` is the finished dome's diameter, `paperMm` the card
 // thickness (layer spacing for z, slot width for xy). Pieces are returned in
 // world units with mmPerUnit for the export.
 
-const DEFAULTS = { paper: 'z', count: 12, paperMm: 1.5, domeMm: 200, look: 'inside' }
+const DEFAULTS = { paper: 'z', count: 12, paperMm: 1.5, domeMm: 200, look: 'inside', squish: 0.3 }
 const MAX_LAYERS = 160
 
 // Marching squares on a (n+1)² grid of values (null = off the dome, below
@@ -236,6 +242,8 @@ export function domeSlices(field, o = {}, lines = []) {
     return { mode: 'z', mmPerUnit, thick, layerStep: dz, pieces }
   }
 
+  if (p.paper === 'relief') return reliefSlices(field, p, lines, mmPerUnit, thick)
+
   // Ribs, spread evenly across the dome's extent along each axis.
   const n = Math.max(1, Math.round(p.count))
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
@@ -264,6 +272,68 @@ export function domeSlices(field, o = {}, lines = []) {
     }
   }
   return { mode: p.paper, mmPerUnit, thick, ribAt, pieces }
+}
+
+// Relief frames. The turned plan's y' axis points at the viewer; the cut is
+// y' = 0 and the far half (y' < 0) is kept. Frame k samples the vault at
+// depth d_k = (k + ½)/n of the dome's reach and stands squished at
+// (k + ½)·thickness behind the cut in the preview.
+function reliefSlices(field, p, lines, mmPerUnit, thick) {
+  const { rot, unrot } = field.cam
+  let reach = 0, x0 = Infinity, x1 = -Infinity
+  for (const t of field.tiles) for (const [x, y] of t.v) {
+    const [xr, yr] = rot(x, y)
+    if (yr <= 0) { reach = Math.max(reach, -yr); x0 = Math.min(x0, xr); x1 = Math.max(x1, xr) }
+  }
+  const R = field.R
+  if (!(reach > 0)) return { mode: 'relief', mmPerUnit, thick, pieces: [] }
+  const depthMm = reach * mmPerUnit * p.squish
+  const n = Math.max(2, Math.min(MAX_LAYERS, Math.round(depthMm / p.paperMm)))
+  const margin = 0.06 * R
+  const fx0 = Math.min(x0, -R) - margin, fx1 = Math.max(x1, R) + margin
+  const frame = [[fx0, -margin], [fx1, -margin], [fx1, field.top + margin], [fx0, field.top + margin]]
+  // Motif bits binned by depth, drawn side on: (x', z).
+  const scores = Array.from({ length: n }, () => [])
+  const step = R / 150
+  for (const line of lines) {
+    for (let i = 0; i + 1 < line.length; i++) {
+      const a = line[i], b = line[i + 1]
+      const N = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / step))
+      for (let k = 0; k < N; k++) {
+        const q0 = [a[0] + (b[0] - a[0]) * k / N, a[1] + (b[1] - a[1]) * k / N]
+        const q1 = [a[0] + (b[0] - a[0]) * (k + 1) / N, a[1] + (b[1] - a[1]) * (k + 1) / N]
+        const m = [(q0[0] + q1[0]) / 2, (q0[1] + q1[1]) / 2]
+        const d = -rot(m[0], m[1])[1]
+        if (d < 0) continue
+        const z0 = field.zAt(...q0), z1 = field.zAt(...q1)
+        if (z0 == null || z1 == null) continue
+        // The strip of frame k that shows lies between its opening and the
+        // (larger) opening of the frame in front of it: the first frame at or
+        // behind the point, whose opening edge there is no higher than it.
+        const kk = Math.min(n - 1, Math.max(0, Math.ceil(d / reach * n - 0.5)))
+        scores[kk].push([[rot(...q0)[0], z0], [rot(...q1)[0], z1]])
+      }
+    }
+  }
+  const pieces = []
+  const steps = 300
+  const normal = unrot(0, 1)
+  for (let k = 0; k <= n; k++) {
+    const back = k === n
+    const d = (k + 0.5) / n * reach
+    const yPreview = -(k + 0.5) * thick
+    const place = (u, v) => { const [x, y] = unrot(u, yPreview); return [x, y, v] }
+    let holes = []
+    if (!back) {
+      const line = u => unrot(u, -d)
+      holes = profileRuns(field, line, fx0, fx1, steps).map(run => ribOutline(run, [], 0))
+    }
+    pieces.push({
+      label: back ? `R${k + 1} back` : `R${k + 1}`, axis: 'relief', at: d,
+      loops: [frame, ...holes], scores: back ? [] : scores[k], place, normal: [normal[0], normal[1], 0],
+    })
+  }
+  return { mode: 'relief', mmPerUnit, thick, layerStep: reach / n, pieces }
 }
 
 // Cut sheet: every piece laid flat in rows, in millimetres. Cut lines red,

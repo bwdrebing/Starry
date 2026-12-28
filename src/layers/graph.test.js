@@ -165,7 +165,7 @@ describe('layer graph', () => {
       return engine.evaluate(stack.map(e => e.layer === 'tiles' ? { ...e, params: { ...e.params, shapes: S } } : e))
     }
     expect(outputsOf('dome')).toEqual([])
-    for (const id of ['dome', 'dome-section', 'dome-paper']) {
+    for (const id of ['dome', 'dome-section', 'dome-paper', 'dome-relief']) {
       const g = GRAPH_PRESETS.find(p => p.id === id).make()
       const { ops } = run(g)
       // Only the dome paints: the motif node it reads is hidden.

@@ -110,11 +110,12 @@ function slicePaint(field, res, line, lw) {
     return 0.62 + 0.38 * Math.max(0, sgn * (nn[0] * L[0] + nn[1] * L[1] + nn[2] * L[2]))
   }
   for (const pc of res.pieces) {
-    if (pc.axis === 'z') {
+    if (pc.axis === 'z' || pc.axis === 'relief') {
       const S = pc.loops.map(l => l.map(([u, w]) => proj(pc.place(u, w))))
       const depth = proj(pc.place(0, 0))[2]
       const scores = pc.scores.map(([a, b]) => [proj(pc.place(...a)), proj(pc.place(...b))])
-      items.push({ depth, loops: S, shade: shadeFor([0, 0, 1]) * (pc.label.slice(1) % 2 ? 0.97 : 1), scores })
+      const odd = parseInt(pc.label.slice(1), 10) % 2
+      items.push({ depth, loops: S, shade: shadeFor(pc.normal ?? [0, 0, 1]) * (odd ? 0.97 : 1), scores })
     } else {
       const n = pc.axis === 'x' ? [1, 0, 0] : [0, 1, 0]
       const shade = shadeFor(n)

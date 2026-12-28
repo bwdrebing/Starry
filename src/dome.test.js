@@ -85,4 +85,22 @@ describe('dome', () => {
     const y = ys[2].loops[0]
     expect(y.some(([u, v]) => Math.abs(u - (xAt + r.thick / 2)) < 1e-6 && Math.abs(v - f.zAt(xAt, ys[2].at) / 2) < 0.5)).toBe(true)
   })
+
+  it('paper relief: frames from the cut back, openings shrinking, then a solid back', () => {
+    const f = field({ turn: 0 })
+    const lines = [[[-60, -30], [60, -30]], [[-60, 30], [60, 30]]]
+    const r = domeSlices(f, { paper: 'relief', squish: 0.5, paperMm: 2, domeMm: 200 }, lines)
+    const n = r.pieces.length - 1
+    expect(n).toBeGreaterThan(5)
+    expect(r.pieces.at(-1).loops.length).toBe(1)                     // the back
+    const area = l => Math.abs(l.reduce((s, p, i) => { const q = l[(i + 1) % l.length]; return s + p[0] * q[1] - q[0] * p[1] }, 0) / 2)
+    const open = r.pieces.slice(0, n).map(p => p.loops.slice(1).reduce((s, l) => s + area(l), 0))
+    // The cells make the openings wobble a little, but they close towards the back.
+    expect(open[n - 1]).toBeLessThan(open[0] * 0.6)
+    expect(open[Math.floor(n / 2)]).toBeLessThan(open[0])
+    // Only the far half is scored (the line at y = 30 is in front of the cut).
+    const scored = r.pieces.flatMap(p => p.scores)
+    expect(scored.length).toBeGreaterThan(0)
+    expect(r.pieces.every(p => p.axis === 'relief')).toBe(true)
+  })
 })
