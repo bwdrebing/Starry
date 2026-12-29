@@ -1162,6 +1162,17 @@ test.describe('arabesque fill', () => {
     expect(await canvasSnapshot(page)).toMatchSnapshot('arabesque-girih-dhb.png')
   })
 
+  test('triangular — small tiles fill, Scale changes them', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await arabesque(page, '1-Uniform: 3⁶ — Triangular')
+    const before = await canvasSnapshot(page)
+    expect(before).toMatchSnapshot('arabesque-triangular.png')
+    await setRange(page, '#ara-scale-slider', 0.12)
+    await page.waitForTimeout(150)
+    expect((await canvasSnapshot(page)).equals(before)).toBe(false)
+  })
+
   test('4.8.8 — larger scale, outline look, varied', async ({ page }) => {
     await page.goto('/')
     await waitForRender(page)

@@ -72,7 +72,7 @@ describe('arabesque fill', () => {
 
   it('cut paper leaves out holes too small to cut, and bridges gaps between face tiles', () => {
     const [g] = getArabesqueGeometry([kite], {})
-    const W = g.W
+    const W = g.unit
     const cut = getArabesqueCutContours([kite], {})
     for (const h of cut.slice(1)) expect(Math.abs(signedArea(h))).toBeGreaterThanOrEqual(0.2 * W * W - 1e-9)
     // Two squares 10 apart, cut from gaps inset 6: their sheets grow and overlap.
@@ -80,5 +80,32 @@ describe('arabesque fill', () => {
     const faces = [[sq(0), { face: true, inset: 6 }], [sq(210), { face: true, inset: 6 }]]
     const [a, b] = [getArabesqueCutContours([faces[0]], {})[0], getArabesqueCutContours([faces[1]], {})[0]]
     expect(Math.max(...a.map(p => p[0]))).toBeGreaterThan(Math.min(...b.map(p => p[0])))
+  })
+
+  it('fills every regular tile at any Scale, however small it is on screen', () => {
+    for (const n of [3, 4, 6, 8, 12]) {
+      const R = 24 / (2 * Math.sin(Math.PI / n))   // 24 px edges, as in the uniform tilings
+      const seen = new Set()
+      for (const width of [0.03, 0.07, 0.12, 0.2]) {
+        const tile = [Array.from({ length: n }, (_, i) => [R * Math.cos(2 * Math.PI * i / n), R * Math.sin(2 * Math.PI * i / n)]), {}]
+        const [g] = getArabesqueGeometry([tile], { width })
+        expect(g.centre.length).toBeGreaterThanOrEqual(6 * n)
+        seen.add(g.ink.length + ':' + g.ink[0][0].map(v => v.toFixed(2)))
+      }
+      expect(seen.size).toBe(4)   // the slider always does something
+    }
+  })
+
+  it('gives a tile the same design whichever way it is wound', () => {
+    const a = square(0, 0, 24), b = [[...square(0, 0, 24)[0]].reverse(), {}]
+    const [g, h] = getArabesqueGeometry([a, b], {})
+    expect(h.ink.length).toBe(g.ink.length)
+  })
+
+  it('keeps the piece count bounded on a canvas full of small tiles', () => {
+    const many = []
+    for (let i = 0; i < 60; i++) for (let j = 0; j < 40; j++) many.push(square(i * 20, j * 20, 20))
+    const pieces = getArabesqueGeometry(many, { width: 0.03 }).reduce((s, g) => s + g.ink.length, 0)
+    expect(pieces).toBeLessThan(250000)
   })
 })

@@ -85,7 +85,9 @@ function canonicalFrame(local) {
       const [x, y] = local[(i + k) % n]
       pts.push([cs * x + sn * y, -sn * x + cs * y])
     }
-    const key = pts.map(([x, y]) => `${Math.round(x * 20)},${Math.round(y * 20)}`).join(';')
+    // Offset so symmetric coordinates don't sit on a rounding boundary, where
+    // float noise would split congruent tiles into several classes.
+    const key = pts.map(([x, y]) => `${Math.round(x * 20 + 0.137)},${Math.round(y * 20 + 0.137)}`).join(';')
     if (!best || key < best.key) best = { pts, key, cos: cs, sin: sn }
   }
   return best
@@ -178,7 +180,7 @@ class Grid {
 // { pts, hw, fam, m, pc, lead, end, endKind }: fam is shared by an orbit's
 // images (so they end alike), m is the symmetry map of this image, pc the
 // stem it forks off and lead the number of samples before its scroll.
-function buildArabesque(local, o, W, seedKey) {
+function buildArabesque(local, o, W, seedKey, edgeW = W) {
   const rng = mulberry32(hashString(`${seedKey}|${o.seed}`))
   const group = symmetryGroup(local, o.symmetry)
   const mirrors = group.filter(m => det(m) < 0)
@@ -205,7 +207,9 @@ function buildArabesque(local, o, W, seedKey) {
       if (L > W * 1.5) { mids.push({ p: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], n }); midUsed.push(false) }
     }
   }
-  const hwEdge = hw0 * 1.1
+  // One width for the whole tiling where stems cross an edge (edgeW is the
+  // tiling's unit), but not much wider than this tile's own stems.
+  const hwEdge = edgeW * o.stem / 2 * 1.1
   const samples = new Grid(W * 1.5)          // every stem sample: { x, y, hw, stem }
   const reachMax = rhoMax + gap
 
@@ -315,12 +319,17 @@ function buildArabesque(local, o, W, seedKey) {
     const hw = hw0 * (stems.length ? 1 : 1.15)
     if (hub) {
       const fr = Math.min(rho * 0.85, W * 1.9)
-      ornaments.push({ kind: 'flower', at: c, size: fr, petals: group.length >= 6 ? Math.min(8, group.length / 2) : 6, dir: Math.atan2(c[1], c[0]) })
-      // disc for the packing
-      for (let t = 0; t < 10; t++) occupy([c[0] + Math.cos(TAU * t / 10) * fr * 0.4, c[1] + Math.sin(TAU * t / 10) * fr * 0.4], fr * 0.62, -1)
+      const first = ornaments.length
+      for (const m of group) {
+        const at = apply(m, c)
+        if (ornaments.slice(first).some(f => Math.hypot(f.at[0] - at[0], f.at[1] - at[1]) < fr * 0.3)) continue
+        ornaments.push({ kind: 'flower', at, size: fr, petals: group.length >= 6 ? Math.min(8, group.length / 2) : 6, dir: Math.atan2(at[1], at[0]) })
+        // disc for the packing
+        for (let t = 0; t < 10; t++) occupy([at[0] + Math.cos(TAU * t / 10) * fr * 0.4, at[1] + Math.sin(TAU * t / 10) * fr * 0.4], fr * 0.62, -1)
+      }
       const fk = forkFor(c, fr)
       if (fk) {
-        ornaments[ornaments.length - 1].tied = true
+        for (const f of ornaments.slice(first)) f.tied = true
         const a = ang(c, fk.F)
         const Q = [c[0] + Math.cos(a) * fr * 0.8, c[1] + Math.sin(a) * fr * 0.8]
         const sgn = (fk.T[0] * (Q[0] - fk.F[0]) + fk.T[1] * (Q[1] - fk.F[1])) >= 0 ? 1 : -1
@@ -433,8 +442,11 @@ function buildArabesque(local, o, W, seedKey) {
       const im = apply(m, c)
       const dd = Math.hypot(im[0] - c[0], im[1] - c[1])
       if (dd < rho * 2) {
-        if (dd < rho * 0.45 && hubs < maxHubs) {
-          c = [(im[0] + c[0]) / 2, (im[1] + c[1]) / 2]; hub = true
+        // A flower goes on the tile's centre. On an axis its whole orbit
+        // would have to follow, which turns the tile into a flower bed; only
+        // tiles with a single mirror get flowers along it.
+        if (dd < rho * 0.45 && hubs < maxHubs && (group.length <= 2 || Math.hypot(c[0], c[1]) < rho * 0.45)) {
+          c = group.length > 2 ? [0, 0] : [(im[0] + c[0]) / 2, (im[1] + c[1]) / 2]; hub = true
           rho = Math.min(rho, hubMax)
         } else rho = Math.min(rho, Math.max(dd / 2 - gap * 0.25, Math.min(rho, dd / 2 + dd * 0.35 * o.interlace)))
       }
@@ -832,7 +844,7 @@ function flowerShape(at, r, petals, dir) {
 }
 
 // Shapes for one tile class, in the local frame: { ink: [loop pts], holes: [loop pts], cut: [polylines], centre: [polylines], spines: [polylines] }
-function tileShapes(design, o, W, seedKey, gapOverride = null) {
+function tileShapes(design, o, W, seedKey, gapOverride = null, minTol = 0) {
   const { stems, ornaments, leaves = [] } = design
   const gap = gapOverride ?? Math.max(0.35, o.fill) * W * 0.3
   const { runs } = weave(stems, gap, seedKey)
@@ -875,11 +887,12 @@ function tileShapes(design, o, W, seedKey, gapOverride = null) {
     return out
   })
   // Curves are sampled finely for the construction; drop what doesn't show
-  // (a fiftieth of a stroke width, at least a quarter pixel), so big patches stay light to transform
-  // and draw.
+  // (well under a tenth of a stem), so big patches stay
+  // light to transform and draw. Very big patches also drop what is
+  // under a quarter pixel (minTol).
   // Cut paper keeps the full sampling: its union needs exact outlines.
   if (gapOverride != null) return { ink, holes, spines, centre }
-  const tol = Math.max(W * 0.02, 0.25)
+  const tol = Math.max(W * 0.03, minTol)
   return {
     ink: ink.map(l => simplifyPolyline(l, tol, true)),
     holes,
@@ -1039,38 +1052,56 @@ function optionsKey(o, W) {
   return [W.toFixed(6), o.fill, o.curl, o.leaves, o.interlace, o.symmetry, o.vary ? 1 : 0, o.seed, o.margin].join('|')
 }
 
-function buildTile(vertices, o, W, clear = 0, grow = 0) {
+// The design of one tile class. A tile too small for the tiling's unit W has
+// room for one flower and no stems, or for nothing: there the unit steps down
+// until enough stems fit, so every tile is filled at any setting. Slivers
+// that would need a unit under W / 5 are left as they are.
+function fitDesign(local, o, W, clear, key) {
+  let first = null
+  for (let w = W; w > W * 0.2; w *= 0.88) {
+    const oo = clear ? { ...o, margin: o.margin + clear / w } : o
+    const design = buildArabesque(local, oo, w, key, W)
+    const fit = { design, oo, w }
+    first ??= fit
+    if (design.stems.length >= MIN_STEMS * local.length) return fit
+  }
+  return first
+}
+const MIN_STEMS = 6       // per tile side: its edge stem and a few scrolls
+
+function buildTile(vertices, o, W, clear = 0, grow = 0, minTol = 0) {
   const c = vertexCentroid(vertices)
-  // Congruent tiles share a design whatever their rotation (Penrose rhombs
+  const ordered = signedArea(vertices) < 0 ? [...vertices].reverse() : vertices
+  // Congruent tiles share a design whatever their winding or rotation (Penrose rhombs
   // come in 10 orientations): the design is built in a canonical frame and
   // turned into place.
-  const { pts: local, key: shapeKey, cos, sin } = canonicalFrame(vertices.map(([x, y]) => [x - c[0], y - c[1]]))
+  const { pts: local, key: shapeKey, cos, sin } = canonicalFrame(ordered.map(([x, y]) => [x - c[0], y - c[1]]))
   const ck = `${shapeKey}|${clear.toFixed(3)}`
   // Vary picks one of a few designs per tile class, so a big patch costs
   // VARIANTS designs per class instead of one per tile.
   const key = o.vary ? `${ck}@${hashString(`${Math.round(c[0] * 2)},${Math.round(c[1] * 2)}`) % VARIANTS}` : ck
   let d = classCache.designs.get(key)
   if (!d) {
-    const oo = clear ? { ...o, margin: o.margin + clear / W } : o
-    const design = buildArabesque(local, oo, W, key)
-    d = tileShapes(design, oo, W, key)
+    const { design, oo, w } = fitDesign(local, o, W, clear, key)
+    d = tileShapes(design, oo, w, key, null, minTol)
+    d.w = w
     // Cut paper weaves with no gap (an under stem stops on the over stem's
     // outline), so the paper joins at every crossing.
-    d.cutShapes = () => tileShapes(design, oo, W, key, -W * 0.02)
+    d.cutShapes = () => tileShapes(design, oo, w, key, -w * 0.02)
     classCache.designs.set(key, d)
   }
   const tr = l => l.map(([x, y]) => [cos * x - sin * y + c[0], sin * x + cos * y + c[1]])
   let sp = null, ce = null
-  const margin = (o.margin + clear / W) * W
+  const margin = o.margin * d.w + clear
   return {
-    verts: vertices, W,
+    verts: vertices, W, unit: d.w,
     ink: d.ink.map(tr), holes: d.holes.map(tr),
     // Only the graph's Bands / Gaps / Centres read these: placed on demand.
     get spines() { return (sp ??= d.spines.map(tr)) },
     get centre() { return (ce ??= d.centre.map(tr)) },
     cut: () => {
       d.cuts ??= new Map()
-      if (!d.cuts.has(grow)) d.cuts.set(grow, cutContours(d.cutShapes(), local, W, margin, grow))
+      if (!d.cuts.has(grow)) d.cuts.set(grow, cutContours(d.cutShapes(), local, d.w, margin, grow))
       return d.cuts.get(grow).map(tr)
     },
   }
@@ -1079,14 +1110,15 @@ function buildTile(vertices, o, W, clear = 0, grow = 0) {
 export function getArabesqueGeometry(shapes, opts) {
   const o = withDefaults(opts)
   const W = arabesqueWidth(shapes, o)
-  const key = optionsKey(o, W)
+  const minTol = shapes.length > 2000 ? 0.25 : 0
+  const key = `${optionsKey(o, W)}|${minTol}`
   if (classCache.key !== key) classCache = { key, designs: new Map() }
   const out = []
   for (const shape of shapes) {
     const v = shape[0]
     if (!v || v.length < 3) continue
     let g = tileCache.get(shape)
-    if (!g || g.key !== key) { g = { key, geom: buildTile(v, o, W, shape[1]?.clear ?? 0, (shape[1]?.inset ?? 0) * 1.1) }; tileCache.set(shape, g) }
+    if (!g || g.key !== key) { g = { key, geom: buildTile(v, o, W, shape[1]?.clear ?? 0, (shape[1]?.inset ?? 0) * 1.1, minTol) }; tileCache.set(shape, g) }
     const t = Object.create(g.geom)
     t.shape = shape
     out.push(t)
@@ -1107,12 +1139,19 @@ function inkColour(o, shape) {
 // Chrome slows down badly on one canvas path with hundreds of thousands of
 // closed subpaths, so big patches fill in batches. The ink is opaque and one
 // colour per op, so batches overlap exactly like one nonzero fill.
+// A batch is whole tiles, clipped to just those tiles.
 const CHUNK_PATHS = 120
-function chunks(paths) {
-  if (paths.length <= CHUNK_PATHS) return [paths]
+// Fills close by themselves, and canvas closePath is the slow part.
+const open = pts => ({ pts, closed: false })
+function batches(geom, path = open) {
   const out = []
-  for (let i = 0; i < paths.length; i += CHUNK_PATHS) out.push(paths.slice(i, i + CHUNK_PATHS))
-  return out
+  let cur = null
+  for (const g of geom) {
+    if (!cur || cur.paths.length >= CHUNK_PATHS) out.push(cur = { paths: [], clip: [] })
+    for (const l of g.ink) cur.paths.push(path(l))
+    cur.clip.push(open(g.verts))
+  }
+  return out.filter(b => b.paths.length)
 }
 
 export function arabesquePaint(shapes, opts) {
@@ -1122,7 +1161,6 @@ export function arabesquePaint(shapes, opts) {
   const W = geom[0].W
   const ops = []
   const outline = o.look === 'outline'
-  const clip = geom.map(g => loop(g.verts))
   const groundOf = g => outline ? PAPER
     : o.ground === 'tiles' ? tileFill(g.shape, 1)
     : o.ground === 'none' ? null
@@ -1137,21 +1175,20 @@ export function arabesquePaint(shapes, opts) {
     }
     return m
   }
-  for (const [col, paths] of byColour(groundOf, g => [loop(g.verts)])) {
+  for (const [col, paths] of byColour(groundOf, g => [open(g.verts)])) {
     ops.push(fillOp(paths, { color: col, exportColor: col }, { group: 'arabesque-ground', z: Z_GROUND }))
   }
   if (outline) {
-    const all = geom.flatMap(g => g.ink.map(loop))
-    for (const part of chunks(all)) ops.push(strokeOp(part, { color: OUTLINE_INK, exportColor: OUTLINE_INK, width: W * 0.12 * 2, join: 'round' },
+    for (const { paths, clip } of batches(geom, loop)) ops.push(strokeOp(paths, { color: OUTLINE_INK, exportColor: OUTLINE_INK, width: W * 0.12 * 2, join: 'round' },
       { group: 'arabesque-ink', z: Z_INK, clip }))
-    for (const part of chunks(all)) ops.push(fillOp(part, { color: PAPER, exportColor: PAPER }, { group: 'arabesque-paper', z: Z_INK, clip }))
-    ops.push(fillOp(geom.flatMap(g => g.holes.map(loop)), { color: OUTLINE_INK, exportColor: OUTLINE_INK }, { group: 'arabesque-eyes', z: Z_INK }))
+    for (const { paths, clip } of batches(geom)) ops.push(fillOp(paths, { color: PAPER, exportColor: PAPER }, { group: 'arabesque-paper', z: Z_INK, clip }))
+    ops.push(fillOp(geom.flatMap(g => g.holes.map(open)), { color: OUTLINE_INK, exportColor: OUTLINE_INK }, { group: 'arabesque-eyes', z: Z_INK }))
     return ops
   }
-  for (const [col, paths] of byColour(g => inkColour(o, g.shape), g => g.ink.map(loop))) {
-    for (const part of chunks(paths)) ops.push(fillOp(part, { color: col, exportColor: col }, { group: 'arabesque-ink', z: Z_INK, clip }))
+  for (const [col, tiles] of byColour(g => inkColour(o, g.shape), g => [g])) {
+    for (const { paths, clip } of batches(tiles)) ops.push(fillOp(paths, { color: col, exportColor: col }, { group: 'arabesque-ink', z: Z_INK, clip }))
   }
-  for (const [col, paths] of byColour(groundOf, g => g.holes.map(loop))) {
+  for (const [col, paths] of byColour(groundOf, g => g.holes.map(open))) {
     ops.push(fillOp(paths, { color: col, exportColor: col }, { group: 'arabesque-eyes', z: Z_INK }))
   }
   return ops
@@ -1165,13 +1202,22 @@ export function getArabesqueSVG(shapes, opts, scale = 1) {
   return '\n' + renderSVG(arabesquePaint(shapes, opts), scale)
 }
 
-// Scroll spacing W: a fraction of the tile edge, but never under MIN_W canvas
-// pixels. Small tiles (4.8.8 at the default scale has 23 px edges) would
-// otherwise pack thousands of sub-pixel leaves per tile: a mush that took
-// seconds to build and draw.
-const MIN_W = 3
+// Scroll spacing W: a fraction of the tile edge. A pattern has about
+// PIECES · area / W² leaves and stems, so a whole canvas of small tiles (the
+// Radius slider at full) would run to millions: past MAX_PIECES, W grows to
+// hold the count there. Smaller patches always follow the Scale setting.
+const PIECES = 0.45
+const MAX_PIECES = 100000
+const areas = new WeakMap()
+function patchArea(shapes) {
+  if (!areas.has(shapes)) areas.set(shapes, shapes.reduce((s, sh) => s + (sh[0]?.length >= 3 ? Math.abs(signedArea(sh[0])) : 0), 0))
+  return areas.get(shapes)
+}
 export function arabesqueWidth(shapes, opts) {
-  return Math.max(MIN_W, referenceEdgeLength(shapes) * withDefaults(opts).width)
+  const W = referenceEdgeLength(shapes) * withDefaults(opts).width
+  const least = Math.sqrt(PIECES * patchArea(shapes) / MAX_PIECES)
+  // In steps, so the design doesn't change with every tile Radius adds.
+  return W >= least ? W : W * 2 ** (Math.ceil(Math.log2(least / W) * 4) / 4)
 }
 
 // Cut paper: closed contours (nonzero) of the paper left when the ground is

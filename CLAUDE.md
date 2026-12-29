@@ -430,6 +430,10 @@ tapering width, not stroked lines.
   `weave()` alternates over / under along each stem and cuts the under stem
   (skipping parent/child pairs and shallow crossings, which looked dashed).
   It reads as a knot but the stems are open trees.
+- **Small tiles** — `fitDesign` steps the unit down inside a tile until it
+  holds 6 stems per side, so triangles and squares fill at every Scale; stems
+  still cross edges at the tiling's own width. Flowers sit on the tile centre
+  only (tiles with a single mirror may have them along it).
 - **Leaves** — placed on one stem per orbit and copied to its images; stem
   ends are a dot, a trefoil bud or a leaf.
 - **Caching / perf** — designs are cached per congruent tile class, rotations
@@ -441,9 +445,12 @@ tapering width, not stroked lines.
   squared first; `Grid` uses numeric keys. Keeping candidates in one
   fundamental domain of the symmetry was tried and dropped: the full set
   re-picks near-images of placed orbits, which is where much of the density
-  comes from, and without it the decagon's middle came out empty. W is at least `MIN_W` (3 px): small tiles otherwise packed
-  thousands of sub-pixel leaves. Outlines are simplified (`simplifyPolyline`,
-  tolerance `max(W·0.02, 0.25 px)`), and `spines` / `centre` are placed
+  comes from, and without it the decagon's middle came out empty. W follows Scale exactly on
+  normal patches; past `MAX_PIECES` (100 k leaves and stems, i.e. Radius near
+  full) it grows in steps. Never floor W in canvas pixels: uniform tilings
+  have 14–32 px edges, and a 3 px floor left triangles empty with a dead
+  Scale slider. Outlines are simplified (`simplifyPolyline`,
+  tolerance `W·0.03`), and `spines` / `centre` are placed
   lazily. Paint fills ink in batches of 120 paths: Chrome's closePath slows
   superlinearly with the subpaths in one path (~3 s for 650 k in one op).
   Adding the node at 4× CPU throttle: 2.5–3.5 s → 1.2–1.5 s (any node,
