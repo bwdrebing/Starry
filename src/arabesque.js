@@ -854,7 +854,11 @@ function tileShapes(design, o, W, seedKey, gapOverride = null) {
 // ground (inside a thin border, outside all ink) is cut away. Stems are
 // anchored to the tile edge, so the ink holds together through the border.
 // Returns closed contours in the local frame, filled with the nonzero rule.
-export function cutContours(d, local, W, margin) {
+// Smallest ground hole cut paper keeps, in W² and as a mean width in W.
+const MIN_HOLE_AREA = 0.2
+const MIN_HOLE_WIDTH = 0.12
+
+export function cutContours(d, local, W, margin, grow = 0) {
   const polys = d.ink.map(pts => ({ pts, box: boxOf(pts) }))
   const holes = d.holes.map(pts => ({ pts, box: boxOf(pts) }))
   // Nonzero winding per shape: a stem outline that folds over itself in a
@@ -906,14 +910,40 @@ export function cutContours(d, local, W, margin) {
   }
   segs.push(...segmentsFromPolylines([[...border, border[0]]], eps))
   const faces = facesFromSegments(segs, eps)
-  const sheet = pos
+  // Tiles cut from another motif's gaps don't touch: grow each sheet over
+  // the band between them, so neighbouring sheets overlap and the paper
+  // stays one piece (the bands are paper too).
+  const sheet = grow > 0 ? growLoop(pos, grow) : pos
   const ground = []
   for (const f of faces) {
     const q = interiorPoint(f.pts)
     if (!q || !pointInPolygon(q, border) || inInk(q)) continue
+    // Pinholes and slivers (where a leaf or bud meets a stem) can't be cut
+    // out of paper: leave them as paper.
+    const A = Math.abs(signedArea(f.pts))
+    let P = 0
+    for (let i = 0; i < f.pts.length; i++) { const a = f.pts[i], b = f.pts[(i + 1) % f.pts.length]; P += Math.hypot(b[0] - a[0], b[1] - a[1]) }
+    if (A < MIN_HOLE_AREA * W * W || 2 * A / P < MIN_HOLE_WIDTH * W) continue
     ground.push(f.pts.slice().reverse())   // faces come out positive: reversed they are holes
   }
   return [sheet, ...ground]
+}
+
+// Moves every edge of a positively wound loop outward by g, mitred; mitres
+// longer than 3g are bevelled.
+function growLoop(pts, g) {
+  const n = pts.length, out = []
+  const nrm = i => {
+    const a = pts[i], b = pts[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+    return [(b[1] - a[1]) / L, -(b[0] - a[0]) / L]      // outward for positive area
+  }
+  for (let i = 0; i < n; i++) {
+    const p = pts[i], n0 = nrm((i - 1 + n) % n), n1 = nrm(i)
+    const k = 1 + n0[0] * n1[0] + n0[1] * n1[1]
+    if (k > 2 / 9) out.push([p[0] + (n0[0] + n1[0]) * g / k, p[1] + (n0[1] + n1[1]) * g / k])
+    else out.push([p[0] + n0[0] * g, p[1] + n0[1] * g], [p[0] + n1[0] * g, p[1] + n1[1] * g])
+  }
+  return out
 }
 
 function winding([px, py], v) {
@@ -969,7 +999,7 @@ function optionsKey(o, W) {
   return [W.toFixed(6), o.fill, o.curl, o.leaves, o.interlace, o.symmetry, o.vary ? 1 : 0, o.seed, o.margin].join('|')
 }
 
-function buildTile(vertices, o, W, clear = 0) {
+function buildTile(vertices, o, W, clear = 0, grow = 0) {
   const c = vertexCentroid(vertices)
   const local = vertices.map(([x, y]) => [x - c[0], y - c[1]])
   const ck = `${classKey(local)}|${clear.toFixed(3)}`
@@ -996,8 +1026,9 @@ function buildTile(vertices, o, W, clear = 0) {
     get spines() { return (sp ??= d.spines.map(tr)) },
     get centre() { return (ce ??= d.centre.map(tr)) },
     cut: () => {
-      if (!d.cut) d.cut = cutContours(d.cutShapes(), local, W, margin)
-      return d.cut.map(tr)
+      d.cuts ??= new Map()
+      if (!d.cuts.has(grow)) d.cuts.set(grow, cutContours(d.cutShapes(), local, W, margin, grow))
+      return d.cuts.get(grow).map(tr)
     },
   }
 }
@@ -1012,7 +1043,7 @@ export function getArabesqueGeometry(shapes, opts) {
     const v = shape[0]
     if (!v || v.length < 3) continue
     let g = tileCache.get(shape)
-    if (!g || g.key !== key) { g = { key, geom: buildTile(v, o, W, shape[1]?.clear ?? 0) }; tileCache.set(shape, g) }
+    if (!g || g.key !== key) { g = { key, geom: buildTile(v, o, W, shape[1]?.clear ?? 0, (shape[1]?.inset ?? 0) * 1.1) }; tileCache.set(shape, g) }
     const t = Object.create(g.geom)
     t.shape = shape
     out.push(t)

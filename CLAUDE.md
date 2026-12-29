@@ -445,7 +445,13 @@ tapering width, not stroked lines.
 - **Cut paper** — `cutContours`: the union of the ink (built with a small
   negative weave gap so crossings join, and without simplification), via
   planarGraph edges with ink on exactly one side, loose ends joined, plus a
-  border loop; ground faces become holes. Cut-paper Width / Frame are hidden.
+  border loop; ground faces become holes, except pinholes and slivers
+  (area < 0.2 W² or mean width `2A/P` < 0.12 W), which can't be cut and stay
+  paper. Tiles cut from another motif's Gaps don't touch: `arrange` records
+  the gap inset on the faces (`inset`, carried to the tiles' meta by
+  `facesToTiles`) and each sheet grows by 1.1 × that, so the bands between
+  them are paper and the sheet stays one piece. Cuts are cached per grow,
+  apart from the design. Cut-paper Width / Frame are hidden.
 - **Layer engine** (`src/layers/arabesqueLayer.js`) — layer `arabesque`
   (Tiles → Strands), graph node and default-stack Motif choice (entry
   `z: 0`); ops carry `z` (ground −2, ink −0.75). Strands: `polylines` =

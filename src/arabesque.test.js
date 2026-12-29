@@ -45,8 +45,10 @@ describe('arabesque fill', () => {
     const sig = (g, dx) => JSON.stringify(g.centre.map(r => r.map(([x, y]) => [Math.round(x - dx), Math.round(y)])))
     const [a, b] = getArabesqueGeometry(shapes, {})
     expect(sig(b, 200)).toBe(sig(a, 0))
-    const [c, d] = getArabesqueGeometry(shapes, { vary: true })
-    expect(sig(d, 200)).not.toBe(sig(c, 0))
+    // Vary: one of a few designs per tile, so some of a row of squares differ.
+    const row = Array.from({ length: 8 }, (_, i) => square(i * 200, 0, 200))
+    const v = getArabesqueGeometry(row, { vary: true })
+    expect(new Set(v.map((g, i) => sig(g, i * 200))).size).toBeGreaterThan(1)
   })
 
   it('paints ground and ink, outline as line art, and cuts the ink as paper', () => {
@@ -65,5 +67,17 @@ describe('arabesque fill', () => {
     const strands = arabesqueStrands(makeTiles([kite]), {})
     expect(strands.bandSpines.spines.length).toBeGreaterThan(0)
     expect(strands.cutRegion().length).toBe(cut.length)
+  })
+
+  it('cut paper leaves out holes too small to cut, and bridges gaps between face tiles', () => {
+    const [g] = getArabesqueGeometry([kite], {})
+    const W = g.W
+    const cut = getArabesqueCutContours([kite], {})
+    for (const h of cut.slice(1)) expect(Math.abs(signedArea(h))).toBeGreaterThanOrEqual(0.2 * W * W - 1e-9)
+    // Two squares 10 apart, cut from gaps inset 6: their sheets grow and overlap.
+    const sq = x => [[x, 0], [x + 200, 0], [x + 200, 200], [x, 200]]
+    const faces = [[sq(0), { face: true, inset: 6 }], [sq(210), { face: true, inset: 6 }]]
+    const [a, b] = [getArabesqueCutContours([faces[0]], {})[0], getArabesqueCutContours([faces[1]], {})[0]]
+    expect(Math.max(...a.map(p => p[0]))).toBeGreaterThan(Math.min(...b.map(p => p[0])))
   })
 })
