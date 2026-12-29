@@ -20,6 +20,7 @@ import { subtile } from '../subtile.js'
 import { EMBELLISH_LAYERS } from './embellish.js'
 import { kuficLayer } from './kuficLayer.js'
 import { knotLayer } from './knotLayer.js'
+import { nouveauLayer } from './nouveauLayer.js'
 
 const STRAND = 'rgba(255,255,255,0.85)'
 const LACERIA = 'rgba(255,196,80,0.95)'
@@ -273,7 +274,7 @@ export const cutPaperLayer = {
 }
 
 export const BUILTIN_LAYERS = [
-  tilesLayer, subtileLayer, guidesLayer, hankinLayer, celticLayer, edgeArcsLayer, kuficLayer, knotLayer, tileEdgesLayer,
+  tilesLayer, subtileLayer, guidesLayer, hankinLayer, celticLayer, edgeArcsLayer, kuficLayer, knotLayer, nouveauLayer, tileEdgesLayer,
   arrangeLayer, facesToTilesLayer, faceFillLayer, faceOutlineLayer, cutPaperLayer,
   ...EMBELLISH_LAYERS,
 ]

@@ -7,6 +7,7 @@ import { GRAPH_PRESETS, compileGraph, sanitizeGraph, tilingOf, withTiling } from
 import { VERTEX_COLORS } from './truchet'
 import { SQUARE_VERTEX_COLORS } from './squareTruchet'
 import { KNOT_DEFAULTS } from './knotFill.js'
+import { NOUVEAU_DEFAULTS } from './nouveau.js'
 import './App.css'
 
 const TILING_GROUPS = [
@@ -146,7 +147,7 @@ TILINGS.push(...TILINGS
 export default function App() {
   const canvasRef = useRef(null)
   const [tilingIndex, setTilingIndexState] = useState(0)
-  const [motifType, setMotifType] = useState('hankin') // 'hankin' | 'rosette' | 'celtic' | 'truchet' | 'edge' | 'kufic' | 'knot'
+  const [motifType, setMotifType] = useState('hankin') // 'hankin' | 'rosette' | 'celtic' | 'truchet' | 'edge' | 'kufic' | 'knot' | 'nouveau'
   const [showMotif, setShowMotif] = useState(true)
   const [thetaDeg, setThetaDeg] = useState(45)
   const [parquetDirection, setParquetDirection] = useState('none')
@@ -196,6 +197,9 @@ export default function App() {
   // Knotwork fill: a Celtic knot in every tile (src/knotFill.js).
   const [knotOpts, setKnotOpts] = useState({ ...KNOT_DEFAULTS })
   const setKnot = (key, value) => setKnotOpts(o => ({ ...o, [key]: typeof value === 'function' ? value(o[key]) : value }))
+  // Art nouveau fill: whiplash spirals and blooms in every tile (src/nouveau.js).
+  const [nouveauOpts, setNouveauOpts] = useState({ ...NOUVEAU_DEFAULTS })
+  const setNouveau = (key, value) => setNouveauOpts(o => ({ ...o, [key]: typeof value === 'function' ? value(o[key]) : value }))
   // Render path: 'legacy' draw code or the 'layers' engine (src/layers). Both
   // should draw identical pixels; the toggle is for side-by-side comparison
   // while the engine takes over. ?engine=layers in the URL or a saved choice
@@ -284,6 +288,7 @@ export default function App() {
   const isRosette       = motifType === 'rosette'
   const isKufic         = motifType === 'kufic'
   const isKnot          = motifType === 'knot'
+  const isNouveau       = motifType === 'nouveau'
 
   const thetaBySides = useMemo(() => {
     if (!perSideTheta || parquetDirection !== 'none') return null
@@ -547,6 +552,7 @@ export default function App() {
           kuficOutline={kuficOutline}
           kuficOutlineWidth={kuficOutlineWidth}
           knotOpts={knotOpts}
+          nouveauOpts={nouveauOpts}
           starFill={starFill && !isRosette}
           laceria={laceria}
           hideTiling={!showTilingGuide}
@@ -635,6 +641,11 @@ export default function App() {
                         title="Knotwork: a Celtic knot filling every tile"
                         onClick={() => { setMotifType('knot'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
                         Knotwork
+                      </button>
+                      <button id="motif-nouveau" className={motifType === 'nouveau' ? 'active' : ''}
+                        title="Art nouveau: whiplash curves rolling into corner spirals round a bloom on every edge"
+                        onClick={() => { setMotifType('nouveau'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
+                        Nouveau
                       </button>
                     </div>
                   </div>
@@ -860,6 +871,75 @@ export default function App() {
                           Reshuffle
                         </button>
                       </div>
+                    </div>
+                  </>
+                )}
+
+                {isNouveau && (
+                  <>
+                    <div className="prop-row">
+                      <span className="prop-label">Bloom</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          {[['fan', 'Fan'], ['tulip', 'Tulip'], ['lily', 'Lily'], ['none', 'None']].map(([k, label]) => (
+                            <button key={k} id={`nouveau-bloom-${k}`} className={nouveauOpts.bloom === k ? 'active' : ''}
+                              onClick={() => setNouveau('bloom', k)}>{label}</button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Whiplash</span>
+                      <div className="prop-control">
+                        <button id="nouveau-whip-toggle"
+                          className={`toggle-switch${nouveauOpts.whip ? ' on' : ''}`}
+                          onClick={() => setNouveau('whip', v => !v)}
+                          aria-label="Whiplash curves into a spiral in every corner" title="Whiplash curves into a spiral in every corner">
+                          <span className="toggle-knob" />
+                        </button>
+                      </div>
+                    </div>
+                    {nouveauOpts.whip && (
+                      <>
+                        <div className="prop-row">
+                          <span className="prop-label">Curl</span>
+                          <div className="prop-control">
+                            <input id="nouveau-curl-slider" type="range" min={0.5} max={2.5} step={0.05}
+                              title="Turns of each corner spiral"
+                              value={nouveauOpts.curl} onChange={e => setNouveau('curl', Number(e.target.value))} />
+                          </div>
+                          <span className="prop-value">{nouveauOpts.curl.toFixed(2)}</span>
+                        </div>
+                        <div className="prop-row">
+                          <span className="prop-label">Spiral</span>
+                          <div className="prop-control">
+                            <input id="nouveau-reach-slider" type="range" min={0.3} max={0.9} step={0.01}
+                              title="How far the spirals sit from the corners, and so how big they grow"
+                              value={nouveauOpts.reach} onChange={e => setNouveau('reach', Number(e.target.value))} />
+                          </div>
+                          <span className="prop-value">{nouveauOpts.reach.toFixed(2)}</span>
+                        </div>
+                      </>
+                    )}
+                    <div className="prop-row">
+                      <span className="prop-label">Ring</span>
+                      <div className="prop-control">
+                        <button id="nouveau-ring-toggle"
+                          className={`toggle-switch${nouveauOpts.ring ? ' on' : ''}`}
+                          onClick={() => setNouveau('ring', v => !v)}
+                          aria-label="A ring at every tile centre" title="A ring at every tile centre">
+                          <span className="toggle-knob" />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Width</span>
+                      <div className="prop-control">
+                        <input id="nouveau-width-slider" type="range" min={0.01} max={0.08} step={0.005}
+                          title="Line width, as a fraction of the tile edge"
+                          value={nouveauOpts.width} onChange={e => setNouveau('width', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{nouveauOpts.width.toFixed(3)}</span>
                     </div>
                   </>
                 )}
@@ -1188,7 +1268,35 @@ export default function App() {
                   </>
                 )}
 
-                {!isAnyTruchet && !isEdgeTruchet && !isKufic && !isKnot && (
+                {isNouveau && (
+                  <>
+                    <div className="prop-row">
+                      <span className="prop-label">Colours</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          {[['gold', 'Gold'], ['paper', 'Paper'], ['blush', 'Blush'], ['green', 'Green'], ['tiles', 'Tiles']].map(([k, label]) => (
+                            <button key={k} id={`nouveau-scheme-${k}`} className={nouveauOpts.scheme === k ? 'active' : ''}
+                              onClick={() => setNouveau('scheme', k)}>{label}</button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Line</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          <button id="nouveau-style-outline" className={nouveauOpts.style !== 'solid' ? 'active' : ''} onClick={() => setNouveau('style', 'outline')}
+                            title="Ribbons with a dark outline">Outlined</button>
+                          <button id="nouveau-style-solid" className={nouveauOpts.style === 'solid' ? 'active' : ''} onClick={() => setNouveau('style', 'solid')}
+                            title="Plain ribbons, like cut paper">Solid</button>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="prop-section" />
+                  </>
+                )}
+
+                {!isAnyTruchet && !isEdgeTruchet && !isKufic && !isKnot && !isNouveau && (
                   <>
                     {!isCeltic && (
                       <div className="prop-row">

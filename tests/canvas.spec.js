@@ -1140,6 +1140,48 @@ test.describe('knotwork fill', () => {
   })
 })
 
+// ── Art nouveau fill ────────────────────────────────────────────────────────
+
+// Whiplash spirals and blooms in every tile (src/nouveau.js). No randomness,
+// so pixel baselines work.
+async function nouveau(page, tiling) {
+  await page.goto('/')
+  await waitForRender(page)
+  await selectTiling(page, tiling)
+  await openTab(page, 1)
+  await page.locator('#motif-nouveau').click()
+  await page.waitForTimeout(200)
+}
+
+test.describe('art nouveau fill', () => {
+  test('Penrose — fans and whiplashes, gold', async ({ page }) => {
+    await nouveau(page, 'Quasi-periodic: 5-fold (Penrose P3)')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('nouveau-penrose-fan.png')
+  })
+
+  test('4.8.8 — tulips on paper, wide lines, more curl', async ({ page }) => {
+    await nouveau(page, '1-Uniform: 4.8² — Truncated Square')
+    await page.locator('#nouveau-bloom-tulip').click()
+    await setRange(page, '#nouveau-curl-slider', 1.6)
+    await setRange(page, '#nouveau-width-slider', 0.045)
+    await openTab(page, 2)
+    await page.locator('#nouveau-scheme-paper').click()
+    await page.waitForTimeout(200)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('nouveau-488-tulip-paper.png')
+  })
+
+  test('girih — solid lilies, no ring', async ({ page }) => {
+    await nouveau(page, 'Girih: Decagons, Hexagons & Bowties')
+    await page.locator('#nouveau-bloom-lily').click()
+    await page.locator('#nouveau-ring-toggle').click()
+    await openTab(page, 2)
+    await page.locator('#nouveau-scheme-blush').click()
+    await page.locator('#nouveau-style-solid').click()
+    await page.waitForTimeout(200)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('nouveau-girih-lily-solid.png')
+  })
+})
+
 test.describe('tiling menu thumbnails', () => {
   // Thumbnails render in the background (one per task) and are cached, so
   // reopening the Tiling tab redraws them from the cache straight away.
@@ -1287,6 +1329,23 @@ test.describe('layer graph editor', () => {
     await selectTiling(page, 'Girih: Decagons, Hexagons & Bowties')
     await pickPreset(page, 'knot-gilt')
     expect(await canvasSnapshot(page)).toMatchSnapshot('stack-girih-knot-gilt.png')
+  })
+
+  test('4.8.8 — gilt art nouveau: bevelled lines, filled gaps', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await pickPreset(page, 'nouveau-gilt')
+    await expect(page.locator(`${CANVAS}[data-engine="layers"]`)).toHaveCount(1)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-488-nouveau-gilt.png')
+  })
+
+  test('girih — art nouveau tulips in the gaps between Hankin bands', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Girih: Decagons, Hexagons & Bowties')
+    await pickPreset(page, 'nouveau-gaps')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-girih-nouveau-gaps.png')
   })
 
   test('girih — Hankin in the gaps between Hankin bands', async ({ page }) => {

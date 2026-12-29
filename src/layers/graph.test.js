@@ -122,6 +122,48 @@ describe('layer graph', () => {
     }
   })
 
+  it('an Art nouveau node feeds bands and gaps, and reads another motif\'s gaps', () => {
+    const engine = createEngine(builtinRegistry())
+    const S = []
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
+      const x = i * 100, y = j * 100
+      S.push([[[x, y], [x + 100, y], [x + 100, y + 100], [x, y + 100]], {}])
+    }
+    const run = g => {
+      const { stack, problems } = compileGraph(g)
+      expect(problems.size).toBe(0)
+      return engine.evaluate(stack.map(e => e.layer === 'tiles' ? { ...e, params: { ...e.params, shapes: S } } : e))
+    }
+    const g = GRAPH_PRESETS.find(p => p.id === 'nouveau-gilt').make()
+    const { byId, ops } = run(g)
+    const id = g.nodes.find(n => n.layer === 'nouveau').id
+    const strands = byId.get(id).value
+    expect(strands.cutLines.length).toBeGreaterThan(9 * 8)          // ring, stems, blooms, whiplashes
+    const tc = makeNode('tiles'), nc = makeNode('nouveau'), fc = makeNode('face-fill')
+    const centres = run(connect(connect({ nodes: [tc, nc, fc] }, tc.id, 'tiles', nc.id), nc.id, 'centres', fc.id)).byId
+    for (const port of ['bands', 'gaps', 'centres']) {
+      const { faces } = (port === 'centres' ? centres.get(`${nc.id}~centres`) : byId.get(`${id}~${port}`)).value
+      expect(faces.length).toBeGreaterThan(9)
+      // Never a whole tile: the biggest gaps are the cells round tiling
+      // vertices, bounded by the stems from ring to ring, less the rings.
+      expect(Math.max(...faces.map(f => f.area))).toBeLessThan(100 * 100 * 0.92)
+    }
+    // Ground, then the gap fills, the outline and ribbon, the bevel on them.
+    const at = group => ops.findIndex(o => o.group === group)
+    const fill = ops.findIndex(o => o.kind === 'fill' && o.group !== 'nouveau-ground')
+    expect(at('nouveau-ground')).toBeLessThan(fill)
+    expect(fill).toBeLessThan(at('nouveau-line'))
+    expect(at('nouveau-line')).toBeLessThan(at('nouveau-ribbon'))
+    expect(at('nouveau-ribbon')).toBeLessThan(at('finish'))
+    const inGaps = GRAPH_PRESETS.find(p => p.id === 'nouveau-gaps').make()
+    expect(run(inGaps).ops.some(o => o.group === 'nouveau-ribbon' && o.paths.length)).toBe(true)
+    // A Subtiling feeds it too.
+    const t = makeNode('tiles'), sub = makeNode('subtile'), n = makeNode('nouveau')
+    let g2 = connect({ nodes: [t, sub, n] }, t.id, 'tiles', sub.id)
+    g2 = connect(g2, sub.id, 'tiles', n.id)
+    expect(run(g2).byId.get(n.id).value.polylines.length).toBeGreaterThan(0)
+  })
+
   it('sanitizes saved graphs and lays nodes out by depth', () => {
     const g = GRAPH_PRESETS[0].make()
     const back = sanitizeGraph(JSON.parse(JSON.stringify(g)))

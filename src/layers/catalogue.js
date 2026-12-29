@@ -104,6 +104,20 @@ export const LAYER_UI = {
       { key: 'ground', label: 'Ground', type: 'select', options: [['dark', 'Dark'], ['tiles', 'Tiles']], default: 'dark' },
     ],
   },
+  'nouveau': {
+    label: 'Art nouveau', input: 'tiles', output: 'strands',
+    hint: 'Whiplash curves rolling into corner spirals round a bloom on every edge: fans, tulips or lilies on a centre ring.',
+    params: [
+      { key: 'bloom', label: 'Bloom', type: 'select', options: [['fan', 'Fan'], ['tulip', 'Tulip'], ['lily', 'Lily'], ['none', 'None']], default: 'fan' },
+      { key: 'whip', label: 'Whiplash', type: 'toggle', default: true },
+      { key: 'curl', label: 'Curl', type: 'range', min: 0.5, max: 2.5, step: 0.05, default: 1, when: p => p.whip },
+      { key: 'reach', label: 'Spiral', type: 'range', min: 0.3, max: 0.9, step: 0.01, default: 0.6, when: p => p.whip },
+      { key: 'ring', label: 'Ring', type: 'toggle', default: true },
+      { key: 'width', label: 'Width', type: 'range', min: 0.01, max: 0.08, step: 0.005, default: 0.03 },
+      { key: 'style', label: 'Line', type: 'select', options: [['outline', 'Outlined'], ['solid', 'Solid']], default: 'outline' },
+      { key: 'scheme', label: 'Colours', type: 'select', options: [['gold', 'Gold'], ['paper', 'Paper'], ['blush', 'Blush'], ['green', 'Green'], ['tiles', 'Tiles']], default: 'gold' },
+    ],
+  },
   'tile-edges': {
     label: 'Tile edges as strands', input: 'tiles', output: 'strands',
     hint: 'Treats the tile outlines as lines, e.g. for cut paper.',
@@ -174,7 +188,7 @@ export const LAYER_UI = {
   },
 }
 
-export const ADDABLE = ['guides', 'hankin', 'celtic', 'edge', 'kufic', 'knot', 'tile-edges', 'arrange', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'faces-to-tiles', 'cut-paper']
+export const ADDABLE = ['guides', 'hankin', 'celtic', 'edge', 'kufic', 'knot', 'nouveau', 'tile-edges', 'arrange', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'faces-to-tiles', 'cut-paper']
 
 let counter = 0
 const newId = layer => `${layer}-${Date.now().toString(36)}-${(counter++).toString(36)}`

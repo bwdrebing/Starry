@@ -5,7 +5,7 @@
 // reads from: from = { node, port }. Nodes have named outputs:
 //
 //   Tiling, Subtiling         → Tiles, Edges (the tile outlines as strands)
-//   Hankin / Celtic / Edges / Kufic / Knotwork → Strands, Gaps, Centres, Bands (faces)
+//   Hankin / Celtic / Edges / Kufic / Knotwork / Nouveau → Strands, Gaps, Centres, Bands (faces)
 //   fills, outlines, cut paper → nothing (they only paint)
 //
 // Gaps, Centres and Bands (the shapes inside the bands, empty for thin
@@ -23,10 +23,10 @@ import { LAYER_UI, defaultParams } from './catalogue.js'
 
 const DEG = Math.PI / 180
 
-export const MOTIF_LAYERS = ['hankin', 'celtic', 'edge', 'kufic', 'knot']
+export const MOTIF_LAYERS = ['hankin', 'celtic', 'edge', 'kufic', 'knot', 'nouveau']
 
 // The node types the editor offers, in menu order.
-export const GRAPH_LAYERS = ['subtile', 'hankin', 'celtic', 'edge', 'kufic', 'knot', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'guides', 'cut-paper']
+export const GRAPH_LAYERS = ['subtile', 'hankin', 'celtic', 'edge', 'kufic', 'knot', 'nouveau', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'guides', 'cut-paper']
 
 export const TYPE_LABEL = { tiles: 'Tiles', strands: 'Strands', faces: 'Shapes', paint: 'Paint', region: 'Paint', none: '' }
 
@@ -305,6 +305,17 @@ export const GRAPH_PRESETS = [
     ['knot', { gapMargin: 0 }, 0, 'tiles'],
     ['bevel', { finish: 'gilt' }, 1, 'bands'],
     ['face-fill', { opacity: 0.6 }, 1, 'gaps'],
+  ]) },
+  { id: 'nouveau-gilt', label: 'Gilt art nouveau', make: () => chain([
+    ['tiles'],
+    ['nouveau', { scheme: 'green', width: 0.04, gapMargin: 0 }, 0, 'tiles'],
+    ['bevel', { finish: 'gilt' }, 1, 'bands'],
+    ['face-fill', { opacity: 0.35 }, 1, 'gaps'],
+  ]) },
+  { id: 'nouveau-gaps', label: 'Art nouveau in Hankin gaps', make: () => chain([
+    ['tiles'],
+    ['hankin', { theta: 54 * DEG, thick: true, overlap: true, bandWidth: 0.1, gapMargin: 0.02 }, 0, 'tiles'],
+    ['nouveau', { bloom: 'tulip', width: 0.02 }, 1, 'gaps'],
   ]) },
   { id: 'subtile-penrose', label: 'Decagons on Penrose', make: () => chain([
     ['tiles', { config: 'penrose' }],
