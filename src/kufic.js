@@ -402,7 +402,7 @@ function buildTile(vertices, o, s) {
   if (!maze) {
     const rnd = mulberry32(hashString(`${o.seed}|${mazeKey}`))
     const group = o.symmetric ? lat.group : []
-    let edges = [], ties = [], dots = [], big = null, strokeCells = lat.cells, groundNet = null, counters = null
+    let edges = [], ties = [], dots = [], big = null, strokeCells = lat.cells, groundNet = null, counters = null, bigLinks = []
     if (lat.cells.size && isScript(o)) {
       const w = writeScript(lat.cells, rnd, {
         group, ox: lat.ox, oy: lat.oy, straight: o.straight,
@@ -410,19 +410,20 @@ function buildTile(vertices, o, s) {
         rows: o.rows !== false, big: o.big !== false,
       })
       edges = w.edges; ties = w.ties
+      bigLinks = w.bigLinks.map(([a, b]) => [lat.cells.get(a).p, lat.cells.get(b).p])
       const skip = new Set([...w.dotKeys, ...(w.big ? w.big.blocks.flat() : [])])
       strokeCells = new Map([...lat.cells].filter(([k]) => !skip.has(k)))
       dots = [...w.dotKeys].map(k => lat.cells.get(k).p)
       if (w.big) big = bigShapes(w.big, lat.cells, [lat.ux, lat.uy], s)
       // Cut paper and the graph's Centres only: built when first asked for.
       const cellsRef = lat.cells, u = [lat.ux, lat.uy]
-      groundNet = lazy(() => scriptGround(cellsRef, edges, w.big, w.ties, u, s))
+      groundNet = lazy(() => scriptGround(cellsRef, [...edges, ...w.bigLinks], w.big, w.ties, u, s, w.dotKeys))
       counters = lazy(() => counterLoops(cellsRef, edges, w.base))
     } else if (lat.cells.size) {
       edges = carve(lat.cells, rnd, o.straight, group, lat.ox, lat.oy)
     }
     maze = {
-      dots, big, groundNet, counters,
+      dots, big, groundNet, counters, bigLinks,
       lines: strokeCells.size ? chain(strokeCells, edges) : [],
       ties: ties.map(({ key, dir: [di, dj] }) => {
         const p = lat.cells.get(key).p
@@ -439,7 +440,7 @@ function buildTile(vertices, o, s) {
     s,
     u: [lat.ux, lat.uy],
     lines: maze.lines.map(l => ({ pts: l.pts.map(tr), deadEnds: l.deadEnds })),
-    ties: maze.ties.map(l => l.map(tr)),
+    ties: [...maze.ties, ...(maze.bigLinks ?? [])].map(l => l.map(tr)),
     dots: (maze.dots ?? []).map(tr),
     ground: maze.groundNet ? lazy(() => { const n = maze.groundNet(); return { segs: n.segs.map(l => l.map(tr)), holes: n.holes.map(q => q.map(tr)) } }) : null,
     convex: isConvex(vertices),
@@ -455,7 +456,7 @@ function buildTile(vertices, o, s) {
 // sides with no cell beyond them make the moat. Ends where a side meets no
 // other ground side are pushed out a quarter cell (square caps), and the
 // middle of every 2 × 2 counter is a half-cell square hole.
-function scriptGround(cells, edges, big, ties, u, s) {
+function scriptGround(cells, edges, big, ties, u, s, dotKeys = new Set()) {
   const w = [-u[1], u[0]]
   const joined = new Set(edges.map(([a, b]) => a < b ? `${a}|${b}` : `${b}|${a}`))
   for (const { key, dir } of ties) joined.add(`${key}|out${dir[0]},${dir[1]}`)
@@ -499,6 +500,19 @@ function scriptGround(cells, edges, big, ties, u, s) {
     if (isJoined(k, r) && isJoined(k, d) && isJoined(r, rd) && isJoined(d, rd) && blockOf.get(k) == null) {
       const m = P(c, 0.5, 0.5), h = s / 4
       holes.push([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => [m[0] + (x * u[0] + y * w[0]) * h, m[1] + (x * u[1] + y * w[1]) * h]))
+    }
+  }
+  // Dots (and the big letter's dot blocks) would be loose confetti in a
+  // paper sheet: they are cut away with the ground round them instead, which
+  // leaves a square hole where the dot was.
+  const sq = (m, h) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => [m[0] + (x * u[0] + y * w[0]) * h, m[1] + (x * u[1] + y * w[1]) * h])
+  for (const k of dotKeys) holes.push(sq(cells.get(k).p, s / 4 + 1e-3 * s))
+  if (big) {
+    for (const i of big.dots) {
+      const b = big.blocks[i]
+      let x = 0, y = 0
+      for (const k of b) { x += cells.get(k).p[0]; y += cells.get(k).p[1] }
+      holes.push(sq([x / b.length, y / b.length], (big.m * s - s / 2) / 2 + 1e-3 * s))
     }
   }
   return { segs: out, holes }

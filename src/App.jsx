@@ -1543,6 +1543,11 @@ export default function App() {
                     {cutPaper && isKufic && showMotif && (
                       <div className="empty-hint">Kufic cuts the ink as paper; the {kuficStyle === 'script' ? 'ground is' : 'corridors are'} the holes</div>
                     )}
+                    {cutPaper && isKufic && showMotif && kuficStyle === 'script' && (
+                      <div className="empty-hint">{kuficFrame
+                        ? 'Every stroke is tied to the frame; dots are cut out as square holes'
+                        : 'Turn Frame on to cut one sheet: without it each tile\'s writing comes out loose'}</div>
+                    )}
                     {cutPaper && !(isKufic && showMotif) && (
                       <>
                         <div className="prop-row prop-row-sub">

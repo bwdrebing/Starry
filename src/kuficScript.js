@@ -73,6 +73,7 @@ const BIG = ['mim', 'waw', 'fa', 'qaf', 'ha', 'kaf', 'dal', 'lamalif']
 // cells: Map key → { i, j, p } (kufic.js lattice cells, p in tile-local
 // coordinates). opts: { group, ox, oy, dots, words, ties, straight, rows, big }.
 // Returns { edges: [[keyA, keyB]], dotKeys: Set, base: Set (baseline cells), ties: [{ key, dir: [di, dj] }],
+//   bigLinks: [[keyA, keyB]] (joins between a big-letter block and a small cell),
 //   big: { m, blocks: [[key…]], joins: [[blockA, blockB]], dots: [block…] } | null }.
 export function writeScript(cells, rnd, opts = {}) {
   const { group = [], ox = 0, oy = 0, dots = true, words = true, ties = false } = opts
@@ -413,6 +414,47 @@ export function writeScript(cells, rnd, opts = {}) {
     if (join) addEdge(join[0], join[1])
   }
 
+  // ── 5. Hold together: every piece of ink that isn't a dot reaches a
+  // baseline, so a cut-paper sheet has no loose pieces (the big letter and
+  // the writing inside its counters would otherwise float). Pieces are joined
+  // Kruskal-style across a slit to a neighbouring piece, stroke ends first;
+  // the outer baseline's words (tied to the frame) count as one anchor, so
+  // word breaks stay; the inner rows must link to something like any piece. ──
+  const bigLinks = []
+  {
+    const blockOf = new Map()
+    if (big) big.blocks.forEach((b, i) => { for (const k of b) blockOf.set(k, i) })
+    const parent = new Map()
+    const find = k => { while (parent.get(k) !== k) { parent.set(k, parent.get(parent.get(k))); k = parent.get(k) } return k }
+    const unite = (a, b) => { const ra = find(a), rb = find(b); if (ra !== rb) parent.set(ra, rb); return ra !== rb }
+    const ANCHOR = '@'
+    parent.set(ANCHOR, ANCHOR)
+    for (const k of cells.keys()) if (!dotKeys.has(k)) parent.set(k, k)
+    for (const k of ring) if (parent.has(k)) unite(k, ANCHOR)
+    for (const [a, b] of edgeSet.values()) if (parent.has(a) && parent.has(b)) unite(a, b)
+    if (big) {
+      for (const b of big.blocks) for (const k of b) unite(k, b[0])
+      for (const [x, y] of big.joins) unite(big.blocks[x][0], big.blocks[y][0])
+    }
+    const cand = []
+    for (const [k, c] of cells) {
+      if (!parent.has(k)) continue
+      for (const d of [[1, 0], [0, 1]]) {
+        const q = K(c.i + d[0], c.j + d[1])
+        if (!parent.has(q) || find(k) === find(q)) continue
+        if (blockOf.has(k) && blockOf.get(k) === blockOf.get(q)) continue
+        const score = (deg.get(k) || 0) + (deg.get(q) || 0) + (blockOf.has(k) || blockOf.has(q) ? 1 : 0)
+        cand.push([score, k, q])
+      }
+    }
+    cand.sort((x, y) => x[0] - y[0] || (x[1] < y[1] ? -1 : x[1] > y[1] ? 1 : (x[2] < y[2] ? -1 : 1)))
+    for (const [, a, b] of cand) {
+      if (!unite(a, b)) continue
+      if (blockOf.has(a) || blockOf.has(b)) bigLinks.push([a, b])
+      else addEdge1(a, b)
+    }
+  }
+
   // ── Ties from each baseline word out to the frame ──
   const tieList = []
   if (ties) {
@@ -432,7 +474,7 @@ export function writeScript(cells, rnd, opts = {}) {
     for (const list of byComp.values()) tieList.push(list[Math.floor(list.length / 2)])
   }
 
-  return { edges: [...edgeSet.values()], ties: tieList, dotKeys, big, base }
+  return { edges: [...edgeSet.values()], ties: tieList, dotKeys, big, base, bigLinks }
 }
 
 // Big-letter templates, in macro cells. Counters are rings round an empty
