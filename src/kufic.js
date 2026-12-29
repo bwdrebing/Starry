@@ -764,7 +764,7 @@ export function getKuficCutInput(shapes, opts) {
   const tiles = [], corridors = [], dots = []
   let s = 0
   for (const g of geom) {
-    tiles.push(g.verts)
+    tiles.push(cutSheet(g))
     s = g.s
     for (const { pts, deadEnds } of g.lines) {
       if (pts.length === 1) { dots.push(cellSquare(pts[0], g.u, g.s)); continue }
@@ -779,6 +779,35 @@ export function getKuficCutInput(shapes, opts) {
     }
   }
   return { tiles, corridors, dots, s }
+}
+
+// The paper sheet of one tile. Tiles cut from another motif's gaps sit
+// `inset` inside the band centrelines (meta from arrange, as in PR 86), so
+// they don't touch and every face would fall out as its own piece: grow the
+// sheet back over the band, a little past the centreline, so neighbours
+// overlap and the paper joins across every band.
+function cutSheet(g) {
+  const inset = g.shape?.[1]?.inset ?? 0
+  if (!(inset > 0)) return g.verts
+  const v = signedArea(g.verts) > 0 ? g.verts : g.verts.slice().reverse()
+  return growLoop(v, inset + 0.05 * g.s)
+}
+
+// Moves every edge of a positively wound loop outward by d, mitred; mitres
+// longer than 3d are bevelled.
+function growLoop(pts, d) {
+  const n = pts.length, out = []
+  const nrm = i => {
+    const a = pts[i], b = pts[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+    return [(b[1] - a[1]) / L, -(b[0] - a[0]) / L]
+  }
+  for (let i = 0; i < n; i++) {
+    const p = pts[i], n0 = nrm((i - 1 + n) % n), n1 = nrm(i)
+    const k = 1 + n0[0] * n1[0] + n0[1] * n1[1]
+    if (k > 2 / 9) out.push([p[0] + (n0[0] + n1[0]) * d / k, p[1] + (n0[1] + n1[1]) * d / k])
+    else out.push([p[0] + n0[0] * d, p[1] + n0[1] * d], [p[0] + n1[0] * d, p[1] + n1[1] * d])
+  }
+  return out
 }
 
 // Kufic ink colour: gold, or each tile's own palette colour.
@@ -816,7 +845,7 @@ function scriptCutContours(shapes, opts) {
   const tiles = [], holes = [], squares = []
   const clip = (c, g) => !opts.frame && g.convex ? clipContour(c, g.verts) : c
   for (const g of geom) {
-    tiles.push(g.verts)
+    tiles.push(cutSheet(g))
     if (!g.ground) continue
     const ground = g.ground()
     for (const c of buildCutRegion(ground.segs, g.s / 4, { eps: g.s * 1e-4 })) {

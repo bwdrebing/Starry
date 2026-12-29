@@ -40,3 +40,18 @@ describe('Kufic script', () => {
     }
   })
 })
+
+describe('Kufic cut paper in another motif\'s gaps', () => {
+  it('grows each gap tile\'s sheet over the band so neighbours join', async () => {
+    const { getKuficCutContours } = await import('./kufic.js')
+    // Two squares 10 apart, cut from gaps inset 5 each side of the band.
+    const sq = x => [[x, 0], [x + 200, 0], [x + 200, 200], [x, 200]]
+    for (const style of ['maze', 'script']) {
+      const opts = { k: 10, frame: true, style, seed: 1, straight: 0.8 }
+      const plain = getKuficCutContours([[sq(0), {}], [sq(210), {}]], opts)
+      expect(Math.max(...plain[0].map(p => p[0]))).toBeLessThan(Math.min(...plain[1].map(p => p[0])))
+      const cut = getKuficCutContours([[sq(0), { face: true, inset: 5 }], [sq(210), { face: true, inset: 5 }]], opts)
+      expect(Math.max(...cut[0].map(p => p[0]))).toBeGreaterThan(Math.min(...cut[1].map(p => p[0])))
+    }
+  })
+})
