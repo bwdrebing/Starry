@@ -66,10 +66,6 @@ function lamAlif(h) {
   return { name: 'lamalif', cells, edges: path(cells.length), attach: [0, cells.length - 1] }
 }
 
-// Glyphs a big letter can be drawn from (in macro cells), with the dot cells
-// of its dotted forms.
-const BIG = ['mim', 'waw', 'fa', 'qaf', 'ha', 'kaf', 'dal', 'lamalif']
-
 // cells: Map key → { i, j, p } (kufic.js lattice cells, p in tile-local
 // coordinates). opts: { group, ox, oy, dots, words, ties, straight, rows, big }.
 // Returns { edges: [[keyA, keyB]], dotKeys: Set, base: Set (baseline cells), ties: [{ key, dir: [di, dj] }],
@@ -195,13 +191,11 @@ export function writeScript(cells, rnd, opts = {}) {
   let big = null
   const mMax = Math.min(4, Math.floor((maxDepth - 2) / 3))
   if (useBig && mMax >= 2) {
-    const names = BIG.filter(nm => dots || !['fa', 'qaf'].includes(nm))
     const ci = [...cells.values()]
     const cx = ci.reduce((a, c) => a + c.i, 0) / ci.length, cy = ci.reduce((a, c) => a + c.j, 0) / ci.length
     for (let tries = 0; tries < 16 && !big; tries++) {
       const m = Math.max(2, mMax - Math.floor(tries / 5))
-      const nm = names[Math.floor(rnd() * names.length)]
-      const g = bigGlyph(nm)
+      const g = bigWord(rnd, 6 - Math.floor(tries / 6), dots)
       const side = rnd() < 0.5 ? 1 : -1
       const maxA = Math.max(...g.cells.map(c => c[0])), maxB = Math.max(...g.cells.map(c => c[1]))
       // Centre the footprint, then jiggle it a little.
@@ -478,19 +472,45 @@ export function writeScript(cells, rnd, opts = {}) {
   return { edges: [...edgeSet.values()], ties: tieList, dotKeys, big, base, bigLinks }
 }
 
-// Big-letter templates, in macro cells. Counters are rings round an empty
-// macro cell, which the small writing then fills, as in big square-Kufic
-// initials; hooks and lam-alif leave empty macro cells between their strokes.
-const RING3 = [[0, 0], [1, 0], [2, 0], [2, 1], [2, 2], [1, 2], [0, 2], [0, 1]]
-const WAW = { cells: [[0, 0], ...RING3.map(([a, b]) => [a, b + 1])], edges: [[0, 1], ...cycle(8).map(([x, y]) => [x + 1, y + 1])] }
-function bigGlyph(name) {
-  switch (name) {
-    case 'lamalif': return lamAlif(3)
-    case 'mim': return { cells: RING3, edges: cycle(8) }
-    case 'ha': return { cells: [[0, 0], [1, 0], [2, 0], [3, 0], [3, 1], [3, 2], [2, 2], [1, 2], [0, 2], [0, 1]], edges: cycle(10) }
-    case 'waw': return WAW
-    case 'fa': return { cells: [...WAW.cells, [1, 4]], edges: WAW.edges, dots: [9] }
-    case 'qaf': return { cells: [...WAW.cells, [0, 4], [1, 4]], edges: WAW.edges, dots: [9, 10] }
-    default: return GLYPHS.find(x => x.name === name)
+// Big letter, in macro cells (a across, b up). Single square letters (a
+// ring, a ring with a tail, a hook) read as Latin O, P, r, n, so the big
+// letter is a word fragment instead, built the way square Kufic builds one:
+// a long baseline with a tall stem at its right-hand end (where the writing
+// starts), and from right to left a few features with an empty column
+// between them: counters sitting on the baseline (a ring round an empty
+// macro cell that the small writing fills), shorter stems, teeth with a
+// dot above, plain stretches of baseline, and sometimes a final tail that
+// drops below the baseline and turns back under it.
+function bigWord(rnd, W, withDots) {
+  const cells = [], index = new Map(), edges = [], dots = []
+  const add = (a, b) => {
+    const k = `${a},${b}`
+    if (!index.has(k)) { index.set(k, cells.length); cells.push([a, b]) }
+    return index.get(k)
   }
+  const join = (p, q) => edges.push([add(...p), add(...q)])
+  for (let a = 0; a < W - 1; a++) join([a, 0], [a + 1, 0])
+  for (let b = 0; b < 3; b++) join([W - 1, b], [W - 1, b + 1])
+  let rings = 0
+  for (let a = W - 3; a >= 0;) {
+    const r = rnd()
+    if (a >= 2 && rings === 0 && r < 0.45) {
+      join([a, 0], [a, 1]); join([a, 1], [a, 2]); join([a, 2], [a - 1, 2])
+      join([a - 1, 2], [a - 2, 2]); join([a - 2, 2], [a - 2, 1]); join([a - 2, 1], [a - 2, 0])
+      rings++
+      a -= 4
+    } else if (r < 0.7) {
+      const h = rnd() < 0.5 ? 2 : 1
+      for (let b = 0; b < h; b++) join([a, b], [a, b + 1])
+      if (h === 1 && withDots && rnd() < 0.6) dots.push(add(a, 3))
+      a -= 2
+    } else {
+      a -= 1
+    }
+  }
+  // Final tail: down past the baseline and back under it.
+  if (rnd() < 0.5) { join([0, 0], [0, -1]); join([0, -1], [0, -2]); join([0, -2], [1, -2]); join([1, -2], [2, -2]) }
+  else if (withDots && rnd() < 0.5 && !index.has('1,1')) dots.push(add(1, -2))
+  const minB = Math.min(...cells.map(c => c[1]))
+  return { cells: cells.map(([a, b]) => [a, b - minB]), edges, dots }
 }
