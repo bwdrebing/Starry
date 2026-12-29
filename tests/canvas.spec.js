@@ -1272,6 +1272,30 @@ test.describe('layer graph editor', () => {
     expect(await canvasSnapshot(page)).toMatchSnapshot('stack-penrose-kufic-carved.png')
   })
 
+  test('4.8.8 — framed: Hankin inside, Celtic border tiles, gilt', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await pickPreset(page, 'frame-celtic')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-488-frame-celtic.png')
+  })
+
+  test('Penrose — Gothic arch frame, stone border with a rope twist', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Quasi-periodic: 5-fold (Penrose P3)')
+    await pickPreset(page, 'frame-gothic')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-penrose-frame-gothic.png')
+  })
+
+  test('4.8.8 — hexagon frame as the cut-paper frame', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await pickPreset(page, 'frame-hex-cut')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-488-frame-hex-cut.png')
+  })
+
   test('girih — Knotwork in the gaps between Hankin bands', async ({ page }) => {
     await page.goto('/')
     await waitForRender(page)

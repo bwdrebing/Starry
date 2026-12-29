@@ -15,6 +15,8 @@ import {
   buildCutRegion, boundaryEdges, FRAME_RATIOS, patchInradius, framePolygon,
   insetConvex, clipToConvex, closedPolyline,
 } from '../cutPaper.js'
+import { clipToPolygon, signedArea } from '../geom/index.js'
+import { insetShape } from '../ornament/reshape.js'
 import { tilingViewColors, tileFill, CELTIC_REGION_COLORS } from '../palette.js'
 import { subtile } from '../subtile.js'
 import { EMBELLISH_LAYERS } from './embellish.js'
@@ -257,16 +259,32 @@ export const faceOutlineLayer = {
 
 // ── Cut paper ───────────────────────────────────────────────────────────────
 
-// The strands as one solid region (see cutPaper.js). params: { width, frame }
+// The strands as one solid region (see cutPaper.js). params: { width, frame }.
+// Strands made from a Frame node's Inside are framed by that node instead
+// (its outline and border width; ctx.clip.border), which replaces the frame
+// settings here.
 export const cutPaperLayer = {
   id: 'cut-paper', input: 'strands', output: 'region',
-  run(s, p) {
+  run(s, p, ctx) {
     // Kufic: the ink is the paper (tile outlines minus the corridors).
     if (s.cutRegion) return s.cutRegion()
     const shapes = s.tiles.shapes
     const R = s.tiles.refLen
     const half = p.width * (s.cutUnit ?? R) / 2
     let lines = [...s.cutLines]
+    const border = ctx?.clip?.border
+    if (border) {
+      // The paper frame is the Frame node's border: a line placed so the cut
+      // band reaches from the outline in to the opening, never thinner than
+      // a strand.
+      const grow = Math.max(border.width, 2 * half) - half
+      const line = insetShape(border.outer, grow, R * 1e-3).sort((a, b) => signedArea(b) - signedArea(a))[0]
+      if (line) {
+        lines = [...clipToPolygon(lines, line), closedPolyline(line)]
+        // The paper reaches past the opening, out to the frame's outline.
+        return Object.assign(buildCutRegion(lines, half, { eps: R * 1e-4, outerHalfWidth: grow }), { clip: null })
+      }
+    }
     const frame = p.frame
     const grow = Math.max(frame.width * R, 2 * half) - half
     let outerHalfWidth = null

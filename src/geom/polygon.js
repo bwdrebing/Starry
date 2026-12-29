@@ -152,6 +152,61 @@ export function cleanFace(pts, eps) {
 
 // ── Clipping ────────────────────────────────────────────────────────────────
 
+// Every vertex of a closed loop moved d to the left of travel ([-dy, dx]:
+// inward for a loop wound with positive area, out from a hole wound the
+// other way), mitred at corners. No edge is dropped, so the result lines up
+// vertex for vertex with the loop; keep d small next to its edges.
+export function offsetLoop(pts, d) {
+  const n = pts.length
+  const nrm = (a, b) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1
+    return [-dy / l, dx / l]
+  }
+  return pts.map((p, i) => {
+    const n0 = nrm(pts[(i + n - 1) % n], p), n1 = nrm(p, pts[(i + 1) % n])
+    let mx = n0[0] + n1[0], my = n0[1] + n1[1]
+    const l = Math.hypot(mx, my)
+    if (l < 1e-9) return [p[0] + d * n1[0], p[1] + d * n1[1]]
+    mx /= l; my /= l
+    const k = d / Math.max(0.25, mx * n1[0] + my * n1[1])
+    return [p[0] + k * mx, p[1] + k * my]
+  })
+}
+
+// Clips polylines to the inside of any simple polygon (convex or not): each
+// segment is split where it crosses the outline and the pieces whose middle
+// is inside are kept. Returns segments [[a, b], …].
+export function clipToPolygon(polylines, poly) {
+  const n = poly.length
+  const out = []
+  for (const pl of polylines) {
+    for (let i = 0; i + 1 < pl.length; i++) {
+      const a = pl[i], b = pl[i + 1]
+      const dx = b[0] - a[0], dy = b[1] - a[1]
+      const ts = [0, 1]
+      for (let j = 0; j < n; j++) {
+        const p = poly[j], q = poly[(j + 1) % n]
+        const ex = q[0] - p[0], ey = q[1] - p[1]
+        const den = dx * ey - dy * ex
+        if (Math.abs(den) < 1e-12) continue
+        const t = ((p[0] - a[0]) * ey - (p[1] - a[1]) * ex) / den
+        const u = ((p[0] - a[0]) * dy - (p[1] - a[1]) * dx) / den
+        if (t > 0 && t < 1 && u >= 0 && u <= 1) ts.push(t)
+      }
+      ts.sort((x, y) => x - y)
+      for (let k = 0; k + 1 < ts.length; k++) {
+        const t0 = ts[k], t1 = ts[k + 1]
+        if (t1 - t0 < 1e-9) continue
+        const tm = (t0 + t1) / 2
+        if (pointInPolygon([a[0] + tm * dx, a[1] + tm * dy], poly)) {
+          out.push([[a[0] + t0 * dx, a[1] + t0 * dy], [a[0] + t1 * dx, a[1] + t1 * dy]])
+        }
+      }
+    }
+  }
+  return out
+}
+
 // Clips polylines to the inside of a convex polygon with positive signed area
 // (Cyrus–Beck per segment). Returns segments [[a, b], …].
 export function clipToConvex(polylines, poly) {

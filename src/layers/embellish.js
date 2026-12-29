@@ -65,7 +65,7 @@ export const bevelLayer = {
     const flip = profile === 'raised' ? -1 : 1
     return {
       refLen: R,
-      bases: p.base === false ? [] : rims.map(f => f.pts),
+      bases: p.base === false ? [] : rims.map(f => loop(f.pts, f.hole)),
       ridges: ridges.flatMap(bandFacets),
       rims: faceRim(rims, { width: (p.width ?? 0.07) * R, eps: R * 1e-3 })
         .map(r => flip > 0 ? r : { ...r, normal: [-r.normal[0], -r.normal[1]] }),
@@ -87,7 +87,7 @@ export const bevelLayer = {
       })
     }
     if (v.bases.length) {
-      ops.push(fillOp(v.bases.map(pts => loop(pts)), { color: BASE[finish], exportColor: BASE[finish] }, { group: 'finish' }))
+      ops.push(fillOp(v.bases, { color: BASE[finish], exportColor: BASE[finish] }, { group: 'finish' }))
     }
     if (v.rims.length) {
       ops.push({

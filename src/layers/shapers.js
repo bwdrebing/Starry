@@ -1,9 +1,9 @@
 // Reshape, Stroke and Frame: make shapes out of shapes, lines and tilings.
 
-import { dist, pointInPolygon, signedArea } from '../geom/index.js'
+import { dist, offsetLoop, pointInPolygon, signedArea } from '../geom/index.js'
 import { patchInradius } from '../cutPaper.js'
 import { acanthus } from '../ornament/acanthus.js'
-import { frameOutline } from '../ornament/frames.js'
+import { borderCells, frameOutline } from '../ornament/frames.js'
 import { insetShape, roundShape } from '../ornament/reshape.js'
 import { along, heading, middleOf, polar, turnBy } from '../ornament/path.js'
 import { itemsOf } from './items.js'
@@ -102,7 +102,9 @@ export const strokeLayer = {
 
 // ── Frame ───────────────────────────────────────────────────────────────────
 
-export const FRAME_SHAPES = [['circle', 'Circle'], ['rect', 'Box'], ['arch', 'Arch'], ['steps', 'Steps']]
+export const FRAME_SHAPES = [
+  ['circle', 'Circle'], ['oval', 'Oval'], ['rect', 'Rectangle'], ['polygon', 'Polygon'], ['arch', 'Gothic arch'], ['steps', 'Steps'],
+]
 
 // Whether segments ab and cd cross.
 function cross(a, b, c, d) {
@@ -116,7 +118,8 @@ function touches(pts, outline) {
     cross(a, pts[(i + 1) % pts.length], c, outline[(j + 1) % outline.length])))
 }
 
-// params: { shape, size, aspect, steps, width }. size is a share of what fits
+// params: { shape, size, ratio, portrait (rect / oval), sides, pointUp
+// (polygon), aspect (arch / steps), steps, width }. size is a share of what fits
 // the screen as the graph opens, and the patch. The tiles keep their own outlines; the clip does the cutting.
 export const frameLayer = {
   id: 'frame', input: 'tiles', output: 'tiles',
@@ -129,12 +132,28 @@ export const frameLayer = {
     while (!(inner = by(width))) width *= 0.8
     const middle = by(width / 2)
     const out = makeTiles(tiles.shapes.filter(s => s[0]?.length >= 3 && touches(s[0], inner)), { refLen: R, depth: tiles.depth })
-    out.clip = [loop(inner)]
+    // The opening clips everything read from Inside. border rides along with
+    // it so cut paper further down can use this frame as its paper frame.
+    out.clip = Object.assign([loop(inner)], { border: { outer, inner, width } })
     out.ports = {
       edges: () => tileEdgeStrands(out),
-      border: () => Object.assign(makeFaces([{
-        ...face(outer), p: [0, 0], hole: [...inner].reverse(), spine: [...middle, middle[0]], halfWidth: width / 2,
-      }], { refLen: R, kind: 'frame' }), { clip: null }),
+      // left / right: the spine's side lines (inner, outer), so a bevel can
+      // shade the border as a ridge and band patterns run along it.
+      border: () => {
+        const close = l => [...l, l[0]]
+        return Object.assign(makeFaces([{
+          ...face(outer), p: [0, 0], hole: [...inner].reverse(), spine: close(middle), halfWidth: width / 2,
+          left: close(offsetLoop(middle, width / 2)), right: close(offsetLoop(middle, -width / 2)),
+        }], { refLen: R, kind: 'frame' }), { clip: null })
+      },
+      // The border as a row of tiles, about Cells border widths long, so a
+      // motif or embellishment can run round the frame. Clipped to the band.
+      cells: () => {
+        const cells = borderCells(outer, inner, middle, width * (p.cells ?? 1), width)
+        const t = makeTiles(cells.map(c => [c, { frame: true }]), { depth: tiles.depth + 1 })
+        t.clip = [loop(outer, [...inner].reverse())]
+        return t
+      },
     }
     return out
   },
