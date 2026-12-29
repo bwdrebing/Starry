@@ -109,25 +109,39 @@ export default function StarryCanvas() {
     let animId
     let stars = []
     let shootingStars = []
+    let background = null
 
+    // The sky's three full-screen gradients are drawn once per size into an
+    // offscreen canvas and copied each frame. Drawing them every frame kept
+    // the main thread busy all the time (about a whole frame's budget on a
+    // throttled CPU), which made every other change, like adding a layer
+    // node, feel frozen.
     function init() {
       canvas.width = window.innerWidth
       canvas.height = window.innerHeight
       const W = canvas.width
       const H = canvas.height
+      background = document.createElement('canvas')
+      background.width = W
+      background.height = H
+      drawBackground(background.getContext('2d'), W, H)
       stars = Array.from({ length: 300 }, () => new Star(W, H))
       shootingStars = Array.from({ length: 5 }, () => new ShootingStar(W, H, true))
     }
 
+    // Twinkling is slow, so 30 frames a second is plenty; each frame
+    // advances two 60 Hz steps so the stars keep their old speed.
+    const FRAME_MS = 1000 / 30
     let t = 0
-    function animate() {
+    let last = -Infinity
+    function animate(now = performance.now()) {
       animId = requestAnimationFrame(animate)
-      const W = canvas.width
-      const H = canvas.height
-      drawBackground(ctx, W, H)
-      t++
+      if (now - last < FRAME_MS - 2) return
+      last = now
+      ctx.drawImage(background, 0, 0)
+      t += 2
       for (const s of stars) { s.update(t); s.draw(ctx) }
-      for (const ss of shootingStars) { ss.update(); ss.draw(ctx) }
+      for (const ss of shootingStars) { ss.update(); ss.update(); ss.draw(ctx) }
     }
 
     function onResize() {

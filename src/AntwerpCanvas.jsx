@@ -324,7 +324,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     })
   }, [])
 
-  const draw = useCallback(() => {
+  const drawNow = useCallback(() => {
     const canvas = canvasRef.current
     if (!canvas) return
     const ctx = canvas.getContext('2d')
@@ -643,6 +643,20 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     if (shapesRef.current.length > 0) canvas.dataset.rendered = '1'
   }, [celticOpts, hankinExtra, getCutContours, currentStack])
 
+  // Every prop change, pointer move and effect asks for a redraw, and one UI
+  // action can fire several (adding a graph node changed the graph, the
+  // selection and the reveal: three full draws). Coalesce them into one draw
+  // on the next animation frame.
+  const drawPendingRef = useRef(0)
+  const draw = useCallback(() => {
+    if (drawPendingRef.current) return
+    drawPendingRef.current = requestAnimationFrame(() => {
+      drawPendingRef.current = 0
+      drawNow()
+    })
+  }, [drawNow])
+  useEffect(() => () => cancelAnimationFrame(drawPendingRef.current), [])
+
   // Keep refs in sync and redraw when display props change
   useEffect(() => {
     modeRef.current = mode
@@ -677,7 +691,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     celticGapRef.current = celticGap
     edgeOptsRef.current = { k: edgePoints, seed: edgeSeed, style: edgeStyle, width: edgeWidth, weave: edgeWeave }
     knotOptsRef.current = knotOpts
-    kuficOptsRef.current = { k: kuficCells, frame: kuficFrame, symmetric: kuficSymmetric, straight: kuficStraight, seed: kuficSeed, vary: kuficVary, global: kuficGlobal, ink: kuficInk, outline: kuficOutline, outlineWidth: kuficOutlineWidth, style: kuficStyle, dots: kuficDots, big: kuficBig }
+    kuficOptsRef.current = { k: kuficCells, frame: kuficFrame, symmetric: kuficSymmetric, straight: kuficStraight, seed: kuficSeed, vary: kuficVary, global: kuficGlobal, ink: kuficInk, outline: kuficOutline, outlineWidth: kuficOutlineWidth, style: kuficStyle, dots: kuficDots, big: kuficBig, join: kuficJoin }
     extrasRef.current = { starFill, laceria, hideTiling, showAmbo, thetaBySides, regionFill }
     onSideCountsRef.current = onSideCounts
     cutPaperRef.current = cutPaper
@@ -702,11 +716,11 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     let animId
     function animate() {
       animId = requestAnimationFrame(animate)
-      draw()
+      drawNow()
     }
     animId = requestAnimationFrame(animate)
     return () => cancelAnimationFrame(animId)
-  }, [parquetDirection, draw])
+  }, [parquetDirection, drawNow])
 
   useEffect(() => {
     onTileClickRef.current = onTileClick
