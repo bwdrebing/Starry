@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { generateGirih } from './girih.js'
 import { getArabesqueGeometry, getArabesqueCutContours, arabesquePaint, symmetryGroup } from './arabesque.js'
-import { pointInPolygon, signedArea } from './geom/index.js'
+import { pointInPolygon, signedArea, distToBoundary } from './geom/index.js'
 import { makeTiles } from './layers/types.js'
 import { arabesqueStrands } from './layers/arabesqueLayer.js'
 
@@ -23,7 +23,8 @@ describe('arabesque fill', () => {
     const [g] = getArabesqueGeometry([kite], {})
     expect(g.spines.length).toBeGreaterThan(10)
     let n = 0
-    for (const sp of g.spines) for (const p of sp) { expect(pointInPolygon(p, g.verts)).toBe(true); n++ }
+    // (roots start exactly on the edge midpoints)
+    for (const sp of g.spines) for (const p of sp) { expect(pointInPolygon(p, g.verts) || distToBoundary(p, g.verts) < 1e-6).toBe(true); n++ }
     expect(n).toBeGreaterThan(150)
     // Mirror x → −x: every stem point has a twin.
     const pts = g.centre.flat()

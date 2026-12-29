@@ -419,7 +419,11 @@ tapering width, not stroked lines.
   packing, so smaller scrolls nest inside bigger ones' sweeps.
 - **Forks** — a new scroll's stem forks off the nearest existing stem with a
   cubic tangent at both ends (smooth S or C joins). A tree's first scroll
-  grows in from the tile edge (anchors the ink for cut paper); floating
+  grows in from the nearest unused **edge midpoint** (anchors the ink for cut
+  paper); after packing, every midpoint no root reached gets a stem that
+  merges into the nearest stem. All of them leave along the inward normal at
+  width `hwEdge`, so stems meet the neighbouring tile's and run straight on
+  across every shared edge (edges shorter than 1.5 W get none). Floating
   flowers are tied to the nearest stem.
 - **Interlace** — next to a mirror axis a scroll prefers forking off the far
   side, so it crosses its twin; circles may overlap their mirror image.

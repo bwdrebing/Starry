@@ -168,6 +168,19 @@ function buildArabesque(local, o, W, seedKey) {
   for (const [x, y] of local) R = Math.max(R, Math.hypot(x, y))
 
   const stems = [], ornaments = []
+  const mids = [], midUsed = []
+  {
+    const area = signedArea(local)
+    for (let i = 0; i < local.length; i++) {
+      const a = local[i], b = local[(i + 1) % local.length]
+      const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1
+      // inward normal from the winding
+      const n = area > 0 ? [-dy / L, dx / L] : [dy / L, -dx / L]
+      // Edges too short for a stem (flat corners of conformed tiles) get none.
+      if (L > W * 1.5) { mids.push({ p: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], n }); midUsed.push(false) }
+    }
+  }
+  const hwEdge = hw0 * 1.1
   const samples = new Grid(W * 1.5)          // every stem sample: { x, y, hw, stem }
   const reachMax = rhoMax + gap
 
@@ -295,7 +308,8 @@ function buildArabesque(local, o, W, seedKey) {
     }
     const fk = forkFor(c, rho)
     let lead = null, phi0, s, anchor = null
-    if (fk) {
+    if (fk || !mids.length) {
+      if (!fk) return
       phi0 = ang(c, fk.F)
       const E0 = [c[0] + Math.cos(phi0) * rho, c[1] + Math.sin(phi0) * rho]
       const sgn = (fk.T[0] * (E0[0] - fk.F[0]) + fk.T[1] * (E0[1] - fk.F[1])) >= 0 ? 1 : -1
@@ -317,8 +331,9 @@ function buildArabesque(local, o, W, seedKey) {
     if (anchor) {
       const E = sc.pts[0]
       const Ta = phi0 + s * Math.PI / 2
-      const P = [anchor.p[0] + anchor.n[0] * hw0 * 0.02, anchor.p[1] + anchor.n[1] * hw0 * 0.02]
-      lead = bez(P, anchor.n, E, [Math.cos(Ta), Math.sin(Ta)], hw * 1.1, sc.hws[0], 0.5)
+      const P = anchor.p
+      lead = bez(P, anchor.n, E, [Math.cos(Ta), Math.sin(Ta)], hwEdge, sc.hws[0], 0.5)
+      markMids(P)
     } else if (fk) {
       const E = sc.pts[0]
       const Ta = phi0 + s * Math.PI / 2
@@ -337,20 +352,22 @@ function buildArabesque(local, o, W, seedKey) {
     }
   }
   // Nearest point on the tile outline, with the inward normal there.
+  // Roots start at edge midpoints, which the neighbouring tile shares: every
+  // midpoint gets a stem leaving along the inward normal at the same width,
+  // so stems run straight on from tile to tile.
   function nearestEdgePoint(c) {
     let best = null
-    const area = signedArea(local)
-    for (let i = 0; i < local.length; i++) {
-      const a = local[i], b = local[(i + 1) % local.length]
-      const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1
-      const t = Math.max(0.15, Math.min(0.85, ((c[0] - a[0]) * dx + (c[1] - a[1]) * dy) / (L * L)))
-      const p = [a[0] + dx * t, a[1] + dy * t]
-      const d = Math.hypot(c[0] - p[0], c[1] - p[1])
-      // inward normal from the winding
-      const n = area > 0 ? [-dy / L, dx / L] : [dy / L, -dx / L]
-      if (!best || d < best.d) best = { p, n, d }
+    for (let i = 0; i < mids.length; i++) {
+      const d = Math.hypot(c[0] - mids[i].p[0], c[1] - mids[i].p[1]) + (midUsed[i] ? R * 4 : 0)
+      if (!best || d < best.d) best = { ...mids[i], i, d }
     }
     return best
+  }
+  function markMids(P) {
+    for (const m of group) {
+      const q = apply(m, P)
+      for (let i = 0; i < mids.length; i++) if (Math.hypot(q[0] - mids[i].p[0], q[1] - mids[i].p[1]) < hw0 * 0.3) midUsed[i] = true
+    }
   }
   function withIndex(st) {
     st.index = new Map(st.pts.map((p, j) => [`${p[0]},${p[1]}`, j]))
@@ -426,10 +443,46 @@ function buildArabesque(local, o, W, seedKey) {
     }
   }
 
+  // Edge midpoints no root reached: a stem from each joins the nearest stem,
+  // merging along it, so the neighbouring tile's stem has one to meet.
+  for (let i = 0; i < mids.length; i++) {
+    if (midUsed[i]) continue
+    const { p: P, n } = mids[i]
+    let best = null
+    samples.near(P[0], P[1], R, s2 => {
+      if (s2.stem < 0) return
+      const st = stems[s2.stem]
+      if (!st || st.end === 'flower' || st.end === 'join') return
+      const j = st.index.get(`${s2.x},${s2.y}`)
+      if (j == null || j < 2 || j > st.pts.length - 4) return
+      const v = [s2.x - P[0], s2.y - P[1]]
+      const d = Math.hypot(v[0], v[1])
+      if (d < W) return
+      // Prefer targets ahead (along the inward normal) and stems already thick.
+      const sc = d * (1.6 - (n[0] * v[0] + n[1] * v[1]) / d * 0.6)
+      if (!best || sc < best.sc) best = { sc, st, j }
+    })
+    markMids(P)
+    if (!best) continue
+    const { st, j } = best
+    const F = st.pts[j], a0 = st.pts[j - 1], a1 = st.pts[j + 1]
+    const tl = Math.hypot(a1[0] - a0[0], a1[1] - a0[1]) || 1
+    let T = [(a1[0] - a0[0]) / tl, (a1[1] - a0[1]) / tl]
+    if (T[0] * (F[0] - P[0]) + T[1] * (F[1] - P[1]) < 0) T = [-T[0], -T[1]]
+    const b = bez(P, n, F, T, hwEdge, st.hw[j], 0.5)
+    const f = fam++, seen = []
+    for (const m of group) {
+      const Pm = apply(m, P)
+      if (seen.some(q => Math.hypot(q[0] - Pm[0], q[1] - Pm[1]) < hw0 * 0.3)) continue
+      seen.push(Pm)
+      addStem(withIndex({ pts: b.pts.map(q => apply(m, q)), hw: b.hws, fam: f, m, pc: parentOf(apply(m, F)), anchored: true, lead: b.pts.length, end: 'join', noFork: true }))
+    }
+  }
+
   // Stem ends: one choice per orbit so images match.
   const endKind = new Map()
   for (const st of stems) {
-    if (st.end === 'flower') { st.endKind = 'none'; continue }
+    if (st.end === 'flower' || st.end === 'join') { st.endKind = 'none'; continue }
     if (!endKind.has(st.fam)) {
       const r = rng()
       endKind.set(st.fam, r < o.leaves * 0.45 ? 'leaf' : r < o.leaves * 0.8 ? 'bud' : 'dot')
