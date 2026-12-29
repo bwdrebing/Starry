@@ -357,7 +357,7 @@ function classKey(local) {
 // (kuficScript.js) in ink on a ground fill.
 function optionsKey(o, s) {
   return [s.toFixed(6), o.frame ? 1 : 0, o.symmetric ? 1 : 0, o.straight, o.seed, o.vary ? 1 : 0, o.global ? 1 : 0,
-    o.style === 'script' ? 's' : 'm', o.dots ?? 'ink', o.words === false ? 0 : 1, o.rows === false ? 0 : 1, o.big === false ? 0 : 1].join('|')
+    o.style === 'script' ? 's' : 'm', o.dots ?? 'ink', o.words === false ? 0 : 1, o.rows === false ? 0 : 1, o.big === false ? 0 : 1, o.join ? 1 : 0].join('|')
 }
 
 const isScript = o => o.style === 'script'
@@ -407,7 +407,7 @@ function buildTile(vertices, o, s) {
       const w = writeScript(lat.cells, rnd, {
         group, ox: lat.ox, oy: lat.oy, straight: o.straight,
         dots: o.dots !== 'off', words: o.words !== false, ties: !!o.frame,
-        rows: o.rows !== false, big: o.big !== false,
+        rows: o.rows !== false, big: o.big !== false, join: !!o.join,
       })
       edges = w.edges; ties = w.ties
       bigLinks = w.bigLinks.map(([a, b]) => [lat.cells.get(a).p, lat.cells.get(b).p])

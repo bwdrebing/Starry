@@ -83,6 +83,7 @@ export const LAYER_UI = {
       { key: 'frame', label: 'Frame', type: 'toggle', default: true },
       { key: 'dots', label: 'Dots', type: 'select', options: [['off', 'Off'], ['ink', 'Ink'], ['colour', 'Red']], default: 'ink', when: p => p.style === 'script' },
       { key: 'big', label: 'Big letter', type: 'toggle', default: true, when: p => p.style === 'script' },
+      { key: 'join', label: 'Join for cutting', type: 'toggle', default: false, when: p => p.style === 'script' },
       { key: 'symmetric', label: 'Symmetric', type: 'toggle', default: true },
       { key: 'vary', label: 'Vary', type: 'toggle', default: false },
       { key: 'global', label: 'Global grid', type: 'toggle', default: false },

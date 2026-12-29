@@ -13,7 +13,7 @@ describe('Kufic script', () => {
   it('holds together for cut paper: every non-dot cell reaches the outer baseline', () => {
     for (const n of [8, 14, 22]) for (let seed = 1; seed <= 6; seed++) {
       const cells = grid(n)
-      const w = writeScript(cells, mulberry32(seed), { ties: true, dots: true, big: true })
+      const w = writeScript(cells, mulberry32(seed), { ties: true, dots: true, big: true, join: true })
       const parent = new Map([...cells.keys()].map(k => [k, k]))
       const find = k => { while (parent.get(k) !== k) k = parent.get(k); return k }
       const unite = (a, b) => parent.set(find(a), find(b))

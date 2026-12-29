@@ -195,6 +195,7 @@ export default function App() {
   const [kuficOutlineWidth, setKuficOutlineWidth] = useState(0.5) // band width in cells
   const [kuficStyle, setKuficStyle] = useState('maze')       // 'maze' | 'script' (letter-like writing)
   const [kuficDots, setKuficDots] = useState('ink')          // script dots: 'off' | 'ink' | 'colour'
+  const [kuficJoin, setKuficJoin] = useState(false)          // script: extra joins so the cut sheet holds together
   const [kuficBig, setKuficBig] = useState(true)             // script: one big letter on large tiles
   // Knotwork fill: a Celtic knot in every tile (src/knotFill.js).
   const [knotOpts, setKnotOpts] = useState({ ...KNOT_DEFAULTS })
@@ -552,6 +553,7 @@ export default function App() {
           kuficStyle={kuficStyle}
           kuficDots={kuficDots}
           kuficBig={kuficBig}
+          kuficJoin={kuficJoin}
           knotOpts={knotOpts}
           starFill={starFill && !isRosette}
           laceria={laceria}
@@ -785,6 +787,17 @@ export default function App() {
                               className={`toggle-switch${kuficBig ? ' on' : ''}`}
                               onClick={() => setKuficBig(v => !v)}
                               aria-label="One letter drawn large in the middle of tiles big enough for it" title="One letter drawn large in the middle of tiles big enough for it">
+                              <span className="toggle-knob" />
+                            </button>
+                          </div>
+                        </div>
+                        <div className="prop-row">
+                          <span className="prop-label">Join</span>
+                          <div className="prop-control">
+                            <button id="kufic-join-toggle"
+                              className={`toggle-switch${kuficJoin ? ' on' : ''}`}
+                              onClick={() => setKuficJoin(v => !v)}
+                              aria-label="Extra joins so every piece of writing holds together when cut from paper" title="Extra joins so every piece of writing holds together when cut from paper">
                               <span className="toggle-knob" />
                             </button>
                           </div>
@@ -1544,9 +1557,11 @@ export default function App() {
                       <div className="empty-hint">Kufic cuts the ink as paper; the {kuficStyle === 'script' ? 'ground is' : 'corridors are'} the holes</div>
                     )}
                     {cutPaper && isKufic && showMotif && kuficStyle === 'script' && (
-                      <div className="empty-hint">{kuficFrame
-                        ? 'Every stroke is tied to the frame; dots are cut out as square holes'
-                        : 'Turn Frame on to cut one sheet: without it each tile\'s writing comes out loose'}</div>
+                      <div className="empty-hint">{!kuficFrame
+                        ? 'Turn Frame on to cut one sheet: without it each tile\'s writing comes out loose'
+                        : kuficJoin
+                          ? 'Every stroke is tied to the frame; dots are cut out as square holes'
+                          : 'Turn Join on so rows and the big letter don\'t fall out; dots are cut out as square holes'}</div>
                     )}
                     {cutPaper && !(isKufic && showMotif) && (
                       <>

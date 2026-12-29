@@ -13,7 +13,7 @@
 import { makeStrands } from './types.js'
 import { getKuficGeometry, getKuficCutInput, getKuficCutContours, kuficPaint, kuficInkFor } from '../kufic.js'
 
-// params: { style, k, frame, symmetric, straight, seed, vary, global, ink, outline, outlineWidth, dots, big }
+// params: { style, k, frame, symmetric, straight, seed, vary, global, ink, outline, outlineWidth, dots, big, join }
 export function kuficStrands(tiles, p) {
   const shapes = tiles.shapes
   const geom = getKuficGeometry(shapes, p)

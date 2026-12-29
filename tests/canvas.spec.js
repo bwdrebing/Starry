@@ -1124,6 +1124,19 @@ test.describe('kufic labyrinth', () => {
     await page.waitForTimeout(200)
     expect(await canvasSnapshot(page)).toMatchSnapshot('kufic-penrose-script-cut.png')
   })
+
+  test('square — script joined for cutting, big letter, cut paper', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await kufic(page, '1-Uniform: 4⁴ — Square')
+    await page.locator('#kufic-style-script').click()
+    await setRange(page, '#kufic-cells-slider', 22)
+    await page.locator('#kufic-join-toggle').click()
+    await openTab(page, 2)
+    await page.locator('#render-cut').click()
+    await page.waitForTimeout(300)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('kufic-square-script-join-cut.png')
+  })
 })
 
 // ── Knotwork fill ───────────────────────────────────────────────────────────

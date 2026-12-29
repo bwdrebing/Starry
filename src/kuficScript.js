@@ -414,14 +414,15 @@ export function writeScript(cells, rnd, opts = {}) {
     if (join) addEdge(join[0], join[1])
   }
 
-  // ── 5. Hold together: every piece of ink that isn't a dot reaches a
+  // ── 5. Hold together (opts.join, off by default: the extra joins cost
+  // the writing its loose, wordy look): every piece of ink that isn't a dot reaches a
   // baseline, so a cut-paper sheet has no loose pieces (the big letter and
   // the writing inside its counters would otherwise float). Pieces are joined
   // Kruskal-style across a slit to a neighbouring piece, stroke ends first;
   // the outer baseline's words (tied to the frame) count as one anchor, so
   // word breaks stay; the inner rows must link to something like any piece. ──
   const bigLinks = []
-  {
+  if (opts.join) {
     const blockOf = new Map()
     if (big) big.blocks.forEach((b, i) => { for (const k of b) blockOf.set(k, i) })
     const parent = new Map()
