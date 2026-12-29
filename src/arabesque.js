@@ -70,8 +70,25 @@ function vertexCentroid(v) {
   return [x / v.length, y / v.length]
 }
 
-function classKey(local) {
-  return local.map(([x, y]) => `${Math.round(x * 20)},${Math.round(y * 20)}`).sort().join(';')
+// The tile turned so one of its edges lies along +x, listed from that edge's
+// start: of all edges, the one giving the smallest key. Returns the turned
+// outline, its key and the turn back (cos, sin).
+function canonicalFrame(local) {
+  const n = local.length
+  let best = null
+  for (let i = 0; i < n; i++) {
+    const a = local[i], b = local[(i + 1) % n]
+    const ang = Math.atan2(b[1] - a[1], b[0] - a[0])
+    const cs = Math.cos(ang), sn = Math.sin(ang)
+    const pts = []
+    for (let k = 0; k < n; k++) {
+      const [x, y] = local[(i + k) % n]
+      pts.push([cs * x + sn * y, -sn * x + cs * y])
+    }
+    const key = pts.map(([x, y]) => `${Math.round(x * 20)},${Math.round(y * 20)}`).join(';')
+    if (!best || key < best.key) best = { pts, key, cos: cs, sin: sn }
+  }
+  return best
 }
 
 // Signed distance to the polygon outline: positive inside.
@@ -129,19 +146,27 @@ const det = m => m[0] * m[3] - m[1] * m[2]
 
 class Grid {
   constructor(cell) { this.cell = cell; this.map = new Map() }
-  key(x, y) { return `${Math.floor(x / this.cell)},${Math.floor(y / this.cell)}` }
+  // Numeric keys (string keys made most of the garbage while packing).
+  key(x, y) { return (Math.floor(x / this.cell) + 32768) * 65536 + Math.floor(y / this.cell) + 32768 }
   add(s) {
     const k = this.key(s.x, s.y)
     let b = this.map.get(k)
     if (!b) { b = []; this.map.set(k, b) }
     b.push(s)
   }
+  // Drops entries for good (dead candidates), so later queries skip them.
+  prune(dead) {
+    for (const [k, b] of this.map) {
+      const keep = b.filter(s => !dead(s))
+      if (keep.length) this.map.set(k, keep); else this.map.delete(k)
+    }
+  }
   near(x, y, r, fn) {
     const c = this.cell
     const x0 = Math.floor((x - r) / c), x1 = Math.floor((x + r) / c)
     const y0 = Math.floor((y - r) / c), y1 = Math.floor((y + r) / c)
     for (let i = x0; i <= x1; i++) for (let j = y0; j <= y1; j++) {
-      const b = this.map.get(`${i},${j}`)
+      const b = this.map.get((i + 32768) * 65536 + j + 32768)
       if (b) for (const s of b) fn(s)
     }
   }
@@ -192,12 +217,17 @@ function buildArabesque(local, o, W, seedKey) {
     const e = edgeDist([x, y], local) - margin
     if (e > rhoMin) { const c = { x, y, e, d: e }; cand.push(c); cgrid.add(c) }
   }
+  // A candidate whose clearance drops under rhoMin can never be picked:
+  // every so often they are pruned, so packing gets cheaper as it fills.
+  let occupied = 0
   const occupy = (p, r, stem) => {
     samples.add({ x: p[0], y: p[1], hw: r, stem })
     cgrid.near(p[0], p[1], reachMax, c => {
-      const d = Math.hypot(c.x - p[0], c.y - p[1]) - r - gap * 0.5
-      if (d < c.d) c.d = d
+      const dx = c.x - p[0], dy = c.y - p[1], lim = c.d + r + gap * 0.5
+      if (lim <= 0 || dx * dx + dy * dy >= lim * lim) return
+      c.d = Math.hypot(dx, dy) - r - gap * 0.5
     })
+    if (++occupied % 400 === 0) cgrid.prune(c => c.d < rhoMin)
   }
   const addStem = st => {
     st.id = stems.length
@@ -387,6 +417,11 @@ function buildArabesque(local, o, W, seedKey) {
   const maxHubs = group.length > 2 ? 1 + Math.floor(group.length / 6) : 2
   for (let guard = 0; guard < 600; guard++) {
     let best = null
+    if (guard % 16 === 0) {
+      let k = 0
+      for (const cc of cand) if (cc.d >= rhoMin) cand[k++] = cc
+      cand.length = k
+    }
     for (const cc of cand) {
       if (cc.d < rhoMin) continue
       const v = Math.min(cc.d, rhoMax)
@@ -504,8 +539,13 @@ function buildArabesque(local, o, W, seedKey) {
       let ok = true
       occ.near(q[0], q[1], r + W * 1.5, s2 => {
         if (!ok) return
-        if (base && s2.tag === -1 && Math.hypot(s2.x - base[0], s2.y - base[1]) < baseR) return
-        if (Math.hypot(s2.x - q[0], s2.y - q[1]) < s2.hw + r + lgap) ok = false
+        const dx = s2.x - q[0], dy = s2.y - q[1], lim = s2.hw + r + lgap
+        if (dx * dx + dy * dy >= lim * lim) return
+        if (base && s2.tag === -1) {
+          const bx = s2.x - base[0], by = s2.y - base[1]
+          if (bx * bx + by * by < baseR * baseR) return
+        }
+        ok = false
       })
       return ok && edgeDist(q, local) - margin * 0.5 >= r
     }
@@ -1001,8 +1041,11 @@ function optionsKey(o, W) {
 
 function buildTile(vertices, o, W, clear = 0, grow = 0) {
   const c = vertexCentroid(vertices)
-  const local = vertices.map(([x, y]) => [x - c[0], y - c[1]])
-  const ck = `${classKey(local)}|${clear.toFixed(3)}`
+  // Congruent tiles share a design whatever their rotation (Penrose rhombs
+  // come in 10 orientations): the design is built in a canonical frame and
+  // turned into place.
+  const { pts: local, key: shapeKey, cos, sin } = canonicalFrame(vertices.map(([x, y]) => [x - c[0], y - c[1]]))
+  const ck = `${shapeKey}|${clear.toFixed(3)}`
   // Vary picks one of a few designs per tile class, so a big patch costs
   // VARIANTS designs per class instead of one per tile.
   const key = o.vary ? `${ck}@${hashString(`${Math.round(c[0] * 2)},${Math.round(c[1] * 2)}`) % VARIANTS}` : ck
@@ -1016,7 +1059,7 @@ function buildTile(vertices, o, W, clear = 0, grow = 0) {
     d.cutShapes = () => tileShapes(design, oo, W, key, -W * 0.02)
     classCache.designs.set(key, d)
   }
-  const tr = l => l.map(([x, y]) => [x + c[0], y + c[1]])
+  const tr = l => l.map(([x, y]) => [cos * x - sin * y + c[0], sin * x + cos * y + c[1]])
   let sp = null, ce = null
   const margin = (o.margin + clear / W) * W
   return {
@@ -1035,7 +1078,7 @@ function buildTile(vertices, o, W, clear = 0, grow = 0) {
 
 export function getArabesqueGeometry(shapes, opts) {
   const o = withDefaults(opts)
-  const W = referenceEdgeLength(shapes) * o.width
+  const W = arabesqueWidth(shapes, o)
   const key = optionsKey(o, W)
   if (classCache.key !== key) classCache = { key, designs: new Map() }
   const out = []
@@ -1064,7 +1107,7 @@ function inkColour(o, shape) {
 // Chrome slows down badly on one canvas path with hundreds of thousands of
 // closed subpaths, so big patches fill in batches. The ink is opaque and one
 // colour per op, so batches overlap exactly like one nonzero fill.
-const CHUNK_PATHS = 500
+const CHUNK_PATHS = 120
 function chunks(paths) {
   if (paths.length <= CHUNK_PATHS) return [paths]
   const out = []
@@ -1122,8 +1165,13 @@ export function getArabesqueSVG(shapes, opts, scale = 1) {
   return '\n' + renderSVG(arabesquePaint(shapes, opts), scale)
 }
 
+// Scroll spacing W: a fraction of the tile edge, but never under MIN_W canvas
+// pixels. Small tiles (4.8.8 at the default scale has 23 px edges) would
+// otherwise pack thousands of sub-pixel leaves per tile: a mush that took
+// seconds to build and draw.
+const MIN_W = 3
 export function arabesqueWidth(shapes, opts) {
-  return referenceEdgeLength(shapes) * withDefaults(opts).width
+  return Math.max(MIN_W, referenceEdgeLength(shapes) * withDefaults(opts).width)
 }
 
 // Cut paper: closed contours (nonzero) of the paper left when the ground is

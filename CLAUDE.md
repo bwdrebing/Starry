@@ -432,13 +432,22 @@ tapering width, not stroked lines.
   It reads as a knot but the stems are open trees.
 - **Leaves** — placed on one stem per orbit and copied to its images; stem
   ends are a dot, a trefoil bud or a leaf.
-- **Caching / perf** — designs are cached per tile class (translates) and
-  stamped; *Vary* picks one of `VARIANTS` (5) designs per class by hashing
-  the centroid, so a big patch costs at most 5 designs per class. Outlines
-  are simplified (`simplifyPolyline`, tolerance `max(W·0.02, 0.25 px)`), and
-  `spines` / `centre` are translated lazily. Paint fills ink in batches of
-  500 paths: Chrome took ~3 s for one canvas path with ~650 k closed
-  subpaths (4.8.8 at the default scale), ~0.1 s batched.
+- **Caching / perf** — designs are cached per congruent tile class, rotations
+  included (`canonicalFrame` turns each tile so its smallest-key edge lies
+  along +x; Penrose's 10 rhomb orientations share one design) and stamped
+  with a rotation + translation; *Vary* picks one of `VARIANTS` (5) designs
+  per class by hashing the centroid. Packing prunes candidates whose
+  clearance fell under rhoMin (they can never be picked) and tests distances
+  squared first; `Grid` uses numeric keys. Keeping candidates in one
+  fundamental domain of the symmetry was tried and dropped: the full set
+  re-picks near-images of placed orbits, which is where much of the density
+  comes from, and without it the decagon's middle came out empty. W is at least `MIN_W` (3 px): small tiles otherwise packed
+  thousands of sub-pixel leaves. Outlines are simplified (`simplifyPolyline`,
+  tolerance `max(W·0.02, 0.25 px)`), and `spines` / `centre` are placed
+  lazily. Paint fills ink in batches of 120 paths: Chrome's closePath slows
+  superlinearly with the subpaths in one path (~3 s for 650 k in one op).
+  Adding the node at 4× CPU throttle: 2.5–3.5 s → 1.2–1.5 s (any node,
+  Celtic included, costs ~1 s there, mostly compositor commit).
 - **Look** (Style) — *Filled* (ink navy / gold / black / tile colour on a
   cream / dark / tile / no ground, flower eyes in the ground colour) or
   *Outline* (line art: stroke all ink black, fill with paper).

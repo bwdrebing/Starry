@@ -48,7 +48,8 @@ describe('arabesque fill', () => {
     // Vary: one of a few designs per tile, so some of a row of squares differ.
     const row = Array.from({ length: 8 }, (_, i) => square(i * 200, 0, 200))
     const v = getArabesqueGeometry(row, { vary: true })
-    expect(new Set(v.map((g, i) => sig(g, i * 200))).size).toBeGreaterThan(1)
+    const inkSig = (g, dx) => JSON.stringify(g.ink.map(r => r.map(([x, y]) => [Math.round(x - dx), Math.round(y)])))
+    expect(new Set(v.map((g, i) => inkSig(g, i * 200))).size).toBeGreaterThan(1)
   })
 
   it('paints ground and ink, outline as line art, and cuts the ink as paper', () => {
