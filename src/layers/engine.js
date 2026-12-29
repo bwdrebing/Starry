@@ -112,7 +112,7 @@ export function createEngine(registry) {
         stats.hits++
       } else {
         stats.runs++
-        const lctx = { ...ctx, layerId: slot, root: results[0]?.value ?? null }
+        const lctx = { ...ctx, layerId: slot, root: results[0]?.value ?? null, clip: input?.clip ?? null }
         const value = def.run(input ? input.value : null, params, lctx)
         const clip = (value && typeof value === 'object' && value.clip !== undefined ? value.clip : input?.clip) ?? null
         let paint = def.paint ? def.paint(value, params, lctx) : []

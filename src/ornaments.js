@@ -9,7 +9,7 @@
 //     (two lit half-strips), any other face as a pillow (the rim, lit the
 //     other way round).
 
-import { cleanFace, insetPolygon } from './geom/index.js'
+import { cleanFace, insetPolygon, distToBoundary, offsetLoop } from './geom/index.js'
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1]]
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1]
@@ -24,11 +24,33 @@ export function echoRings(faces, { count = 3, spacing = 10, start = 0, eps = 1e-
   for (const f of faces) {
     const p = cleanFace(f.pts, eps)
     if (!p) continue
+    if (f.hole) { out.push(...holeRings(p, f.hole, count, spacing, start)); continue }
     for (let k = 0; k < count; k++) {
       const r = insetPolygon(p, start + (k + 1) * spacing)
       if (!r) break
       out.push(r.pts)
     }
+  }
+  return out
+}
+
+// How far in from both its loops a face with a hole (a frame's border) can
+// take rings: half the narrowest width of the band.
+function halfBand(outer, hole) {
+  let m = Infinity
+  for (const q of hole) m = Math.min(m, distToBoundary(q, outer))
+  for (const q of outer) m = Math.min(m, distToBoundary(q, hole))
+  return m / 2
+}
+
+// Rings in a band: the outline drawn in, and the hole drawn out, the same
+// steps from each, as far as the band's middle.
+function holeRings(outer, hole, count, spacing, start) {
+  const out = [], max = halfBand(outer, hole)
+  for (let k = 0; k < count; k++) {
+    const d = start + (k + 1) * spacing
+    if (d >= max) break
+    out.push(offsetLoop(outer, d), offsetLoop(hole, d))
   }
   return out
 }
@@ -53,6 +75,14 @@ export function faceRim(faces, { width = 6, start = 0, eps = 1e-3 } = {}) {
       if (r && r.pts.length === p.length) inner = r
     }
     if (!inner) continue
+    // A hole gets a rim too, sloping the same way (into the face).
+    if (f.hole && !(start > 0)) {
+      const w = Math.min(width, halfBand(p, f.hole) * 0.9), h = offsetLoop(f.hole, w), m = f.hole.length
+      for (let i = 0; i < m; i++) {
+        const a = f.hole[i], b = f.hole[(i + 1) % m], dir = unit(sub(b, a))
+        facets.push({ pts: [a, b, h[(i + 1) % m], h[i]], normal: [-dir[1], dir[0]], a, b })
+      }
+    }
     const n = p.length
     for (let i = 0; i < n; i++) {
       const a = p[i], b = p[(i + 1) % n]

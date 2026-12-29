@@ -25,6 +25,7 @@ import { SYMBOL_LIST } from './stamp.js'
 import { SELECT_BY } from './select.js'
 import { GROW_RULES } from './grow.js'
 import { FRAME_SHAPES, STROKE_PROFILES } from './shapers.js'
+import { FRAME_RATIOS as FRAME_RATIO_LIST } from '../ornament/frames.js'
 import { isVarying } from './vary.js'
 
 const DEG = Math.PI / 180
@@ -287,15 +288,20 @@ export const LAYER_UI = {
   },
   'frame': {
     label: 'Frame', input: 'tiles', output: 'tiles',
-    outputs: [{ port: 'inside', type: 'tiles', label: 'Inside' }, { port: 'edges', type: 'strands', label: 'Edges' }, { port: 'border', type: 'faces', label: 'Border' }], paints: false, preview: true,
+    outputs: [{ port: 'inside', type: 'tiles', label: 'Inside' }, { port: 'edges', type: 'strands', label: 'Edges' }, { port: 'border', type: 'faces', label: 'Border' }, { port: 'cells', type: 'tiles', label: 'Border tiles' }], paints: false, preview: true,
     detail: p => (FRAME_SHAPES.find(o => o[0] === p.shape)?.[1] ?? '').toLowerCase(),
-    hint: 'Cuts the pattern to a round, square, arched or stepped opening. Whatever reads Inside stops at the edge; Border is the band around it.',
+    hint: 'Frames the pattern: a circle, rectangle, polygon, Gothic arch or stepped opening. Whatever reads Inside stops at the edge (cut paper uses this frame as its paper frame); Border is the band around it, for fills and embellishments.',
     params: [
-      { key: 'shape', label: 'Shape', type: 'select', options: FRAME_SHAPES, default: 'circle' },
+      { key: 'shape', label: 'Shape', type: 'menu', options: FRAME_SHAPES, default: 'circle' },
       { key: 'size', label: 'Size', type: 'range', min: 0.2, max: 1, step: 0.01, default: 0.9 },
-      { key: 'aspect', label: 'Height', type: 'range', min: 0.5, max: 2, step: 0.05, default: 1.4, when: p => p.shape !== 'circle' },
+      { key: 'ratio', label: 'Ratio', type: 'menu', options: FRAME_RATIO_LIST.map(r => [r[0], r[1]]), default: '5:4', when: p => p.shape === 'rect' || p.shape === 'oval' },
+      { key: 'portrait', label: 'Portrait', type: 'toggle', default: true, when: p => (p.shape === 'rect' || p.shape === 'oval') && p.ratio !== '1:1' },
+      { key: 'sides', label: 'Sides', type: 'range', min: 3, max: 12, step: 1, default: 6, when: p => p.shape === 'polygon' },
+      { key: 'pointUp', label: 'Point up', type: 'toggle', default: true, when: p => p.shape === 'polygon' },
+      { key: 'aspect', label: 'Height', type: 'range', min: 0.5, max: 2, step: 0.05, default: 1.4, when: p => p.shape === 'arch' || p.shape === 'steps' },
       { key: 'steps', label: 'Steps', type: 'range', min: 1, max: 8, step: 1, default: 5, when: p => p.shape === 'steps' },
       { key: 'width', label: 'Border', type: 'range', min: 0.05, max: 2, step: 0.05, default: 0.5 },
+      { key: 'cells', label: 'Border tiles', type: 'range', min: 0.5, max: 4, step: 0.25, default: 1 },
     ],
   },
   'surface': {
@@ -320,7 +326,7 @@ export const LAYER_UI = {
   },
   'cut-paper': {
     label: 'Cut paper', input: 'strands', output: 'region',
-    hint: 'The strands above as one solid region.',
+    hint: 'The strands above as one solid region. Framed by the Frame node they come from (its Inside), else by the patch outline.',
     params: [
       { key: 'width', label: 'Width', type: 'range', min: 0.02, max: 0.5, step: 0.01, default: 0.1 },
     ],

@@ -477,6 +477,29 @@ export const GRAPH_PRESETS = [
     ['subtile', { fold: 6 }, 0, 'tiles'],
     ['hankin', { theta: 30 * DEG, thick: true, overlap: true, bandWidth: 0.12 }, 2, 'tiles'],
   ]) },
+  // Frames: the Frame node near the top, its Inside feeding the pattern and
+  // its Border / Border tiles taking fills and embellishments.
+  { id: 'frame-celtic', label: 'Celtic border', group: 'Frames', make: () => wire({
+    tiling: ['tiles'],
+    frame: ['frame', { shape: 'rect', ratio: '5:4', size: 0.95, width: 0.9 }, 'tiling.tiles'],
+    pattern: ['hankin', { theta: 54 * DEG, thick: true, overlap: true, bandWidth: 0.2 }, 'frame.inside'],
+    ground: ['face-fill', { opacity: 0.5 }, 'frame.border'],
+    knot: ['celtic', { width: 0.3, gap: 0.03, gapMargin: 0 }, 'frame.cells'],
+    gilt: ['bevel', { finish: 'gilt' }, 'knot.bands'],
+  }) },
+  { id: 'frame-gothic', label: 'Gothic window', group: 'Frames', make: () => wire({
+    tiling: ['tiles'],
+    frame: ['frame', { shape: 'arch', size: 0.95, aspect: 1.5, width: 0.6 }, 'tiling.tiles'],
+    pattern: ['hankin', { theta: 36 * DEG, thick: true, overlap: true, bandWidth: 0.16, color: GOLD }, 'frame.inside'],
+    stone: ['bevel', { finish: 'stone' }, 'frame.border'],
+    rope: ['band-pattern', { style: 'twist', color: GOLD }, 'frame.border'],
+  }) },
+  { id: 'frame-hex-cut', label: 'Hexagon, cut paper', group: 'Frames', make: () => wire({
+    tiling: ['tiles'],
+    frame: ['frame', { shape: 'polygon', sides: 6, size: 0.95, width: 0.5 }, 'tiling.tiles'],
+    pattern: ['hankin', { theta: 54 * DEG, thick: true, overlap: true, bandWidth: 0.2 }, 'frame.inside', false],
+    paper: ['cut-paper', {}, 'pattern.strands'],
+  }) },
   ...RELIEF_PRESETS.map(({ id, label, ground, exposure = 1, nodes }) => ({
     id, label, group: 'Relief', make: () => wire(nodes, { scene: { ...SCENE_DEFAULTS, ground, exposure } }),
   })),

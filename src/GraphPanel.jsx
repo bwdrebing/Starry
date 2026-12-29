@@ -285,7 +285,7 @@ export default function GraphPanel({ graph, onGraphChange, useGraph, onUseGraphC
             if (p) { const g = p.make(); change(tilingOf(g) ? g : withTiling(g, tilingOf(graph))); setSelected(null); setPending(null) }
           }}>
           <option value="">Preset…</option>
-          {[null, 'Relief'].map(group => {
+          {[null, 'Frames', 'Relief'].map(group => {
             const opts = GRAPH_PRESETS.filter(p => (p.group ?? null) === group).map(p => <option key={p.id} value={p.id}>{p.label}</option>)
             return <optgroup key={group ?? ''} label={group ?? 'Line work'}>{opts}</optgroup>
           })}
