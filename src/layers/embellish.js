@@ -59,10 +59,11 @@ export const bevelLayer = {
     const profile = p.profile ?? 'auto'
     const ridges = [], rims = []
     for (const face of f.faces) {
-      if (face.spine && profile !== 'sunk') ridges.push(face)
+      if (face.spine && profile !== 'sunk' && profile !== 'pillow') ridges.push(face)
       else rims.push(face)
     }
-    const flip = profile === 'raised' ? -1 : 1
+    // Pillow: raised, bands too, which otherwise become opaque ridges.
+    const flip = profile === 'raised' || profile === 'pillow' ? -1 : 1
     return {
       refLen: R,
       bases: p.base === false ? [] : rims.map(f => f.pts),

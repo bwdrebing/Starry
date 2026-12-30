@@ -482,8 +482,25 @@ tapering width, not stroked lines.
 Motif → Type → **Nouveau**: whiplash curves that fill every tile, round
 flowers and leaves drawn to fit theirs. BD rejected the first version (ring,
 straight stems, one spiral per corner): it read as wrought iron. What makes it
-read as art nouveau is bundles of near-parallel strands that swell, thin and
-coil together, so the curves are not drawn one by one but are streamlines.
+read as art nouveau is either pointed bands that coil as triangles (BD's
+raised-line tile reference, *Curves → Pointed*, the default) or bundles of
+near-parallel strands that swell, thin and coil together (*Curves → Flowing*).
+
+- **Pointed coils** (`src/nouveauCoils.js`) — each tile is cut into triangles
+  from its centre to its edges, one coil in each. Corner *k* of the band is a
+  triangle corner shrunk towards the incentre by S(k), which insets all three
+  sides equally, so the band stays even through every sharp point; sides bow
+  outwards, inner corners round off, and S falls faster than linearly so the
+  band thins inwards. The band crosses its edge midpoint at a slant, symmetric
+  under a half turn, so the coils on both sides form one S. `leans` picks each
+  edge's direction (Mirrored alternates round every tile). Next to a plant or
+  the patch outline a coil stands alone and starts from a point. Triangles
+  flatter than `SLIVER` get none; tiles that can't be cut that way
+  (`coilable`) use the flowing strands. `buildBuds` puts leaf petals in the
+  ground round tiling vertices. `ties` close the open ground into Gaps faces.
+  Coils and buds are computed once per congruent shape and stamped.
+
+The rest of this list is the flowing kind, plants and shared plumbing.
 
 - **Flow** — `potentialFlow` is the velocity field of an ideal fluid pouring
   in round every edge midpoint (raised cosine, `INLET`) and draining into a
@@ -523,7 +540,9 @@ coil together, so the curves are not drawn one by one but are streamlines.
   carry `z` (ground −2, line −0.8, the rest −0.75). Bands come ready made
   (`bandSpines.faces`, varying width, petals and leaves as plain faces), Gaps
   go through `insetRegions` because coils pinch (`gapContours`). Presets:
-  *Gilt whiplash* and *Leaves in Hankin gaps*.
+  *Gilt whiplash*, *Glazed whiplash tile* (Bands → Bevel with the *Pillow*
+  profile, which lights bands as rims over their own colour) and *Leaves in
+  Hankin gaps*.
 
 ### 7. Cut-paper render (`src/cutPaper.js`)
 
@@ -645,7 +664,7 @@ The draw path is being replaced by a stack of layers (plan: "Starry layer pipeli
 - **Band faces** (`src/bands.js`): `arrange(strands, { mode: 'band' })` returns the shapes *inside* the bands, one per band piece, as `Faces` with `kind: 'band'`; each face also carries `spine` (its centreline as drawn after the weave), `halfWidth`, and its `left` / `right` side lines. Strands expose them through a lazy `bandSpines` (`{ spines, stopAt }`) that each adapter supplies: Hankin / Rosette thick → the lacería centrelines merged into straight runs (`strapRuns`); Celtic ribbon → line-mode centrelines trimmed at `width/2 + gap`; Edge-arc ribbon → `getEdgeTruchetGeometry(…, { bandCentre: true })` (ribbon centrelines, still cut under). Thin strands have no bands. `bandFaces` thickens each spine: mitred bends, ends where two spines meet mitred along the bisector (squared where they run straight on), ends cut short under another band cut parallel to the over band (the over centreline found about `stopAt` away), else square. Graph motif nodes have a fourth output, **Bands**, next to Gaps / Centres; it can feed any Faces input or (via faces-to-tiles, meta `band: true`) a motif's Tiles input.
 - **Embellishments** (`src/layers/embellish.js`, geometry in `src/ornaments.js` / `src/bandPattern.js`; rebuilt from the parked ornament PR #62 and band-pattern PR #54): Faces → Paint steps that work on Gaps, Centres or Bands alike.
   - `echo` — nested mitred insets (`echoRings`): zellij borders in gaps, inline lines in bands. Params count / spacing / start (refLen fractions) / tone.
-  - `bevel` — stone or gilt lighting from the upper left, `z: −0.5` (under strands, over face fills at −1). Faces with a spine (bands) become a ridge: two half-strips per spine segment (`bandFacets`) in opaque `strapColor` (gilt facets are split along the spine so the sheen varies). Other faces get a rim (`faceRim`) of translucent `rimColor` quads over a ground fill (`base`): *Sunk* lights the inward slopes, *Raised* flips them (a pillow). Profile *Auto* = ridge for bands, sunk otherwise.
+  - `bevel` — stone or gilt lighting from the upper left, `z: −0.5` (under strands, over face fills at −1). Faces with a spine (bands) become a ridge: two half-strips per spine segment (`bandFacets`) in opaque `strapColor` (gilt facets are split along the spine so the sheen varies). Other faces get a rim (`faceRim`) of translucent `rimColor` quads over a ground fill (`base`): *Sunk* lights the inward slopes, *Raised* flips them (a pillow). *Pillow* does the same to bands as well, so they keep the colour under them (use it with `base` off). Profile *Auto* = ridge for bands, sunk otherwise.
   - `band-pattern` — rope twist, plait or inline (curved / angular, outlined or single line), laid in each band's arc-length frame (`spineFrame`) and clipped to the band face, so the weave carries over (the face already stops at the over band). Each band fits a whole number of repeats, so φ ≡ 0 at every end and strands meet up across bends; bands shorter than half a repeat carry the strands straight. Internal crossings follow #54's plait rule.
   - Presets: `bevel`, `gilt`, `rope`, `celtic-plait`. Guilloché and Greek-key / scroll frets from the ornament ideas doc were dropped in #62 for looks and are not ported.
   - `paint.js`: a `fillStroke` path without a `stroke` colour only fills.
@@ -689,7 +708,7 @@ All state lives in `App`. Key controls:
 | Cells / Straight / Frame / Symmetric / Glyphs / Lattice / Reshuffle / Ink | `kuficCells`, `kuficStraight`, `kuficFrame`, `kuficSymmetric`, `kuficVary`, `kuficGlobal`, `kuficSeed`, `kuficInk`, `kuficOutline`, `kuficOutlineWidth` | Kufic labyrinth controls |
 | Cells / Width / Breaks / Frame / Symmetric / Glyphs / Reshuffle / Ground / Border | `knotOpts` (`k`, `width`, `breaks`, `frame`, `symmetric`, `vary`, `seed`, `ground`, `border`) | Knotwork fill controls |
 | Scale / Stem / Scrolls / Curl / Spacing / Leaves / Interlace / Symmetry / Glyphs / Reshuffle / Look / Ink / Ground | `arabesqueOpts` (`width`, `stem`, `scrolls`, `curl`, `fill`, `leaves`, `interlace`, `symmetry`, `vary`, `seed`, `look`, `ink`, `ground`) | Arabesque fill controls |
-| Fill / Plant / Plants in / Flow / Strands / Weight / Curl / Spiral / Berries / Centre / Colours / Line | `nouveauOpts` (`fill`, `plant`, `where`, `flow`, `strands`, `weight`, `curl`, `reach`, `berries`, `bloom`, `scheme`, `style`) | Art nouveau fill controls |
+| Fill / Plant / Plants in / Curves / Flow / Strands / Weight / Curl / Spiral / Berries / Centre / Colours / Line | `nouveauOpts` (`fill`, `plant`, `where`, `curve`, `flow`, `strands`, `weight`, `curl`, `reach`, `berries`, `bloom`, `scheme`, `style`) | Art nouveau fill controls |
 | Engine | `engine` | Legacy draw path or the layer engine (identical output) |
 | Layers tab | `layerGraph`, `useStack` | Draw from a node graph of layers instead of the controls |
 | Render | `cutPaper` | Lines, or the motif as one solid cut-paper region |
@@ -758,6 +777,7 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 | `src/knotFill.js` | Knotwork fill: a Celtic knot on packed square cells in every tile |
 | `src/arabesque.js` | Arabesque fill: packed scrolls, forked stems, rumi leaves, weave and cut-paper union per tile |
 | `src/nouveau.js` | Art nouveau fill: whiplash strands along streamlines, joined across edges, and which tiles hold plants |
+| `src/nouveauCoils.js` | Pointed three-cornered coils for the art nouveau fill, and the buds between them |
 | `src/potentialFlow.js` | Ideal-fluid velocity field in a polygon, streamlines |
 | `src/nouveauPlants.js` | Flowers, tulips and leaves drawn to fit a tile |
 | `src/edgeTruchet.js` | Edge-arc Truchet for any tiling: edge points, matchings, Bézier arcs, ribbons, weave |

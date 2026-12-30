@@ -318,13 +318,18 @@ export const GRAPH_PRESETS = [
   ]) },
   { id: 'nouveau-gilt', label: 'Gilt whiplash', make: () => chain([
     ['tiles'],
-    ['nouveau', { fill: 'curves', scheme: 'green', gapMargin: 0 }, 0, 'tiles'],
+    ['nouveau', { curve: 'flow', fill: 'curves', scheme: 'green', style: 'solid', gapMargin: 0 }, 0, 'tiles'],
     ['bevel', { finish: 'gilt' }, 1, 'bands'],
+  ]) },
+  { id: 'nouveau-tile', label: 'Glazed whiplash tile', make: () => chain([
+    ['tiles'],
+    ['nouveau', { plant: 'tulip' }, 0, 'tiles'],
+    ['bevel', { finish: 'stone', profile: 'pillow', base: false, width: 0.03 }, 1, 'bands'],
   ]) },
   { id: 'nouveau-gaps', label: 'Leaves in Hankin gaps', make: () => chain([
     ['tiles'],
     ['hankin', { theta: 54 * DEG, thick: true, overlap: true, bandWidth: 0.12, gapMargin: 0.02, color: GOLD }, 0, 'tiles'],
-    ['nouveau', { scheme: 'green', plant: 'leaf', strands: 2 }, 1, 'gaps'],
+    ['nouveau', { curve: 'flow', scheme: 'green', style: 'solid', plant: 'leaf', strands: 2 }, 1, 'gaps'],
   ]) },
   { id: 'subtile-penrose', label: 'Decagons on Penrose', make: () => chain([
     ['tiles', { config: 'penrose' }],

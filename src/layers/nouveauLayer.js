@@ -32,6 +32,7 @@ export function nouveauStrands(tiles, p) {
       faces: [
         ...g.whips.map((w, i) => face(g.ribbons[i], { spine: w.spine, halfWidth: w.halfWidth, left: w.left, right: w.right })),
         ...plants.map(l => face(l)),
+        ...g.buds.map(l => face(l)),
       ],
     }),
   })

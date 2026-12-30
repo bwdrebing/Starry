@@ -1212,19 +1212,26 @@ async function nouveau(page, tiling) {
 }
 
 test.describe('art nouveau fill', () => {
-  test('Penrose — flowers among whiplash curves, gold', async ({ page }) => {
+  test('Penrose — flowers among flowing curves, gold', async ({ page }) => {
     await nouveau(page, 'Quasi-periodic: 5-fold (Penrose P3)')
+    await page.locator('#nouveau-curve-flow').click()
+    await openTab(page, 2)
+    await page.locator('#nouveau-scheme-gold').click()
+    await page.locator('#nouveau-style-solid').click()
+    await page.waitForTimeout(200)
     expect(await canvasSnapshot(page)).toMatchSnapshot('nouveau-penrose-flowers.png')
   })
 
   test('4.8.8 — curves only, pinwheel, five strands, on paper', async ({ page }) => {
     await nouveau(page, '1-Uniform: 4.8² — Truncated Square')
     await page.locator('#nouveau-fill-curves').click()
+    await page.locator('#nouveau-curve-flow').click()
     await page.locator('#nouveau-flow-pin').click()
     await setRange(page, '#nouveau-strands-slider', 5)
     await setRange(page, '#nouveau-curl-slider', 1.3)
     await openTab(page, 2)
     await page.locator('#nouveau-scheme-paper').click()
+    await page.locator('#nouveau-style-solid').click()
     await page.waitForTimeout(200)
     expect(await canvasSnapshot(page)).toMatchSnapshot('nouveau-488-curves-paper.png')
   })
@@ -1243,10 +1250,26 @@ test.describe('art nouveau fill', () => {
   test('hexagons — tulips, cut paper', async ({ page }) => {
     await nouveau(page, '1-Uniform: 6³ — Hexagonal')
     await page.locator('#nouveau-plant-tulip').click()
+    await page.locator('#nouveau-curve-flow').click()
     await openTab(page, 2)
     await page.locator('#render-cut').click()
     await page.waitForTimeout(300)
     expect(await canvasSnapshot(page)).toMatchSnapshot('nouveau-hex-cut.png')
+  })
+
+  test('squares — pointed coils round flowers, glazed', async ({ page }) => {
+    await nouveau(page, '1-Uniform: 4⁴ — Square')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('nouveau-square-coils.png')
+  })
+
+  test('4.8.8 — pointed coils, pinwheel, cut paper', async ({ page }) => {
+    await nouveau(page, '1-Uniform: 4.8² — Truncated Square')
+    await page.locator('#nouveau-fill-curves').click()
+    await page.locator('#nouveau-flow-pin').click()
+    await openTab(page, 2)
+    await page.locator('#render-cut').click()
+    await page.waitForTimeout(300)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('nouveau-488-coils-cut.png')
   })
 })
 
@@ -1423,6 +1446,14 @@ test.describe('layer graph editor', () => {
     await pickPreset(page, 'nouveau-gilt')
     await expect(page.locator(`${CANVAS}[data-engine="layers"]`)).toHaveCount(1)
     expect(await canvasSnapshot(page)).toMatchSnapshot('stack-488-nouveau-gilt.png')
+  })
+
+  test('hexagons — glazed whiplash tile: coils and tulips lit in relief', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 6³ — Hexagonal')
+    await pickPreset(page, 'nouveau-tile')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-hex-nouveau-tile.png')
   })
 
   test('girih — art nouveau leaves in the gaps between Hankin bands', async ({ page }) => {

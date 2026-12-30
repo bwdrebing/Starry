@@ -30,7 +30,7 @@ describe('potential flow', () => {
 
 describe('nouveau strands', () => {
   it('join into one curve across every shared edge', () => {
-    const o = { ...NOUVEAU_DEFAULTS, fill: 'curves' }
+    const o = { ...NOUVEAU_DEFAULTS, curve: 'flow', fill: 'curves' }
     const g = getNouveauGeometry(squares(3), o)
     // 12 interior edges and 12 on the outline, 2 × strands curves on each.
     expect(g.whips.length).toBe(24 * 2 * o.strands)
@@ -58,9 +58,41 @@ describe('nouveau strands', () => {
   it('fill odd, pointed, concave and many-sided tiles', () => {
     const bow = [[0, 0], [100, 40], [200, 0], [200, 120], [100, 80], [0, 120]]
     for (const v of [regular(3), regular(5), regular(10), regular(48), bow, [[0, 0], [95, 31], [190, 0], [95, -31]]]) {
-      const g = getNouveauGeometry([[v, {}]], { fill: 'curves' })
+      const g = getNouveauGeometry([[v, {}]], { curve: 'flow', fill: 'curves' })
       expect(g.whips.length).toBeGreaterThan(5)
       for (const w of g.whips) for (const p of w.spine) expect(pointInPolygon(p, v) || distToBoundary(p, v) < 0.5).toBe(true)
+    }
+  })
+})
+
+describe('pointed coils', () => {
+  it('pair up across every shared edge and stand alone on the outline', () => {
+    const g = getNouveauGeometry(squares(3), { fill: 'curves' })
+    expect(g.whips.length).toBe(12 + 12)
+    for (const w of g.whips) {
+      expect(w.left.length).toBe(w.spine.length)
+      expect(w.right.length).toBe(w.spine.length)
+    }
+  })
+
+  it('keep clear of each other, the blooms, the buds and the plants', () => {
+    const rhomb = [[0, 0], [95, 31], [190, 0], [95, -31]]
+    for (const [S, o] of [[squares(3), {}], [squares(3), { flow: 'pin', weight: 0.85, curl: 1.8 }], [squares(3), { weight: 0.25, curl: 0.2 }],
+      ...[regular(3), regular(5), regular(6), regular(12), rhomb].map(v => [[[v, {}]], { fill: 'curves' }])]) {
+      const g = getNouveauGeometry(S, o)
+      expect(g.whips.length).toBeGreaterThan(2)
+      const all = [...g.ribbons, ...g.blooms.map(b => b.pts), ...g.buds, ...g.plants.flatMap(p => p.shapes.map(s => s.pts))]
+      const box = l => [0, 1].flatMap(c => [Math.min(...l.map(p => p[c])), Math.max(...l.map(p => p[c]))])
+      const boxes = all.map(box)
+      for (let i = 0; i < all.length; i++) for (let j = 0; j < all.length; j++) {
+        if (i === j || (i >= g.ribbons.length && j >= g.ribbons.length)) continue
+        const [x0, x1, y0, y1] = boxes[j]
+        for (const p of all[i]) {
+          if (p[0] < x0 || p[0] > x1 || p[1] < y0 || p[1] > y1 || !pointInPolygon(p, all[j])) continue
+          expect(distToBoundary(p, all[j])).toBeLessThan(0.3)
+        }
+      }
+      if (S.length === 1) for (const l of g.ribbons) for (const p of l) expect(pointInPolygon(p, S[0][0]) || distToBoundary(p, S[0][0]) < 0.5).toBe(true)
     }
   })
 })
@@ -90,12 +122,12 @@ describe('plants', () => {
 })
 
 describe('nouveau cut paper', () => {
-  it('is one sheet with every strand and petal as a hole', () => {
+  it.each(['coil', 'flow'])('is one sheet with every strand and petal as a hole (%s)', curve => {
     const S = squares(3)
-    const g = getNouveauGeometry(S, {})
-    const c = getNouveauCutContours(S, {})
+    const g = getNouveauGeometry(S, { curve })
+    const c = getNouveauCutContours(S, { curve })
     expect(c.filter(l => signedArea(l) < 0).length).toBe(1)
     const plants = g.plants.reduce((n, p) => n + p.shapes.length, 0)
-    expect(c.length).toBe(1 + g.ribbons.length + g.blooms.length + plants)
+    expect(c.length).toBe(1 + g.ribbons.length + g.blooms.length + g.buds.length + plants)
   })
 })

@@ -22,6 +22,10 @@
 //     them (nouveauPlants.js, plantTiles). Their edges are walls to the
 //     fluid, so the curves run round them.
 //
+// That is Curves → Flowing. Curves → Pointed (the default) fills the same
+// tiles with three-cornered coils instead (nouveauCoils.js), with buds in the
+// ground round the tiling vertices. Tiles too lopsided for coils flow.
+//
 // There is no randomness. Congruent tiles share one design (tileDesign).
 
 import { referenceEdgeLength } from './hankin.js'
@@ -31,18 +35,20 @@ import { makeSide, potentialFlow, streamline, inflow, inflowPosition } from './p
 import { add, sub, scale, norm, dot, cross, len, dist, lerp, centroid, signedArea, pointInPolygon, distToBoundary, insetPolygon } from './geom/index.js'
 import { tileFill } from './palette.js'
 import { buildPlant, plantBase } from './nouveauPlants.js'
+import { buildCoils, buildBuds, coilable } from './nouveauCoils.js'
 import { fillOp, strokeOp, loop, renderCanvas, renderSVG } from './layers/paint.js'
 
 export const NOUVEAU_DEFAULTS = {
   fill: 'both', plant: 'flower', where: 'auto',
-  flow: 'mirror', strands: 3, weight: 0.62, curl: 1, reach: 0.42, berries: true,
-  bloom: 'lily', scheme: 'gold', style: 'solid',
+  curve: 'coil', flow: 'mirror', strands: 3, weight: 0.62, curl: 1, reach: 0.42, berries: true,
+  bloom: 'lily', scheme: 'glaze', style: 'outline',
 }
 
 export const NOUVEAU_SCHEMES = {
   gold:  { ground: '#1b2248', ink: '#e3bd5f', bloom: '#f3dfa8', leaf: '#93b59a', line: '#0a0d1f' },
   paper: { ground: '#f3ecd8', ink: '#2b2620', bloom: '#b5523c', leaf: '#5f7350', line: '#2b2620', open: '#f3ecd8' },
   blush: { ground: '#1d1b1c', ink: '#f2d4c4', bloom: '#f2d4c4', leaf: '#f2d4c4', line: '#8a5a4c' },
+  glaze: { ground: '#4a7f8f', ink: '#8fc49a', bloom: '#f3f0d0', leaf: '#c9a834', line: '#dff0d8' },
   green: { ground: '#20352c', ink: '#d9c98e', bloom: '#e9a58a', leaf: '#9dbb84', line: '#0f1a15' },
 }
 
@@ -545,11 +551,11 @@ function plantDesign(v, kind) {
 const geometryCache = new WeakMap()
 
 // { tiles: [{ verts, shape }], plants: [{ shapes, detail }], whips: [{ spine, left, right, halfWidth }],
-//   ribbons (outline of each whip), blooms: [{ pts, hole }],
+//   ribbons (outline of each whip), blooms: [{ pts, hole }], buds: [outline],
 //   lines (centrelines run into the coil centres, plus ties across edges) }
 export function getNouveauGeometry(shapes, opts) {
   const o = withDefaults(opts)
-  const key = [o.fill, o.plant, o.where, o.flow, o.strands, o.weight, o.curl, o.reach, o.berries, o.bloom].join('|')
+  const key = [o.curve, o.fill, o.plant, o.where, o.flow, o.strands, o.weight, o.curl, o.reach, o.berries, o.bloom].join('|')
   const hit = geometryCache.get(shapes)
   if (hit?.key === key) return hit.geom
   const ref = referenceEdgeLength(shapes)
@@ -574,8 +580,22 @@ export function getNouveauGeometry(shapes, opts) {
     plants.push({ shapes: d.shapes.map(q => ({ pts: put(q.pts), part: q.part })), detail: d.detail.map(put) })
     v.forEach((p, k) => walls.add(edgeKey(p, v[(k + 1) % v.length])))
   }
+  const coiled = polys.map((v, i) => o.curve === 'coil' && !planted.has(i) && coilable(v, MAX_EDGES))
+  const coils = buildCoils(polys, coiled, walls, o, tol * 1.6)
+  const plantWalls = new Set(walls)
+  polys.forEach((v, i) => { if (coiled[i]) v.forEach((p, k) => walls.add(edgeKey(p, v[(k + 1) % v.length]))) })
+  for (const { v, coils: arms } of coils.rooms) {
+    const lay = layout(v)
+    const E = v.reduce((a, p, i) => a + dist(p, v[(i + 1) % v.length]), 0) / v.length
+    blooms.push(...buildBloom(v, lay.sides, lay.corners, arms.map(pts => ({ pts, w: new Float64Array(pts.length) })), o, E))
+  }
+  // Which way a tile's bands lean, by where its edges lie.
+  const signs = i => { const v = polys[i], C = centroid(v); return v.map((p, k) => { const q = v[(k + 1) % v.length], e = edgeKey(p, q); return `${Math.round(5 * ((p[0] + q[0]) / 2 - C[0]))},${Math.round(5 * ((p[1] + q[1]) / 2 - C[1]))}${plantWalls.has(e) ? 'w' : coils.lean(e)}` }).sort().join(' ') }
+  const buds = o.bloom === 'none' ? [] : buildBuds(coils.rooms, [
+    ...coils.rooms.flatMap(r => r.coils), ...blooms.map(b => b.pts), ...plants.flatMap(p => p.shapes.map(s => s.pts)),
+  ], polys, i => planted.has(i) ? 'p' : signs(i))
   for (let i = 0; i < polys.length; i++) {
-    if (planted.has(i)) continue
+    if (planted.has(i) || coiled[i]) continue
     const v = polys[i]
     // Strands don't run into plants. A tile shut in by them on every side
     // keeps its strands to itself.
@@ -602,7 +622,7 @@ export function getNouveauGeometry(shapes, opts) {
       else if (!mate.mate && dist(mate.spine[0], h.spine[0]) < 0.02 * dist(a, b)) { mate.mate = h; h.mate = mate }
     }
   }
-  const whips = [], lines = []
+  const whips = coils.whips, lines = [...whips.map(w => w.spine), ...coils.ties]
   const done = new Set()
   for (const h of halves) {
     if (done.has(h)) continue
@@ -624,7 +644,7 @@ export function getNouveauGeometry(shapes, opts) {
     else if (at(-1) && at(1)) lines.push([at(-1), at(1)])
   }
   const geom = {
-    tiles, plants, whips, blooms, lines, ref,
+    tiles, plants, buds, whips, blooms, lines, ref,
     ribbons: whips.map(w => [...w.left, ...w.right.slice().reverse()]),
   }
   geometryCache.set(shapes, { key, geom })
@@ -641,7 +661,7 @@ const batches = list => {
 // strands, bloom. Outlined style draws a thin line round every shape.
 export function nouveauPaint(shapes, opts) {
   const o = withDefaults(opts)
-  const { tiles, plants, ribbons, blooms, ref } = getNouveauGeometry(shapes, o)
+  const { tiles, plants, buds, ribbons, blooms, ref } = getNouveauGeometry(shapes, o)
   if (!tiles.length) return []
   const byTile = o.scheme === 'tiles'
   const sch = NOUVEAU_SCHEMES[byTile ? 'gold' : o.scheme] ?? NOUVEAU_SCHEMES.gold
@@ -656,11 +676,11 @@ export function nouveauPaint(shapes, opts) {
   }
   for (const [col, paths] of grounds) fill(paths, col, 'nouveau-ground', Z_GROUND)
   const strands = ribbons.map(loop)
-  const plantShapes = part => plants.flatMap(p => p.shapes.filter(q => q.part === part).map(q => loop(q.pts)))
+  const plantShapes = part => [...plants.flatMap(p => p.shapes.filter(q => q.part === part).map(q => loop(q.pts))), ...(part === 'leaf' ? buds.map(loop) : [])]
   const petals = blooms.flatMap(b => b.hole ? [loop(b.pts), loop(b.hole)] : [loop(b.pts)])
   if (outlined) {
     for (const b of batches([...strands, ...petals, ...plantShapes('petal'), ...plantShapes('leaf')])) {
-      ops.push(strokeOp(b, { color: sch.line, exportColor: sch.line, width: ref * 0.04, cap: 'round', join: 'round' }, { group: 'nouveau-line', z: Z_LINE }))
+      ops.push(strokeOp(b, { color: sch.line, exportColor: sch.line, width: ref * (o.curve === 'coil' ? 0.026 : 0.04), cap: 'round', join: 'round' }, { group: 'nouveau-line', z: Z_LINE }))
     }
   }
   fill(strands, outlined ? sch.open ?? sch.ink : sch.ink, 'nouveau-strands', Z_INK)
@@ -699,10 +719,10 @@ export function getNouveauSVG(shapes, opts, scale = 1) {
 // from another motif's Gaps grow by as much as they were inset, so the bands
 // between them are paper too. Closed contours for the nonzero rule.
 export function getNouveauCutContours(shapes, opts) {
-  const { ribbons, blooms, plants, ref } = getNouveauGeometry(shapes, opts)
+  const { ribbons, blooms, plants, buds, ref } = getNouveauGeometry(shapes, opts)
   const inset = shapes.reduce((m, s) => Math.max(m, s[1]?.inset ?? 0), 0)
   const border = Math.max(ref * 0.08, inset * 1.1)
   const sheet = buildCutRegion(boundaryEdges(shapes), border, { eps: ref * 1e-4 }).filter(c => signedArea(c) < 0)
   const slot = pts => signedArea(pts) < 0 ? pts.slice().reverse() : pts
-  return [...sheet, ...ribbons.map(slot), ...blooms.map(b => slot(b.pts)), ...plants.flatMap(p => p.shapes.map(q => slot(q.pts)))]
+  return [...sheet, ...ribbons.map(slot), ...blooms.map(b => slot(b.pts)), ...buds.map(slot), ...plants.flatMap(p => p.shapes.map(q => slot(q.pts)))]
 }

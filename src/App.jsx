@@ -928,6 +928,17 @@ export default function App() {
                     {nouveauOpts.fill !== 'plants' && (
                       <>
                     <div className="prop-row">
+                      <span className="prop-label">Curves</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          {[['coil', 'Pointed'], ['flow', 'Flowing']].map(([k, label]) => (
+                            <button key={k} id={`nouveau-curve-${k}`} className={nouveauOpts.curve === k ? 'active' : ''}
+                              onClick={() => setNouveau('curve', k)}>{label}</button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="prop-row">
                       <span className="prop-label">Flow</span>
                       <div className="prop-control">
                         <div className="seg-ctrl">
@@ -938,6 +949,7 @@ export default function App() {
                         </div>
                       </div>
                     </div>
+                    {nouveauOpts.curve === 'flow' && (
                     <div className="prop-row">
                       <span className="prop-label">Strands</span>
                       <div className="prop-control">
@@ -947,6 +959,7 @@ export default function App() {
                       </div>
                       <span className="prop-value">{nouveauOpts.strands}</span>
                     </div>
+                    )}
                     <div className="prop-row">
                       <span className="prop-label">Weight</span>
                       <div className="prop-control">
@@ -965,6 +978,7 @@ export default function App() {
                       </div>
                       <span className="prop-value">{nouveauOpts.curl.toFixed(2)}</span>
                     </div>
+                    {nouveauOpts.curve === 'flow' && (
                     <div className="prop-row">
                       <span className="prop-label">Spiral</span>
                       <div className="prop-control">
@@ -974,6 +988,8 @@ export default function App() {
                       </div>
                       <span className="prop-value">{nouveauOpts.reach.toFixed(2)}</span>
                     </div>
+                    )}
+                    {nouveauOpts.curve === 'flow' && (
                     <div className="prop-row">
                       <span className="prop-label">Berries</span>
                       <div className="prop-control">
@@ -983,6 +999,7 @@ export default function App() {
                           aria-label="Toggle berries" />
                       </div>
                     </div>
+                    )}
                     <div className="prop-row">
                       <span className="prop-label">Centre</span>
                       <div className="prop-control">
@@ -1429,7 +1446,7 @@ export default function App() {
                       <span className="prop-label">Colours</span>
                       <div className="prop-control">
                         <div className="seg-ctrl">
-                          {[['gold', 'Gold'], ['paper', 'Paper'], ['blush', 'Blush'], ['green', 'Green'], ['tiles', 'Tiles']].map(([k, label]) => (
+                          {[['glaze', 'Glazed'], ['gold', 'Gold'], ['paper', 'Paper'], ['blush', 'Blush'], ['green', 'Green'], ['tiles', 'Tiles']].map(([k, label]) => (
                             <button key={k} id={`nouveau-scheme-${k}`} className={nouveauOpts.scheme === k ? 'active' : ''}
                               onClick={() => setNouveau('scheme', k)}>{label}</button>
                           ))}

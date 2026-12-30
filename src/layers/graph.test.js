@@ -181,19 +181,22 @@ describe('layer graph', () => {
     expect(new Set(bands.map(b => b.halfWidth.toFixed(2))).size).toBeGreaterThan(3)
     // Gaps and Centres: at most the open water between four tiles (a little
     // over a tile's worth), never the patch, with or without plants.
-    for (const fill of ['curves', 'both', 'plants']) for (const port of ['gaps', 'centres']) {
-      const t = makeNode('tiles'), n = makeNode('nouveau', { fill }), f = makeNode('face-fill')
+    for (const curve of ['coil', 'flow']) for (const fill of ['curves', 'both', 'plants']) for (const port of ['gaps', 'centres']) {
+      const t = makeNode('tiles'), n = makeNode('nouveau', { curve, fill }), f = makeNode('face-fill')
       let gg = connect({ nodes: [t, n, f] }, t.id, 'tiles', n.id)
       gg = connect(gg, n.id, port, f.id)
       const { faces } = run(gg).byId.get(`${n.id}~${port}`).value
-      expect(faces.length, `${fill} ${port}`).toBeGreaterThan(9)
-      expect(Math.max(...faces.map(x => x.area))).toBeLessThan(100 * 100 * 1.5)
+      expect(faces.length, `${curve} ${fill} ${port}`).toBeGreaterThan(9)
+      expect(Math.max(...faces.map(x => x.area)), `${curve} ${fill} ${port}`).toBeLessThan(100 * 100 * 1.5)
     }
     // Strands into cut paper: the ground is the paper.
     const t = makeNode('tiles'), n = makeNode('nouveau'), c = makeNode('cut-paper')
     let gc = connect({ nodes: [t, n, c] }, t.id, 'tiles', n.id)
     gc = connect(gc, n.id, 'strands', c.id)
     expect(run(gc).byId.get(c.id).value.length).toBeGreaterThan(50)
+    // The glazed tile lights its coils over their own colour.
+    const tile = run(GRAPH_PRESETS.find(p => p.id === 'nouveau-tile').make()).ops.map(o => o.group)
+    expect(tile.lastIndexOf('nouveau-strands')).toBeLessThan(tile.indexOf('finish'))
     // In another motif's gaps, and on a Subtiling.
     const inGaps = GRAPH_PRESETS.find(p => p.id === 'nouveau-gaps').make()
     expect(run(inGaps).ops.some(o => o.group === 'nouveau-leaves' && o.paths.length)).toBe(true)
