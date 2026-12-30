@@ -1319,6 +1319,52 @@ test.describe('leaves fill', () => {
   })
 })
 
+// ── Flowers fill ────────────────────────────────────────────────────────────
+
+test.describe('flowers fill', () => {
+  const flowers = async (page, tiling) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, tiling)
+    await openTab(page, 1)
+    await page.locator('#motif-flowers').click()
+    await page.waitForTimeout(300)
+  }
+
+  test('hexagons — open iris flowers', async ({ page }) => {
+    await flowers(page, '1-Uniform: 6³ — Hexagonal')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('flowers-hex.png')
+  })
+
+  test('squares — petals filling the tile, blush', async ({ page }) => {
+    await flowers(page, '1-Uniform: 4⁴ — Square')
+    await setRange(page, '#flowers-open-slider', 0)
+    await openTab(page, 2)
+    await page.locator('#flowers-scheme-blush').click()
+    await page.waitForTimeout(200)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('flowers-square-blush.png')
+  })
+
+  test('Penrose — same way up, reshuffle hidden', async ({ page }) => {
+    await flowers(page, 'Quasi-periodic: 5-fold (Penrose P3)')
+    await page.locator('#flowers-reshuffle').click()
+    await page.locator('#flowers-turn-same').click()
+    await expect(page.locator('#flowers-reshuffle')).toHaveCount(0)
+    await openTab(page, 2)
+    await page.locator('#flowers-scheme-narcissus').click()
+    await page.waitForTimeout(200)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('flowers-penrose-same.png')
+  })
+
+  test('4.8.8 — cut paper', async ({ page }) => {
+    await flowers(page, '1-Uniform: 4.8² — Truncated Square')
+    await openTab(page, 2)
+    await page.locator('#render-cut').click()
+    await page.waitForTimeout(300)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('flowers-488-cut.png')
+  })
+})
+
 test.describe('tiling menu thumbnails', () => {
   // Thumbnails render in the background (one per task) and are cached, so
   // reopening the Tiling tab redraws them from the cache straight away.
@@ -1524,6 +1570,22 @@ test.describe('layer graph editor', () => {
     await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
     await pickPreset(page, 'leaves-gilt')
     expect(await canvasSnapshot(page)).toMatchSnapshot('stack-488-leaves-gilt.png')
+  })
+
+  test('hexagons — glazed flower tiles', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 6³ — Hexagonal')
+    await pickPreset(page, 'flowers-glazed')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-hex-flowers-glazed.png')
+  })
+
+  test('girih — flowers in the gaps between Hankin bands', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Girih: Decagons, Hexagons & Bowties')
+    await pickPreset(page, 'flowers-gaps')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-girih-flowers-gaps.png')
   })
 
   test('girih — Hankin in the gaps between Hankin bands', async ({ page }) => {

@@ -79,13 +79,12 @@ function outlineFrom(v, from, base, corner) {
   return { at, slice, total }
 }
 
-// Where a plant stands: the edge midpoint (or corner) whose axis mirrors the
-// tile best, edges first, then the one pointing most nearly up. Returns
-// { index, corner }.
-export function plantBase(v) {
+// Every edge midpoint and corner a plant could stand on: { index, corner,
+// cls, up }. cls grades how well the axis mirrors the tile (lower is better).
+export function plantBases(v) {
   const n = v.length, C = centroid(v)
   const E = v.reduce((a, p, i) => a + dist(p, v[(i + 1) % n]), 0) / n
-  let best = null
+  const out = []
   for (const corner of [false, true]) {
     for (let i = 0; i < n; i++) {
       const B = corner ? v[i] : lerp(v[i], v[(i + 1) % n], 0.5)
@@ -99,11 +98,15 @@ export function plantBase(v) {
       // Of two corner axes the longer one wins.
       // From six corners up either kind will do, whichever stands upright.
       const cls = Math.round(err / E * 20) * 10 + (corner && n < 6 ? 5 - Math.min(4, Math.round(dist(B, C) / E * 2)) : 0)
-      const up = -a[1] + 1e-3 * a[0]
-      if (!best || cls < best.cls || (cls === best.cls && up > best.up + 1e-6)) best = { index: i, corner, cls, up }
+      out.push({ index: i, corner, cls, up: -a[1] + 1e-3 * a[0] })
     }
   }
-  return best
+  return out
+}
+
+// The one that mirrors the tile best, then the one pointing most nearly up.
+export function plantBase(v) {
+  return plantBases(v).reduce((best, b) => b.cls < best.cls || (b.cls === best.cls && b.up > best.up + 1e-6) ? b : best)
 }
 
 // ── Flower ──────────────────────────────────────────────────────────────────

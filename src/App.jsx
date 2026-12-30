@@ -10,6 +10,7 @@ import { KNOT_DEFAULTS } from './knotFill.js'
 import { ARABESQUE_DEFAULTS } from './arabesque.js'
 import { NOUVEAU_DEFAULTS } from './nouveau.js'
 import { LEAVES_DEFAULTS } from './leaves.js'
+import { FLOWERS_DEFAULTS } from './flowers.js'
 import './App.css'
 
 const TILING_GROUPS = [
@@ -149,7 +150,7 @@ TILINGS.push(...TILINGS
 export default function App() {
   const canvasRef = useRef(null)
   const [tilingIndex, setTilingIndexState] = useState(0)
-  const [motifType, setMotifType] = useState('hankin') // 'hankin' | 'rosette' | 'celtic' | 'truchet' | 'edge' | 'kufic' | 'knot' | 'arabesque' | 'nouveau' | 'leaves'
+  const [motifType, setMotifType] = useState('hankin') // 'hankin' | 'rosette' | 'celtic' | 'truchet' | 'edge' | 'kufic' | 'knot' | 'arabesque' | 'nouveau' | 'leaves' | 'flowers'
   const [showMotif, setShowMotif] = useState(true)
   const [thetaDeg, setThetaDeg] = useState(45)
   const [parquetDirection, setParquetDirection] = useState('none')
@@ -205,6 +206,9 @@ export default function App() {
   // Leaves fill: leaves drawn to fit every tile (src/leaves.js).
   const [leavesOpts, setLeavesOpts] = useState({ ...LEAVES_DEFAULTS })
   const setLeaves = (key, value) => setLeavesOpts(o => ({ ...o, [key]: typeof value === 'function' ? value(o[key]) : value }))
+  // Flowers fill: one flower sharing out every tile (src/flowers.js).
+  const [flowersOpts, setFlowersOpts] = useState({ ...FLOWERS_DEFAULTS })
+  const setFlowers = (key, value) => setFlowersOpts(o => ({ ...o, [key]: typeof value === 'function' ? value(o[key]) : value }))
   // Arabesque fill: scrolling stems, leaves and flowers in every tile (src/arabesque.js).
   const [arabesqueOpts, setArabesqueOpts] = useState({ ...ARABESQUE_DEFAULTS })
   const setAra = (key, value) => setArabesqueOpts(o => ({ ...o, [key]: typeof value === 'function' ? value(o[key]) : value }))
@@ -298,6 +302,7 @@ export default function App() {
   const isKnot          = motifType === 'knot'
   const isNouveau       = motifType === 'nouveau'
   const isLeaves        = motifType === 'leaves'
+  const isFlowers       = motifType === 'flowers'
   const isArabesque     = motifType === 'arabesque'
 
   const thetaBySides = useMemo(() => {
@@ -565,6 +570,7 @@ export default function App() {
           arabesqueOpts={arabesqueOpts}
           nouveauOpts={nouveauOpts}
           leavesOpts={leavesOpts}
+          flowersOpts={flowersOpts}
           starFill={starFill && !isRosette}
           laceria={laceria}
           hideTiling={!showTilingGuide}
@@ -668,6 +674,11 @@ export default function App() {
                         title="Leaves: veined leaves drawn to fit every tile"
                         onClick={() => { setMotifType('leaves'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
                         Leaves
+                      </button>
+                      <button id="motif-flowers" className={motifType === 'flowers' ? 'active' : ''}
+                        title="Flowers: one off-centre flower per tile, its petals filling the whole tile"
+                        onClick={() => { setMotifType('flowers'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
+                        Flowers
                       </button>
                     </div>
                   </div>
@@ -894,6 +905,94 @@ export default function App() {
                         </button>
                       </div>
                     </div>
+                  </>
+                )}
+
+                {isFlowers && (
+                  <>
+                    <div className="prop-row">
+                      <span className="prop-label">Petals</span>
+                      <div className="prop-control">
+                        <input id="flowers-petals-slider" type="range" min={0} max={9} step={1}
+                          title="Petals per flower; 0 picks a number that suits each tile"
+                          value={flowersOpts.petals} onChange={e => setFlowers('petals', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{flowersOpts.petals || 'Auto'}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Open</span>
+                      <div className="prop-control">
+                        <input id="flowers-open-slider" type="range" min={0} max={1} step={0.05}
+                          title="0 fills the whole tile with petals; higher lets the ground show between them"
+                          value={flowersOpts.open} onChange={e => setFlowers('open', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{flowersOpts.open.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Big petal</span>
+                      <div className="prop-control">
+                        <input id="flowers-big-slider" type="range" min={0} max={1} step={0.05}
+                          title="How far the largest petal spreads"
+                          value={flowersOpts.big} onChange={e => setFlowers('big', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{flowersOpts.big.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Sway</span>
+                      <div className="prop-control">
+                        <input id="flowers-sway-slider" type="range" min={0} max={1} step={0.05}
+                          title="How far the petals hook round"
+                          value={flowersOpts.sway} onChange={e => setFlowers('sway', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{flowersOpts.sway.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Off centre</span>
+                      <div className="prop-control">
+                        <input id="flowers-offset-slider" type="range" min={0} max={1} step={0.05}
+                          title="How far the eye sits from the middle of the tile"
+                          value={flowersOpts.offset} onChange={e => setFlowers('offset', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{flowersOpts.offset.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Ruffle</span>
+                      <div className="prop-control">
+                        <input id="flowers-ruffle-slider" type="range" min={0} max={1} step={0.05}
+                          title="Waves along the petal edges"
+                          value={flowersOpts.ruffle} onChange={e => setFlowers('ruffle', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{flowersOpts.ruffle.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Eye</span>
+                      <div className="prop-control">
+                        <button id="flowers-eye-toggle"
+                          className={`toggle-switch${flowersOpts.eye ? ' on' : ''}`}
+                          onClick={() => setFlowers('eye', v => !v)}
+                          aria-label="Toggle eye" />
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Facing</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          {[['vary', 'Vary'], ['same', 'Same way']].map(([k, label]) => (
+                            <button key={k} id={`flowers-turn-${k}`} className={flowersOpts.turn === k ? 'active' : ''}
+                              onClick={() => setFlowers('turn', k)}>{label}</button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    {flowersOpts.turn === 'vary' && (
+                      <div className="prop-row">
+                        <span className="prop-label">Reshuffle</span>
+                        <div className="prop-control">
+                          <button id="flowers-reshuffle" className="action-btn" title="Turn the flowers another way"
+                            onClick={() => setFlowers('seed', s => s + 1)}>Reshuffle</button>
+                        </div>
+                      </div>
+                    )}
                   </>
                 )}
 
@@ -1514,6 +1613,40 @@ export default function App() {
                   </>
                 )}
 
+                {isFlowers && (
+                  <>
+                    <div className="prop-row">
+                      <span className="prop-label">Colours</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          {[['blush', 'Blush'], ['narcissus', 'Narcissus'], ['iris', 'Iris'], ['sage', 'Sage'], ['ink', 'Ink'], ['tiles', 'Tiles']].map(([k, label]) => (
+                            <button key={k} id={`flowers-scheme-${k}`} className={flowersOpts.scheme === k ? 'active' : ''}
+                              onClick={() => setFlowers('scheme', k)}>{label}</button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Line</span>
+                      <div className="prop-control">
+                        <input id="flowers-weight-slider" type="range" min={0.01} max={0.1} step={0.005}
+                          title="Width of the leading between petals"
+                          value={flowersOpts.weight} onChange={e => setFlowers('weight', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{flowersOpts.weight.toFixed(3)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Light rim</span>
+                      <div className="prop-control">
+                        <button id="flowers-rim-toggle"
+                          className={`toggle-switch${flowersOpts.rim ? ' on' : ''}`}
+                          onClick={() => setFlowers('rim', v => !v)}
+                          aria-label="Toggle light rim" />
+                      </div>
+                    </div>
+                  </>
+                )}
+
                 {isLeaves && (
                   <>
                     <div className="prop-row">
@@ -1626,7 +1759,7 @@ export default function App() {
                   </>
                 )}
 
-                {!isAnyTruchet && !isEdgeTruchet && !isKufic && !isKnot && !isArabesque && !isNouveau && !isLeaves && (
+                {!isAnyTruchet && !isEdgeTruchet && !isKufic && !isKnot && !isArabesque && !isNouveau && !isLeaves && !isFlowers && (
                   <>
                     {!isCeltic && (
                       <div className="prop-row">
@@ -1941,10 +2074,13 @@ export default function App() {
                     {cutPaper && isNouveau && showMotif && (
                       <div className="empty-hint">Nouveau cuts the curves and petals out; the ground is the paper, in one piece</div>
                     )}
+                    {cutPaper && isFlowers && showMotif && (
+                      <div className="empty-hint">Every petal is cut out; the lines between them are the paper, so set Line wide enough to hold</div>
+                    )}
                     {cutPaper && isLeaves && showMotif && (
                       <div className="empty-hint">Leaves are cut out of the ground, in one piece; with veins on, each keeps a strip of paper for its midrib</div>
                     )}
-                    {cutPaper && !((isKufic || isArabesque || isNouveau || isLeaves) && showMotif) && (
+                    {cutPaper && !((isKufic || isArabesque || isNouveau || isLeaves || isFlowers) && showMotif) && (
                       <>
                         <div className="prop-row prop-row-sub">
                           <span className="prop-label">Width</span>

@@ -206,6 +206,43 @@ describe('layer graph', () => {
     expect(run(g2).byId.get(n2.id).value.polylines.length).toBeGreaterThan(0)
   })
 
+  it('a Flowers node feeds bands, gaps and cut paper, and reads gaps and subtilings', () => {
+    const engine = createEngine(builtinRegistry())
+    const S = []
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+      const x = i * 100, y = j * 100
+      S.push([[[x, y], [x + 100, y], [x + 100, y + 100], [x, y + 100]], {}])
+    }
+    const run = g => {
+      const { stack, problems } = compileGraph(g)
+      expect(problems.size).toBe(0)
+      return engine.evaluate(stack.map(e => e.layer === 'tiles' ? { ...e, params: { ...e.params, shapes: S } } : e))
+    }
+    // The pillow bevel lies over the petals.
+    const { ops } = run(GRAPH_PRESETS.find(p => p.id === 'flowers-glazed').make())
+    const groups = ops.map(o => o.group)
+    expect(groups.lastIndexOf('flowers')).toBeLessThan(groups.indexOf('finish'))
+    // Gaps and Centres are the petals: nothing covers a whole tile.
+    for (const port of ['gaps', 'centres']) {
+      const t = makeNode('tiles'), n = makeNode('flowers'), f = makeNode('face-fill')
+      let g = connect({ nodes: [t, n, f] }, t.id, 'tiles', n.id)
+      g = connect(g, n.id, port, f.id)
+      const { faces } = run(g).byId.get(`${n.id}~${port}`).value
+      expect(faces.length).toBeGreaterThanOrEqual(16 * 4)
+      expect(Math.max(...faces.map(x => x.area))).toBeLessThan(100 * 100 * 0.6)
+    }
+    const t = makeNode('tiles'), n = makeNode('flowers'), c = makeNode('cut-paper')
+    let g = connect({ nodes: [t, n, c] }, t.id, 'tiles', n.id)
+    g = connect(g, n.id, 'strands', c.id)
+    expect(run(g).ops.length).toBeGreaterThan(0)
+    const inGaps = run(GRAPH_PRESETS.find(p => p.id === 'flowers-gaps').make())
+    expect(inGaps.ops.some(o => o.group === 'flowers' && o.paths.length)).toBe(true)
+    const t2 = makeNode('tiles'), sub = makeNode('subtile'), n2 = makeNode('flowers')
+    let g2 = connect({ nodes: [t2, sub, n2] }, t2.id, 'tiles', sub.id)
+    g2 = connect(g2, sub.id, 'tiles', n2.id)
+    expect(run(g2).byId.get(n2.id).value.polylines.length).toBeGreaterThan(0)
+  })
+
   it('a Leaves node feeds bands, gaps and cut paper, and reads any motif\'s gaps', () => {
     const engine = createEngine(builtinRegistry())
     const S = []

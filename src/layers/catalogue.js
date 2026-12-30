@@ -158,6 +158,24 @@ export const LAYER_UI = {
       { key: 'ground', label: 'Ground', type: 'toggle', default: true },
     ],
   },
+  'flowers': {
+    label: 'Flowers', input: 'tiles', output: 'strands',
+    hint: 'One off-centre flower per tile whose petals share out the whole tile, with leading between them like cloisonné.',
+    params: [
+      { key: 'petals', label: 'Petals (0 = auto)', type: 'range', min: 0, max: 9, step: 1, default: 0 },
+      { key: 'open', label: 'Open', type: 'range', min: 0, max: 1, step: 0.05, default: 0.6 },
+      { key: 'big', label: 'Big petal', type: 'range', min: 0, max: 1, step: 0.05, default: 0.6 },
+      { key: 'sway', label: 'Sway', type: 'range', min: 0, max: 1, step: 0.05, default: 0.6 },
+      { key: 'offset', label: 'Off centre', type: 'range', min: 0, max: 1, step: 0.05, default: 0.5 },
+      { key: 'ruffle', label: 'Ruffle', type: 'range', min: 0, max: 1, step: 0.05, default: 0.4 },
+      { key: 'eye', label: 'Eye', type: 'toggle', default: true },
+      { key: 'turn', label: 'Facing', type: 'select', options: [['vary', 'Vary'], ['same', 'Same way']], default: 'vary' },
+      { key: 'seed', label: 'Seed', type: 'range', min: 1, max: 50, step: 1, default: 1 },
+      { key: 'scheme', label: 'Colours', type: 'select', options: [['blush', 'Blush'], ['narcissus', 'Narcissus'], ['iris', 'Iris'], ['sage', 'Sage'], ['ink', 'Ink'], ['tiles', 'Tiles']], default: 'iris' },
+      { key: 'weight', label: 'Line', type: 'range', min: 0.01, max: 0.1, step: 0.005, default: 0.04 },
+      { key: 'rim', label: 'Light rim', type: 'toggle', default: true },
+    ],
+  },
   'tile-edges': {
     label: 'Tile edges as strands', input: 'tiles', output: 'strands',
     hint: 'Treats the tile outlines as lines, e.g. for cut paper.',
@@ -228,7 +246,7 @@ export const LAYER_UI = {
   },
 }
 
-export const ADDABLE = ['guides', 'hankin', 'celtic', 'edge', 'kufic', 'knot', 'arabesque', 'nouveau', 'leaves', 'tile-edges', 'arrange', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'faces-to-tiles', 'cut-paper']
+export const ADDABLE = ['guides', 'hankin', 'celtic', 'edge', 'kufic', 'knot', 'arabesque', 'nouveau', 'leaves', 'flowers', 'tile-edges', 'arrange', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'faces-to-tiles', 'cut-paper']
 
 let counter = 0
 const newId = layer => `${layer}-${Date.now().toString(36)}-${(counter++).toString(36)}`

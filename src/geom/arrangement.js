@@ -232,6 +232,20 @@ export function facesFromSegments(segs, eps = 1e-3) {
 // shifted edges are noded against each other and only the cells that really
 // are d away from the outline are kept.
 export function insetRegions(pts, d, eps = 1e-3) {
+  const out = insetOnce(pts, d, eps)
+  if (out.length || pts.length < 3) return out
+  // Snapping can, rarely, join the wrong points of a finely sampled outline and
+  // lose the face. A shape this roomy can't be empty, so try other tolerances.
+  const around = pts.reduce((s, p, i) => { const q = pts[(i + 1) % pts.length]; return s + Math.hypot(q[0] - p[0], q[1] - p[1]) }, 0)
+  if (signedArea(pts) < around * d * 0.5) return out
+  for (const k of [0.23, 0.07, 3]) {
+    const again = insetOnce(pts, d, eps * k)
+    if (again.length) return again
+  }
+  return out
+}
+
+function insetOnce(pts, d, eps) {
   const n = pts.length
   if (n < 3 || !(d > 0)) return n < 3 ? [] : [pts]
   if (signedArea(pts) < d * d) return []
