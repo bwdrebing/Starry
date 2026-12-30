@@ -142,6 +142,22 @@ export const LAYER_UI = {
       { key: 'style', label: 'Line', type: 'select', options: [['solid', 'Solid'], ['outline', 'Outlined']], default: 'outline' },
     ],
   },
+  'leaves': {
+    label: 'Leaves', input: 'tiles', output: 'strands',
+    hint: 'Leaves drawn to fit every tile: one into each corner, a sprig, or a single leaf. Ground off lays them over other layers.',
+    params: [
+      { key: 'layout', label: 'Layout', type: 'select', options: [['auto', 'Auto'], ['rosette', 'Rosette'], ['sprig', 'Sprig'], ['single', 'Single']], default: 'auto' },
+      { key: 'edge', label: 'Edge', type: 'select', options: [['smooth', 'Smooth'], ['toothed', 'Toothed'], ['lobed', 'Lobed']], default: 'smooth' },
+      { key: 'size', label: 'Size', type: 'range', min: 0.4, max: 1, step: 0.02, default: 0.94 },
+      { key: 'sway', label: 'Sway', type: 'range', min: 0, max: 1, step: 0.05, default: 0.35 },
+      { key: 'veins', label: 'Veins', type: 'toggle', default: true },
+      { key: 'berries', label: 'Berries', type: 'toggle', default: true },
+      { key: 'scheme', label: 'Colours', type: 'select', options: [['forest', 'Forest'], ['autumn', 'Autumn'], ['glaze', 'Glazed'], ['gold', 'Gold'], ['paper', 'Paper'], ['tiles', 'Tiles']], default: 'forest' },
+      { key: 'style', label: 'Line', type: 'select', options: [['solid', 'Solid'], ['outline', 'Outlined']], default: 'solid' },
+      { key: 'shade', label: 'Two-tone', type: 'toggle', default: true },
+      { key: 'ground', label: 'Ground', type: 'toggle', default: true },
+    ],
+  },
   'tile-edges': {
     label: 'Tile edges as strands', input: 'tiles', output: 'strands',
     hint: 'Treats the tile outlines as lines, e.g. for cut paper.',
@@ -212,7 +228,7 @@ export const LAYER_UI = {
   },
 }
 
-export const ADDABLE = ['guides', 'hankin', 'celtic', 'edge', 'kufic', 'knot', 'arabesque', 'nouveau', 'tile-edges', 'arrange', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'faces-to-tiles', 'cut-paper']
+export const ADDABLE = ['guides', 'hankin', 'celtic', 'edge', 'kufic', 'knot', 'arabesque', 'nouveau', 'leaves', 'tile-edges', 'arrange', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'faces-to-tiles', 'cut-paper']
 
 let counter = 0
 const newId = layer => `${layer}-${Date.now().toString(36)}-${(counter++).toString(36)}`

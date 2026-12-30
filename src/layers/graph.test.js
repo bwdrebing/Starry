@@ -206,6 +206,46 @@ describe('layer graph', () => {
     expect(run(g2).byId.get(n2.id).value.polylines.length).toBeGreaterThan(0)
   })
 
+  it('a Leaves node feeds bands, gaps and cut paper, and reads any motif\'s gaps', () => {
+    const engine = createEngine(builtinRegistry())
+    const S = []
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+      const x = i * 100, y = j * 100
+      S.push([[[x, y], [x + 100, y], [x + 100, y + 100], [x, y + 100]], {}])
+    }
+    const run = g => {
+      const { stack, problems } = compileGraph(g)
+      expect(problems.size).toBe(0)
+      return engine.evaluate(stack.map(e => e.layer === 'tiles' ? { ...e, params: { ...e.params, shapes: S } } : e))
+    }
+    // The gilt bevel folds every leaf, over its paint.
+    const g = GRAPH_PRESETS.find(p => p.id === 'leaves-gilt').make()
+    const { byId, ops } = run(g)
+    const id = g.nodes.find(n => n.layer === 'leaves').id
+    const groups = ops.map(o => o.group)
+    expect(groups.lastIndexOf('leaves')).toBeLessThan(groups.indexOf('finish'))
+    expect(byId.get(`${id}~bands`).value.faces.length).toBe(64)
+    // Gaps and Centres are the leaves.
+    for (const port of ['gaps', 'centres']) {
+      const t = makeNode('tiles'), n = makeNode('leaves'), f = makeNode('face-fill')
+      let gg = connect({ nodes: [t, n, f] }, t.id, 'tiles', n.id)
+      gg = connect(gg, n.id, port, f.id)
+      const { faces } = run(gg).byId.get(`${n.id}~${port}`).value
+      expect(faces.length).toBeGreaterThanOrEqual(64)
+      expect(Math.max(...faces.map(x => x.area))).toBeLessThan(100 * 100 / 4)
+    }
+    const t = makeNode('tiles'), n = makeNode('leaves'), c = makeNode('cut-paper')
+    let gc = connect({ nodes: [t, n, c] }, t.id, 'tiles', n.id)
+    gc = connect(gc, n.id, 'strands', c.id)
+    expect(run(gc).byId.get(c.id).value.length).toBeGreaterThan(100)
+    const inGaps = run(GRAPH_PRESETS.find(p => p.id === 'leaves-gaps').make())
+    expect(inGaps.ops.some(o => o.group === 'leaves' && o.paths.length)).toBe(true)
+    const t2 = makeNode('tiles'), sub = makeNode('subtile'), n2 = makeNode('leaves')
+    let g2 = connect({ nodes: [t2, sub, n2] }, t2.id, 'tiles', sub.id)
+    g2 = connect(g2, sub.id, 'tiles', n2.id)
+    expect(run(g2).byId.get(n2.id).value.polylines.length).toBeGreaterThan(0)
+  })
+
   it('sanitizes saved graphs and lays nodes out by depth', () => {
     const g = GRAPH_PRESETS[0].make()
     const back = sanitizeGraph(JSON.parse(JSON.stringify(g)))

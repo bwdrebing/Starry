@@ -19,6 +19,7 @@ import { generateSubdivision, SUB_COLORS } from './subdivide'
 import { drawKufic, getKuficSVG, getKuficCutContours, kuficInkFor } from './kufic'
 import { drawKnot, getKnotSVG, getKnotCutLines, knotCellSize } from './knotFill'
 import { drawArabesque, getArabesqueSVG, getArabesqueCutContours } from './arabesque'
+import { drawLeaves, getLeavesSVG, getLeavesCutContours } from './leaves'
 import { drawNouveau, getNouveauSVG, getNouveauCutContours } from './nouveau'
 import { drawEdgeTruchet, getEdgeTruchetSVG, getEdgeTruchetGeometry, getEdgeTruchetRegions, bumpEdgeTruchetVariant } from './edgeTruchet'
 import { generateTruchetTiling, drawTruchetShapes, getTruchetPaths, VERTEX_COLORS,
@@ -67,7 +68,7 @@ function downloadSVG(svg) {
   URL.revokeObjectURL(url)
 }
 
-const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSize = 48, mode = 'tiling', theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, showMotif = true, parquetDirection = 'none', thetaMin = Math.PI / 4, thetaMax = Math.PI / 4, radius = 1, parquetFunction = 'wave-ltr', animSpeed = 1, onTileClick = null, selectedTileIdx = -1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, onParquetParamChange = null, skip = 0, truchetSpiral = 0, motifType = 'hankin', celticRibbon = true, celticWidth = 0.18, celticTension = 0.66, celticGap = 0.04, edgePoints = 1, edgeSeed = 1, edgeStyle = 'line', edgeWidth = 0.5, edgeWeave = false, subDepth = 2, starFill = false, laceria = false, hideTiling = false, showAmbo = false, thetaBySides = null, regionFill = false, onSideCounts = null, rosetteQ = 1, cutPaper = false, cutWidth = 0.1, cutFrame = DEFAULT_CUT_FRAME, engine = 'legacy', customStack = null, onStackError = null, onStackNotes = null, viewShiftY = 0, kuficCells = 5, kuficFrame = true, kuficSymmetric = false, kuficStraight = 0.8, kuficSeed = 1, kuficVary = false, kuficGlobal = false, kuficInk = 'gold', kuficOutline = 'none', kuficOutlineWidth = 0.5, knotOpts = null, arabesqueOpts, nouveauOpts = null }, ref) {
+const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSize = 48, mode = 'tiling', theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, showMotif = true, parquetDirection = 'none', thetaMin = Math.PI / 4, thetaMax = Math.PI / 4, radius = 1, parquetFunction = 'wave-ltr', animSpeed = 1, onTileClick = null, selectedTileIdx = -1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, onParquetParamChange = null, skip = 0, truchetSpiral = 0, motifType = 'hankin', celticRibbon = true, celticWidth = 0.18, celticTension = 0.66, celticGap = 0.04, edgePoints = 1, edgeSeed = 1, edgeStyle = 'line', edgeWidth = 0.5, edgeWeave = false, subDepth = 2, starFill = false, laceria = false, hideTiling = false, showAmbo = false, thetaBySides = null, regionFill = false, onSideCounts = null, rosetteQ = 1, cutPaper = false, cutWidth = 0.1, cutFrame = DEFAULT_CUT_FRAME, engine = 'legacy', customStack = null, onStackError = null, onStackNotes = null, viewShiftY = 0, kuficCells = 5, kuficFrame = true, kuficSymmetric = false, kuficStraight = 0.8, kuficSeed = 1, kuficVary = false, kuficGlobal = false, kuficInk = 'gold', kuficOutline = 'none', kuficOutlineWidth = 0.5, knotOpts = null, arabesqueOpts, nouveauOpts = null, leavesOpts = null }, ref) {
   const canvasRef = useRef(null)
   const allShapesRef = useRef([])
   const shapesRef = useRef([])
@@ -113,6 +114,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
   const knotOptsRef = useRef(knotOpts)
   const arabesqueOptsRef = useRef(arabesqueOpts)
   const nouveauOptsRef = useRef(nouveauOpts)
+  const leavesOptsRef = useRef(leavesOpts)
   const kuficOptsRef = useRef({ k: kuficCells, frame: kuficFrame, symmetric: kuficSymmetric, straight: kuficStraight, seed: kuficSeed, vary: kuficVary, global: kuficGlobal, ink: kuficInk, outline: kuficOutline, outlineWidth: kuficOutlineWidth })
   const cutPaperRef = useRef(cutPaper)
   const cutWidthRef = useRef(cutWidth)
@@ -255,7 +257,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
       linearAngleRef.current, centerXRef.current, centerYRef.current,
       ellipseAngleRef.current, ellipseMajorScaleRef.current, ellipseMinorScaleRef.current,
       celticTensionRef.current, [...celticBreaksRef.current].sort().join(';'),
-      edgeOptsRef.current, kuficOptsRef.current, knotOptsRef.current, arabesqueOptsRef.current, nouveauOptsRef.current, hankinExtra().thetaBySides, hankinExtra().rosetteQ, cutRevRef.current, animated ? time * speed : 0,
+      edgeOptsRef.current, kuficOptsRef.current, knotOptsRef.current, arabesqueOptsRef.current, nouveauOptsRef.current, leavesOptsRef.current, hankinExtra().thetaBySides, hankinExtra().rosetteQ, cutRevRef.current, animated ? time * speed : 0,
     ])
     const cache = cutCacheRef.current
     if (cache.shapes === shapes && cache.key === key) return cache.contours
@@ -273,6 +275,11 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     if (showMotifRef.current && motifTypeRef.current === 'nouveau') {
       // The ground is the paper: strands and petals are cut out of it.
       const contours = getNouveauCutContours(shapes, nouveauOptsRef.current)
+      cutCacheRef.current = { shapes, key, contours }
+      return contours
+    }
+    if (showMotifRef.current && motifTypeRef.current === 'leaves') {
+      const contours = getLeavesCutContours(shapes, leavesOptsRef.current)
       cutCacheRef.current = { shapes, key, contours }
       return contours
     }
@@ -335,7 +342,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
         tension: celticTensionRef.current, gap: celticGapRef.current,
       },
       breaks: celticBreaksRef.current, regionFill: ex.regionFill,
-      edge: edgeOptsRef.current, rev: cutRevRef.current, kufic: kuficOptsRef.current, knot: knotOptsRef.current, arabesque: arabesqueOptsRef.current, nouveau: nouveauOptsRef.current,
+      edge: edgeOptsRef.current, rev: cutRevRef.current, kufic: kuficOptsRef.current, knot: knotOptsRef.current, arabesque: arabesqueOptsRef.current, nouveau: nouveauOptsRef.current, leaves: leavesOptsRef.current,
       hideTiling: ex.hideTiling, showAmbo: ex.showAmbo,
     })
   }, [])
@@ -543,6 +550,8 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
         drawArabesque(ctx, shapesRef.current, arabesqueOptsRef.current, scale)
       } else if (showMotifRef.current && motifTypeRef.current === 'nouveau') {
         drawNouveau(ctx, shapesRef.current, nouveauOptsRef.current, scale)
+      } else if (showMotifRef.current && motifTypeRef.current === 'leaves') {
+        drawLeaves(ctx, shapesRef.current, leavesOptsRef.current, scale)
       } else if (showMotifRef.current && motifTypeRef.current === 'kufic') {
         drawKufic(ctx, shapesRef.current, kuficOptsRef.current, kuficInkFor(kuficOptsRef.current), scale)
       } else if (showMotifRef.current && motifTypeRef.current === 'edge') {
@@ -578,7 +587,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     }
 
     // Interactive control handles for linear and centered parquet modes.
-    const pd = (motifTypeRef.current === 'edge' || motifTypeRef.current === 'kufic' || motifTypeRef.current === 'knot' || motifTypeRef.current === 'arabesque' || motifTypeRef.current === 'nouveau') ? 'none' : parquetDirectionRef.current
+    const pd = (motifTypeRef.current === 'edge' || motifTypeRef.current === 'kufic' || motifTypeRef.current === 'knot' || motifTypeRef.current === 'arabesque' || motifTypeRef.current === 'nouveau' || motifTypeRef.current === 'leaves') ? 'none' : parquetDirectionRef.current
     if (pd === 'ltr' || pd === 'centered') {
       const { maxR } = boundsRef.current
       const baseR = maxR * 0.45
@@ -699,6 +708,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     knotOptsRef.current = knotOpts
     arabesqueOptsRef.current = arabesqueOpts
     nouveauOptsRef.current = nouveauOpts
+    leavesOptsRef.current = leavesOpts
     kuficOptsRef.current = { k: kuficCells, frame: kuficFrame, symmetric: kuficSymmetric, straight: kuficStraight, seed: kuficSeed, vary: kuficVary, global: kuficGlobal, ink: kuficInk, outline: kuficOutline, outlineWidth: kuficOutlineWidth }
     extrasRef.current = { starFill, laceria, hideTiling, showAmbo, thetaBySides, regionFill }
     onSideCountsRef.current = onSideCounts
@@ -711,7 +721,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     onStackNotesRef.current = onStackNotes
     applyRadius()
     draw()
-  }, [starFill, laceria, hideTiling, showAmbo, thetaBySides, regionFill, onSideCounts, mode, theta, delta, debug, thick, overlap, overlapGap, bandWidth, showMotif, parquetDirection, thetaMin, thetaMax, radius, parquetFunction, animSpeed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale, onParquetParamChange, skip, truchetSpiral, motifType, celticRibbon, celticWidth, celticTension, celticGap, edgePoints, edgeSeed, edgeStyle, edgeWidth, edgeWeave, rosetteQ, cutPaper, cutWidth, cutFrame, engine, customStack, onStackError, onStackNotes, kuficCells, kuficFrame, kuficSymmetric, kuficStraight, kuficSeed, kuficVary, kuficGlobal, kuficInk, kuficOutline, kuficOutlineWidth, knotOpts, arabesqueOpts, nouveauOpts, applyRadius, draw])
+  }, [starFill, laceria, hideTiling, showAmbo, thetaBySides, regionFill, onSideCounts, mode, theta, delta, debug, thick, overlap, overlapGap, bandWidth, showMotif, parquetDirection, thetaMin, thetaMax, radius, parquetFunction, animSpeed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale, onParquetParamChange, skip, truchetSpiral, motifType, celticRibbon, celticWidth, celticTension, celticGap, edgePoints, edgeSeed, edgeStyle, edgeWidth, edgeWeave, rosetteQ, cutPaper, cutWidth, cutFrame, engine, customStack, onStackError, onStackNotes, kuficCells, kuficFrame, kuficSymmetric, kuficStraight, kuficSeed, kuficVary, kuficGlobal, kuficInk, kuficOutline, kuficOutlineWidth, knotOpts, arabesqueOpts, nouveauOpts, leavesOpts, applyRadius, draw])
 
   useEffect(() => {
     viewShiftRef.current = viewShiftY
@@ -803,7 +813,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     }
 
     function getHandleHit(wx, wy) {
-      const pd = (motifTypeRef.current === 'edge' || motifTypeRef.current === 'kufic' || motifTypeRef.current === 'knot' || motifTypeRef.current === 'arabesque' || motifTypeRef.current === 'nouveau') ? 'none' : parquetDirectionRef.current
+      const pd = (motifTypeRef.current === 'edge' || motifTypeRef.current === 'kufic' || motifTypeRef.current === 'knot' || motifTypeRef.current === 'arabesque' || motifTypeRef.current === 'nouveau' || motifTypeRef.current === 'leaves') ? 'none' : parquetDirectionRef.current
       if (pd !== 'ltr' && pd !== 'centered') return null
       const { maxR } = boundsRef.current
       const { scale } = transformRef.current
@@ -1152,6 +1162,8 @@ ${renderSVG(ops, scale)}
         fillContent = getArabesqueSVG(shapes, arabesqueOptsRef.current, scale)
       } else if (showMotifRef.current && motifTypeRef.current === 'nouveau') {
         fillContent = getNouveauSVG(shapes, nouveauOptsRef.current, scale)
+      } else if (showMotifRef.current && motifTypeRef.current === 'leaves') {
+        fillContent = getLeavesSVG(shapes, leavesOptsRef.current, scale)
       } else if (showMotifRef.current && motifTypeRef.current === 'kufic') {
         fillContent = getKuficSVG(shapes, kuficOptsRef.current, kuficInkFor(kuficOptsRef.current), scale)
       } else if (showMotifRef.current && motifTypeRef.current === 'edge') {

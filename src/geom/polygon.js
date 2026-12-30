@@ -221,3 +221,26 @@ export function simplifyPolyline(pts, tol, closed = false) {
   for (let k = 0; k < n; k++) if (keep[k]) out.push(pts[k])
   return out
 }
+
+// Indices that polylines with matching points (the sides of a band, say)
+// can't do without: every line stays within tol. Indices in must are kept.
+export function thinTogether(lines, tol, must = []) {
+  const n = lines[0].length
+  const keep = new Uint8Array(n)
+  keep[0] = keep[n - 1] = 1
+  for (const i of must) keep[i] = 1
+  const off = (l, i, j, k) => {
+    const dx = l[j][0] - l[i][0], dy = l[j][1] - l[i][1], x = l[k][0] - l[i][0], y = l[k][1] - l[i][1]
+    const t = Math.min(1, Math.max(0, (x * dx + y * dy) / (dx * dx + dy * dy || 1)))
+    return Math.hypot(x - dx * t, y - dy * t)
+  }
+  const stack = []
+  for (let i = 0, j = 1; j < n; j++) if (keep[j]) { stack.push([i, j]); i = j }
+  while (stack.length) {
+    const [i, j] = stack.pop()
+    let worst = tol, at = -1
+    for (let k = i + 1; k < j; k++) for (const l of lines) { const e = off(l, i, j, k); if (e > worst) { worst = e; at = k } }
+    if (at > 0) { keep[at] = 1; stack.push([i, at], [at, j]) }
+  }
+  return lines[0].map((_, i) => i).filter(i => keep[i])
+}

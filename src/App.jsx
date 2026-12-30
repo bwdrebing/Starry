@@ -9,6 +9,7 @@ import { SQUARE_VERTEX_COLORS } from './squareTruchet'
 import { KNOT_DEFAULTS } from './knotFill.js'
 import { ARABESQUE_DEFAULTS } from './arabesque.js'
 import { NOUVEAU_DEFAULTS } from './nouveau.js'
+import { LEAVES_DEFAULTS } from './leaves.js'
 import './App.css'
 
 const TILING_GROUPS = [
@@ -148,7 +149,7 @@ TILINGS.push(...TILINGS
 export default function App() {
   const canvasRef = useRef(null)
   const [tilingIndex, setTilingIndexState] = useState(0)
-  const [motifType, setMotifType] = useState('hankin') // 'hankin' | 'rosette' | 'celtic' | 'truchet' | 'edge' | 'kufic' | 'knot' | 'arabesque' | 'nouveau'
+  const [motifType, setMotifType] = useState('hankin') // 'hankin' | 'rosette' | 'celtic' | 'truchet' | 'edge' | 'kufic' | 'knot' | 'arabesque' | 'nouveau' | 'leaves'
   const [showMotif, setShowMotif] = useState(true)
   const [thetaDeg, setThetaDeg] = useState(45)
   const [parquetDirection, setParquetDirection] = useState('none')
@@ -201,6 +202,9 @@ export default function App() {
   // Art nouveau fill: whiplash curves and tile-fitted plants (src/nouveau.js).
   const [nouveauOpts, setNouveauOpts] = useState({ ...NOUVEAU_DEFAULTS })
   const setNouveau = (key, value) => setNouveauOpts(o => ({ ...o, [key]: typeof value === 'function' ? value(o[key]) : value }))
+  // Leaves fill: leaves drawn to fit every tile (src/leaves.js).
+  const [leavesOpts, setLeavesOpts] = useState({ ...LEAVES_DEFAULTS })
+  const setLeaves = (key, value) => setLeavesOpts(o => ({ ...o, [key]: typeof value === 'function' ? value(o[key]) : value }))
   // Arabesque fill: scrolling stems, leaves and flowers in every tile (src/arabesque.js).
   const [arabesqueOpts, setArabesqueOpts] = useState({ ...ARABESQUE_DEFAULTS })
   const setAra = (key, value) => setArabesqueOpts(o => ({ ...o, [key]: typeof value === 'function' ? value(o[key]) : value }))
@@ -293,6 +297,7 @@ export default function App() {
   const isKufic         = motifType === 'kufic'
   const isKnot          = motifType === 'knot'
   const isNouveau       = motifType === 'nouveau'
+  const isLeaves        = motifType === 'leaves'
   const isArabesque     = motifType === 'arabesque'
 
   const thetaBySides = useMemo(() => {
@@ -559,6 +564,7 @@ export default function App() {
           knotOpts={knotOpts}
           arabesqueOpts={arabesqueOpts}
           nouveauOpts={nouveauOpts}
+          leavesOpts={leavesOpts}
           starFill={starFill && !isRosette}
           laceria={laceria}
           hideTiling={!showTilingGuide}
@@ -657,6 +663,11 @@ export default function App() {
                         title="Art nouveau: whiplash curves flowing round flowers and leaves that fit their tile"
                         onClick={() => { setMotifType('nouveau'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
                         Nouveau
+                      </button>
+                      <button id="motif-leaves" className={motifType === 'leaves' ? 'active' : ''}
+                        title="Leaves: veined leaves drawn to fit every tile"
+                        onClick={() => { setMotifType('leaves'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
+                        Leaves
                       </button>
                     </div>
                   </div>
@@ -881,6 +892,69 @@ export default function App() {
                           onClick={() => setKnot('seed', s => (s * 1103515245 + 12345) % 2147483647 || 1)}>
                           Reshuffle
                         </button>
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {isLeaves && (
+                  <>
+                    <div className="prop-row">
+                      <span className="prop-label">Layout</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          {[['auto', 'Auto'], ['rosette', 'Rosette'], ['sprig', 'Sprig'], ['single', 'Single']].map(([k, label]) => (
+                            <button key={k} id={`leaves-layout-${k}`} className={leavesOpts.layout === k ? 'active' : ''}
+                              onClick={() => setLeaves('layout', k)}>{label}</button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Edge</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          {[['smooth', 'Smooth'], ['toothed', 'Toothed'], ['lobed', 'Lobed']].map(([k, label]) => (
+                            <button key={k} id={`leaves-edge-${k}`} className={leavesOpts.edge === k ? 'active' : ''}
+                              onClick={() => setLeaves('edge', k)}>{label}</button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Size</span>
+                      <div className="prop-control">
+                        <input id="leaves-size-slider" type="range" min={0.4} max={1} step={0.02}
+                          title="How wide the leaves grow in the room they have"
+                          value={leavesOpts.size} onChange={e => setLeaves('size', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{leavesOpts.size.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Sway</span>
+                      <div className="prop-control">
+                        <input id="leaves-sway-slider" type="range" min={0} max={1} step={0.05}
+                          title="How far the midrib leans"
+                          value={leavesOpts.sway} onChange={e => setLeaves('sway', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{leavesOpts.sway.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Veins</span>
+                      <div className="prop-control">
+                        <button id="leaves-veins-toggle"
+                          className={`toggle-switch${leavesOpts.veins ? ' on' : ''}`}
+                          onClick={() => setLeaves('veins', v => !v)}
+                          aria-label="Toggle veins" />
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Berries</span>
+                      <div className="prop-control">
+                        <button id="leaves-berries-toggle"
+                          className={`toggle-switch${leavesOpts.berries ? ' on' : ''}`}
+                          onClick={() => setLeaves('berries', v => !v)}
+                          aria-label="Toggle berries" />
                       </div>
                     </div>
                   </>
@@ -1440,6 +1514,51 @@ export default function App() {
                   </>
                 )}
 
+                {isLeaves && (
+                  <>
+                    <div className="prop-row">
+                      <span className="prop-label">Colours</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          {[['forest', 'Forest'], ['autumn', 'Autumn'], ['glaze', 'Glazed'], ['gold', 'Gold'], ['paper', 'Paper'], ['tiles', 'Tiles']].map(([k, label]) => (
+                            <button key={k} id={`leaves-scheme-${k}`} className={leavesOpts.scheme === k ? 'active' : ''}
+                              onClick={() => setLeaves('scheme', k)}>{label}</button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Line</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          {[['solid', 'Solid'], ['outline', 'Outlined']].map(([k, label]) => (
+                            <button key={k} id={`leaves-style-${k}`} className={leavesOpts.style === k ? 'active' : ''}
+                              onClick={() => setLeaves('style', k)}>{label}</button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Two-tone</span>
+                      <div className="prop-control">
+                        <button id="leaves-shade-toggle"
+                          className={`toggle-switch${leavesOpts.shade ? ' on' : ''}`}
+                          onClick={() => setLeaves('shade', v => !v)}
+                          aria-label="Toggle two-tone" />
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Ground</span>
+                      <div className="prop-control">
+                        <button id="leaves-ground-toggle"
+                          className={`toggle-switch${leavesOpts.ground ? ' on' : ''}`}
+                          onClick={() => setLeaves('ground', v => !v)}
+                          aria-label="Toggle ground" />
+                      </div>
+                    </div>
+                  </>
+                )}
+
                 {isNouveau && (
                   <>
                     <div className="prop-row">
@@ -1507,7 +1626,7 @@ export default function App() {
                   </>
                 )}
 
-                {!isAnyTruchet && !isEdgeTruchet && !isKufic && !isKnot && !isArabesque && !isNouveau && (
+                {!isAnyTruchet && !isEdgeTruchet && !isKufic && !isKnot && !isArabesque && !isNouveau && !isLeaves && (
                   <>
                     {!isCeltic && (
                       <div className="prop-row">
@@ -1822,7 +1941,10 @@ export default function App() {
                     {cutPaper && isNouveau && showMotif && (
                       <div className="empty-hint">Nouveau cuts the curves and petals out; the ground is the paper, in one piece</div>
                     )}
-                    {cutPaper && !((isKufic || isArabesque || isNouveau) && showMotif) && (
+                    {cutPaper && isLeaves && showMotif && (
+                      <div className="empty-hint">Leaves are cut out of the ground, in one piece; with veins on, each keeps a strip of paper for its midrib</div>
+                    )}
+                    {cutPaper && !((isKufic || isArabesque || isNouveau || isLeaves) && showMotif) && (
                       <>
                         <div className="prop-row prop-row-sub">
                           <span className="prop-label">Width</span>

@@ -22,6 +22,7 @@ import { kuficLayer } from './kuficLayer.js'
 import { knotLayer } from './knotLayer.js'
 import { arabesqueLayer } from './arabesqueLayer.js'
 import { nouveauLayer } from './nouveauLayer.js'
+import { leavesLayer } from './leavesLayer.js'
 
 const STRAND = 'rgba(255,255,255,0.85)'
 const LACERIA = 'rgba(255,196,80,0.95)'
@@ -249,7 +250,7 @@ export const cutPaperLayer = {
   id: 'cut-paper', input: 'strands', output: 'region',
   run(s, p) {
     // Kufic / Arabesque: the ink is the paper (the tiles minus the ground).
-    // Nouveau: the ground is the paper.
+    // Nouveau / Leaves: the ground is the paper.
     if (s.cutRegion) return s.cutRegion()
     const shapes = s.tiles.shapes
     const R = s.tiles.refLen
@@ -276,7 +277,7 @@ export const cutPaperLayer = {
 }
 
 export const BUILTIN_LAYERS = [
-  tilesLayer, subtileLayer, guidesLayer, hankinLayer, celticLayer, edgeArcsLayer, kuficLayer, knotLayer, arabesqueLayer, nouveauLayer, tileEdgesLayer,
+  tilesLayer, subtileLayer, guidesLayer, hankinLayer, celticLayer, edgeArcsLayer, kuficLayer, knotLayer, arabesqueLayer, nouveauLayer, leavesLayer, tileEdgesLayer,
   arrangeLayer, facesToTilesLayer, faceFillLayer, faceOutlineLayer, cutPaperLayer,
   ...EMBELLISH_LAYERS,
 ]

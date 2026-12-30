@@ -285,7 +285,7 @@ joins points on tile edges, so strands flow from tile to tile.
 - **Export** — `getEdgeTruchetSVG` emits plain Béziers as `C` path commands,
   ribbons / gapped strands as polylines and stub dots as `<circle>`s.
 
-The canvas takes `motifType` (`'hankin'` | `'rosette'` | `'celtic'` | `'truchet'` | `'edge'` | `'kufic'` | `'knot'` | `'arabesque' | 'nouveau'`) and `edgePoints`,
+The canvas takes `motifType` (`'hankin'` | `'rosette'` | `'celtic'` | `'truchet'` | `'edge'` | `'kufic'` | `'knot'` | `'arabesque' | 'nouveau' | 'leaves'`) and `edgePoints`,
 `edgeSeed`, `edgeStyle` (`'line'` | `'ribbon'`), `edgeWidth`, `edgeWeave`. The
 vertex Truchet (`truchet` / `squareTruchet` configs) is untouched; Hankin
 output is unchanged (parquet handles are hidden while Edge arcs is active).
@@ -544,6 +544,31 @@ The rest of this list is the flowing kind, plants and shared plumbing.
   profile, which lights bands as rims over their own colour) and *Leaves in
   Hankin gaps*.
 
+### 6g. Leaves fill (`src/leaves.js`)
+
+Motif → Type → **Leaves**: veined leaves drawn to fit every tile, and nothing
+else (BD: "just fits leaves into each tile").
+
+- **Fit** — `growLeaf(base, tip, cell)` measures the distance from the
+  base–tip line to the cell's outline at 41 stations per side, smooths it and
+  tapers the ends; that is the half-width, so the two halves follow their own
+  side. Teeth and lobes only take width away. Leaves keep `GAP` to the cell.
+- **Layout** — *Rosette* (a leaf from the middle into every corner, cells split
+  halfway along the outline), *Sprig* (stem on `plantBase`'s axis, slanted
+  cuts make the cells), *Single*. *Auto* is Single for long tiles (`stretch`
+  > 1.25), Rosette for the rest; sprigs on Penrose rhombs looked thin.
+- **Look** — Edge (smooth / toothed / lobed), Size, Sway (midrib leans),
+  Veins, Berries, Two-tone (one half darker), Colours (three leaf colours by
+  tile shape), Line, Ground (off = leaves lie over other layers).
+- **Cut paper** — the ground is the paper. With veins on each leaf is two
+  slots with a strip of paper as its midrib; side veins are not cut.
+- **Layer engine** (`src/layers/leavesLayer.js`) — layer `leaves` (Tiles →
+  Strands, `selfContained`), entry `z: 0`, ops ground −2, line −0.8, ink
+  −0.75. Bands have the midrib as spine, so a bevel folds the leaf along it.
+  Gaps / Centres are the leaves. Presets: *Leaves between Hankin bands*,
+  *Gilded leaves*.
+- Drawings are shared by tiles with the same outline and orientation.
+
 ### 7. Cut-paper render (`src/cutPaper.js`)
 
 Style → Render → **Cut paper** draws the motif as one solid region, for cutting
@@ -657,7 +682,7 @@ The draw path is being replaced by a stack of layers (plan: "Starry layer pipeli
 - **Types** (`types.js`): `Tiles` (today's shapes array + `refLen`, `depth`, memoised `edges` / `boundary`), `Strands` (Hankin's `under` / `over` / `center` segment lists, Celtic polylines, edge-arc Béziers + dots, `halfWidth`, lazy un-gapped `centrelines` for the arrangement, and lazy `cutLines` for cut paper: the centrelines for thin strands, both band boundary lines woven with zero gap for banded ones, matching the legacy path since #69), `Faces` (`{ pts, area, cls }`, positive area; `cls` groups congruent faces by decreasing area), `Paint` (ops). `makeTiles(shapes, { refLen })` registers the length with `setReferenceEdgeLength`, so every motif measures widths in the root's unit at any depth.
 - **Adapters** (`adapters.js`) wrap the motifs without touching them, with one options object instead of 20 positional arguments: `hankinSegments(shapes, o)`, `starPolygons`, `drawHankinMotif`, `celticOptions`; layer converters `hankinStrands`, `celticStrands`, `edgeArcStrands`, `tileEdgeStrands`, `arrange(strands, { mode: 'gap' | 'centre', margin, boundary })` and `facesToTiles(faces)` (recursion: faces → tiles, `cleanFace`d, depth + 1, root refLen).
 - **Engine** (`engine.js`): a layer is `{ id, input, output, volatile?, key?, run, paint? }`; a stack is `[{ id, layer, params, visible, input? }]`. Each entry reads the nearest earlier output of its input type. Results are cached per entry under (input result id, layer id, `keyOf(params)`): pan/zoom re-run nothing, a param change re-runs that layer and its readers, a volatile layer (parquet `fn`) adds the frame time to its key. Hidden layers still feed the next one. `keyOf` hashes plain data by value, Sets sorted, arrays over 64 items (geometry) by identity.
-- **Built-in layers** (`builtin.js`): `tiles` (paints the Tiling view), `guides`, `hankin` (also Rosette, star fill, lacería), `celtic` (regions, break marks), `edge`, `kufic`, `knot`, `arabesque, nouveau`, `tile-edges`, `arrange`, `faces-to-tiles`, `cut-paper`. Their paint reproduces the legacy calls one for one (Hankin strokes each segment separately, Celtic one round-capped path, …), which is what keeps the paths pixel-identical.
+- **Built-in layers** (`builtin.js`): `tiles` (paints the Tiling view), `guides`, `hankin` (also Rosette, star fill, lacería), `celtic` (regions, break marks), `edge`, `kufic`, `knot`, `arabesque`, `nouveau`, `leaves`, `tile-edges`, `arrange`, `faces-to-tiles`, `cut-paper`. Their paint reproduces the legacy calls one for one (Hankin strokes each segment separately, Celtic one round-capped path, …), which is what keeps the paths pixel-identical.
 - **Default stack** (`defaultStack.js`) turns the drawer's props into a stack; it returns `null` for the vertex Truchet tilings and Hankin's debug overlay, which still draw on the legacy path.
 - **Paint and renderers** (`paint.js`): ops are `{ kind: 'stroke' | 'fill' | 'fillStroke', paths, separate, style, group, screenOnly, svgSeparate }` with paths `{ pts, closed }` / `{ bez }` / `{ circle }`; widths in screen pixels. `renderCanvas(ctx, ops, scale)` and `renderSVG(ops, scale)` (one `<g id>` per group, screen-only guides left out, strokes in `exportColor`).
 - **Graph editor** (Layers tab, `src/GraphPanel.jsx`; model in `src/layers/graph.js`; layer controls in `src/layers/catalogue.js` `LAYER_UI`): Draw → *Graph* renders a node graph instead of the Motif / Style controls (and switches the engine to Layers). A graph is `{ nodes: [{ id, layer, params, visible, x, y, from: { node, port } | null }] }`. Nodes have **named outputs** (`outputsOf`): the tiling and *Subtiling* have *Tiles* and *Edges* (tile outlines as strands), Hankin / Celtic / Edge arcs have *Strands*, *Gaps* and *Centres* (faces); fills, outlines and cut paper only paint. Each node has at most one input; *Shapes* (Gaps / Centres) plug straight into a motif's Tiles input and turn into tiles on the wire (`accepts`). Wiring: tap an output, then an input (incompatible inputs dim, cycles are refused); the pending bar also offers a new node already plugged in; tapping a wired input unplugs it. Drag a node by its header; Tidy = `autoLayout` (columns by depth). `compileGraph(graph)` → `{ stack, problems }`: one engine entry per node in dependency order (`entry.input` names its source), plus hidden helper entries shared per port (`<id>~edges` tile-edges, `<id>~gaps|centres` arrange with the motif's `gapMargin` param, `…~tiles` faces-to-tiles). Unplugged nodes and their readers are left out and flagged (red border, message in the inspector); the rest still draws. The canvas recompiles only when wiring or params change, not on node moves. `GRAPH_PRESETS` compile to exactly the old linear `PRESETS` (unit-tested), so their snapshots are unchanged. The Tiling node's inspector shows the Tiling tab's picker, and its `config` param and `tilingIndex` follow each other, so saved graphs and presets bring their base tiling (`config: null` = keep the current one). Subtiling widths are measured in the new tiles' edges, not the guide's. Saved in `localStorage['starry.graph']`; `?stack=1` starts in Graph mode. Type language (`src/TypeIcon.jsx`): Tiles blue hexagon / square plug, Strands gold crossing / round plug, Shapes teal star / diamond plug, Paint coral brush. The canvas injects the current tiling into the `tiles` layer (`customStack` prop). Extra layers: `face-fill` (faces by class, `z: -1` so it paints under strands; the engine sorts paint by `entry.z ?? op.z ?? def.z ?? 0`, stable) and `face-outline`; strand layers take `color` / `lineWidth`.
@@ -709,6 +734,7 @@ All state lives in `App`. Key controls:
 | Cells / Width / Breaks / Frame / Symmetric / Glyphs / Reshuffle / Ground / Border | `knotOpts` (`k`, `width`, `breaks`, `frame`, `symmetric`, `vary`, `seed`, `ground`, `border`) | Knotwork fill controls |
 | Scale / Stem / Scrolls / Curl / Spacing / Leaves / Interlace / Symmetry / Glyphs / Reshuffle / Look / Ink / Ground | `arabesqueOpts` (`width`, `stem`, `scrolls`, `curl`, `fill`, `leaves`, `interlace`, `symmetry`, `vary`, `seed`, `look`, `ink`, `ground`) | Arabesque fill controls |
 | Fill / Plant / Plants in / Curves / Flow / Strands / Weight / Curl / Spiral / Berries / Centre / Colours / Line | `nouveauOpts` (`fill`, `plant`, `where`, `curve`, `flow`, `strands`, `weight`, `curl`, `reach`, `berries`, `bloom`, `scheme`, `style`) | Art nouveau fill controls |
+| Layout / Edge / Size / Sway / Veins / Berries / Colours / Line / Two-tone / Ground | `leavesOpts` (`layout`, `edge`, `size`, `sway`, `veins`, `berries`, `scheme`, `style`, `shade`, `ground`) | Leaves fill controls |
 | Engine | `engine` | Legacy draw path or the layer engine (identical output) |
 | Layers tab | `layerGraph`, `useStack` | Draw from a node graph of layers instead of the controls |
 | Render | `cutPaper` | Lines, or the motif as one solid cut-paper region |
@@ -780,6 +806,7 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 | `src/nouveauCoils.js` | Pointed three-cornered coils for the art nouveau fill, and the buds between them |
 | `src/potentialFlow.js` | Ideal-fluid velocity field in a polygon, streamlines |
 | `src/nouveauPlants.js` | Flowers, tulips and leaves drawn to fit a tile |
+| `src/leaves.js` | Leaves fill: leaves grown to the limits of their tile, as rosettes, sprigs or single leaves |
 | `src/edgeTruchet.js` | Edge-arc Truchet for any tiling: edge points, matchings, Bézier arcs, ribbons, weave |
 | `src/cutPaper.js` | Cut-paper render: centreline network → one mitred region (planar faces + offset) |
 | `src/penrose.js` | Quasi-periodic tiling via de Bruijn multigrid |
@@ -799,7 +826,7 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 
 ## Geometry Conventions
 
-- **Shared helpers live in `src/geom/`** (import from `./geom/index.js`). Don't re-declare `signedArea`, `pointInPolygon`, `centroid`, a seeded RNG or a string hash in a module; add to the kernel instead. `vec.js` (the `*2D` helpers, `lineIntersect`, `distToSegment`), `polygon.js` (`signedArea`, `centroid` = vertex average, `pointInPolygon`, `ensureClockwise`, `insetConvex`, `insetPolygon` with edge dropping for concave faces, `cleanFace`, `clipToConvex`, `simplifyPolyline` Douglas–Peucker), `arrangement.js` (`planarGraph`, `traceFaces`, `facesFromSegments`, `insetRegions` for insets of curved faces that pinch; cut paper is built on it) and `rng.js` (`hashString` FNV-1a, `hashString01`, `mulberry32`, `rngFor`). `hankin.js` re-exports its old vector helpers from the kernel, so existing imports still work.
+- **Shared helpers live in `src/geom/`** (import from `./geom/index.js`). Don't re-declare `signedArea`, `pointInPolygon`, `centroid`, a seeded RNG or a string hash in a module; add to the kernel instead. `vec.js` (the `*2D` helpers, `lineIntersect`, `distToSegment`), `polygon.js` (`signedArea`, `centroid` = vertex average, `pointInPolygon`, `ensureClockwise`, `insetConvex`, `insetPolygon` with edge dropping for concave faces, `cleanFace`, `clipToConvex`, `simplifyPolyline` Douglas–Peucker, `thinTogether` the same for matching lines), `arrangement.js` (`planarGraph`, `traceFaces`, `facesFromSegments`, `insetRegions` for insets of curved faces that pinch; cut paper is built on it) and `rng.js` (`hashString` FNV-1a, `hashString01`, `mulberry32`, `rngFor`). `hankin.js` re-exports its old vector helpers from the kernel, so existing imports still work.
 - Kernel unit tests run in Node with Vitest: `npm run test:unit` (files `src/**/*.test.js`, no browser, under a second).
 
 - **Canvas coordinates**: origin top-left, y increases downward.

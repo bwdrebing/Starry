@@ -1273,6 +1273,52 @@ test.describe('art nouveau fill', () => {
   })
 })
 
+// ── Leaves fill ─────────────────────────────────────────────────────────────
+
+test.describe('leaves fill', () => {
+  const leaves = async (page, tiling) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, tiling)
+    await openTab(page, 1)
+    await page.locator('#motif-leaves').click()
+    await page.waitForTimeout(300)
+  }
+
+  test('Penrose — a leaf in every rhomb', async ({ page }) => {
+    await leaves(page, 'Quasi-periodic: 5-fold (Penrose P3)')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('leaves-penrose.png')
+  })
+
+  test('4.8.8 — toothed rosettes, autumn', async ({ page }) => {
+    await leaves(page, '1-Uniform: 4.8² — Truncated Square')
+    await page.locator('#leaves-edge-toothed').click()
+    await openTab(page, 2)
+    await page.locator('#leaves-scheme-autumn').click()
+    await page.waitForTimeout(200)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('leaves-488-autumn.png')
+  })
+
+  test('hexagons — lobed sprigs, line drawing', async ({ page }) => {
+    await leaves(page, '1-Uniform: 6³ — Hexagonal')
+    await page.locator('#leaves-layout-sprig').click()
+    await page.locator('#leaves-edge-lobed').click()
+    await openTab(page, 2)
+    await page.locator('#leaves-scheme-paper').click()
+    await page.locator('#leaves-style-outline').click()
+    await page.waitForTimeout(200)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('leaves-hex-sprigs.png')
+  })
+
+  test('girih — cut paper', async ({ page }) => {
+    await leaves(page, 'Girih: Decagons, Hexagons & Bowties')
+    await openTab(page, 2)
+    await page.locator('#render-cut').click()
+    await page.waitForTimeout(300)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('leaves-girih-cut.png')
+  })
+})
+
 test.describe('tiling menu thumbnails', () => {
   // Thumbnails render in the background (one per task) and are cached, so
   // reopening the Tiling tab redraws them from the cache straight away.
@@ -1462,6 +1508,22 @@ test.describe('layer graph editor', () => {
     await selectTiling(page, 'Girih: Decagons, Hexagons & Bowties')
     await pickPreset(page, 'nouveau-gaps')
     expect(await canvasSnapshot(page)).toMatchSnapshot('stack-girih-nouveau-gaps.png')
+  })
+
+  test('girih — leaves in the gaps between Hankin bands', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Girih: Decagons, Hexagons & Bowties')
+    await pickPreset(page, 'leaves-gaps')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-girih-leaves-gaps.png')
+  })
+
+  test('4.8.8 — gilded leaves, folded along the midrib', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await pickPreset(page, 'leaves-gilt')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-488-leaves-gilt.png')
   })
 
   test('girih — Hankin in the gaps between Hankin bands', async ({ page }) => {

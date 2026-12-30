@@ -13,7 +13,7 @@
 // distance, so the band keeps an even width through every point.
 
 import { edgeKey } from './celtic.js'
-import { add, sub, scale, dist, lerp, centroid, cross, norm } from './geom/index.js'
+import { add, sub, scale, dist, lerp, centroid, cross, norm, thinTogether } from './geom/index.js'
 
 const SLANT = 0.62        // angle between band and edge where they cross
 const STEPS = 10          // points per side
@@ -85,27 +85,6 @@ function cubic(a, ta, b, tb, put) {
   }
 }
 
-// Indices the two sides of a band can't do without: both stay within tol; must are kept anyway.
-function thin(a, b, tol, must) {
-  const keep = new Uint8Array(a.length)
-  keep[0] = keep[a.length - 1] = 1
-  const off = (l, i, j, k) => {
-    const dx = l[j][0] - l[i][0], dy = l[j][1] - l[i][1], x = l[k][0] - l[i][0], y = l[k][1] - l[i][1]
-    const t = Math.min(1, Math.max(0, (x * dx + y * dy) / (dx * dx + dy * dy || 1)))
-    return Math.hypot(x - dx * t, y - dy * t)
-  }
-  for (const i of must) keep[i] = 1
-  const stack = []
-  for (let i = 0, j = 1; j < a.length; j++) if (keep[j]) { stack.push([i, j]); i = j }
-  while (stack.length) {
-    const [i, j] = stack.pop()
-    let worst = tol, at = -1
-    for (let k = i + 1; k < j; k++) { const e = Math.max(off(a, i, j, k), off(b, i, j, k)); if (e > worst) { worst = e; at = k } }
-    if (at > 0) { keep[at] = 1; stack.push([i, at], [at, j]) }
-  }
-  return a.map((_, i) => i).filter(i => keep[i])
-}
-
 // One coil: both sides of the band from the edge inwards, thinned out, its
 // first turn as neighbours see it (rim) and the middle of the band at its
 // first four corners (tips), which stay vertices of the spine.
@@ -147,7 +126,7 @@ function drawArm(c, A, B, Q, tol) {
     for (let i = 0; i < outer.length; i++) { const e = dist(lerp(outer[i], inner[i], 0.5), goal); if (e < d) { d = e; best = i } }
     return best
   })
-  const keep = thin(outer, inner, tol, must)
+  const keep = thinTogether([outer, inner], tol, must)
   return {
     outer: keep.map(i => outer[i]), inner: keep.map(i => inner[i]), rim: outer.slice(0, FIRST_TURN),
     tips: must.map(i => lerp(outer[i], inner[i], 0.5)),
