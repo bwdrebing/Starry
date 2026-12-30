@@ -1090,6 +1090,53 @@ test.describe('kufic labyrinth', () => {
     await page.waitForTimeout(80)
     expect(await canvasSnapshot(page)).toMatchSnapshot('kufic-488-outline-line.png')
   })
+
+  test('4.8.8 — script: letters on baselines, red dots', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await kufic(page, '1-Uniform: 4.8² — Truncated Square')
+    await page.locator('#kufic-style-script').click()
+    await page.locator('#kufic-dots-colour').click()
+    await page.waitForTimeout(120)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('kufic-488-script.png')
+  })
+
+  test('square — script with a big letter in every tile', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await kufic(page, '1-Uniform: 4⁴ — Square')
+    await page.locator('#kufic-style-script').click()
+    await setRange(page, '#kufic-cells-slider', 22)
+    await page.locator('#kufic-frame-toggle').click()
+    await page.locator('#kufic-vary').click()
+    await page.waitForTimeout(150)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('kufic-square-script-big.png')
+  })
+
+  test('Penrose — script, cut paper', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await kufic(page, 'Quasi-periodic: 5-fold (Penrose P3)')
+    await page.locator('#kufic-style-script').click()
+    await page.locator('#kufic-dots-off').click()
+    await openTab(page, 2)
+    await page.locator('#render-cut').click()
+    await page.waitForTimeout(200)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('kufic-penrose-script-cut.png')
+  })
+
+  test('square — script joined for cutting, big letter, cut paper', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await kufic(page, '1-Uniform: 4⁴ — Square')
+    await page.locator('#kufic-style-script').click()
+    await setRange(page, '#kufic-cells-slider', 22)
+    await page.locator('#kufic-join-toggle').click()
+    await openTab(page, 2)
+    await page.locator('#render-cut').click()
+    await page.waitForTimeout(300)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('kufic-square-script-join-cut.png')
+  })
 })
 
 // ── Knotwork fill ───────────────────────────────────────────────────────────
@@ -1328,6 +1375,15 @@ test.describe('layer graph editor', () => {
     await selectTiling(page, 'Quasi-periodic: 5-fold (Penrose P3)')
     await pickPreset(page, 'kufic-carved')
     expect(await canvasSnapshot(page)).toMatchSnapshot('stack-penrose-kufic-carved.png')
+  })
+
+  test('girih — gilt Kufic script (bevelled strokes, filled counters)', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Girih: Decagons, Hexagons & Bowties')
+    await pickPreset(page, 'kufic-script')
+    await expect(page.locator(`${CANVAS}[data-engine="layers"]`)).toHaveCount(1)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-girih-kufic-script.png')
   })
 
   test('girih — Knotwork in the gaps between Hankin bands', async ({ page }) => {

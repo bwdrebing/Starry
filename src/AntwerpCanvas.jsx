@@ -66,7 +66,7 @@ function downloadSVG(svg) {
   URL.revokeObjectURL(url)
 }
 
-const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSize = 48, mode = 'tiling', theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, showMotif = true, parquetDirection = 'none', thetaMin = Math.PI / 4, thetaMax = Math.PI / 4, radius = 1, parquetFunction = 'wave-ltr', animSpeed = 1, onTileClick = null, selectedTileIdx = -1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, onParquetParamChange = null, skip = 0, truchetSpiral = 0, motifType = 'hankin', celticRibbon = true, celticWidth = 0.18, celticTension = 0.66, celticGap = 0.04, edgePoints = 1, edgeSeed = 1, edgeStyle = 'line', edgeWidth = 0.5, edgeWeave = false, subDepth = 2, starFill = false, laceria = false, hideTiling = false, showAmbo = false, thetaBySides = null, regionFill = false, onSideCounts = null, rosetteQ = 1, cutPaper = false, cutWidth = 0.1, cutFrame = DEFAULT_CUT_FRAME, engine = 'legacy', customStack = null, onStackError = null, onStackNotes = null, viewShiftY = 0, kuficCells = 5, kuficFrame = true, kuficSymmetric = false, kuficStraight = 0.8, kuficSeed = 1, kuficVary = false, kuficGlobal = false, kuficInk = 'gold', kuficOutline = 'none', kuficOutlineWidth = 0.5, knotOpts = null, arabesqueOpts = null }, ref) {
+const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSize = 48, mode = 'tiling', theta = Math.PI / 4, delta = 0, debug = false, thick = false, overlap = false, overlapGap = 0.05, bandWidth = 0.2, showMotif = true, parquetDirection = 'none', thetaMin = Math.PI / 4, thetaMax = Math.PI / 4, radius = 1, parquetFunction = 'wave-ltr', animSpeed = 1, onTileClick = null, selectedTileIdx = -1, linearAngle = 0, centerX = 0, centerY = 0, ellipseAngle = 0, ellipseMajorScale = 1, ellipseMinorScale = 1, onParquetParamChange = null, skip = 0, truchetSpiral = 0, motifType = 'hankin', celticRibbon = true, celticWidth = 0.18, celticTension = 0.66, celticGap = 0.04, edgePoints = 1, edgeSeed = 1, edgeStyle = 'line', edgeWidth = 0.5, edgeWeave = false, subDepth = 2, starFill = false, laceria = false, hideTiling = false, showAmbo = false, thetaBySides = null, regionFill = false, onSideCounts = null, rosetteQ = 1, cutPaper = false, cutWidth = 0.1, cutFrame = DEFAULT_CUT_FRAME, engine = 'legacy', customStack = null, onStackError = null, onStackNotes = null, viewShiftY = 0, kuficCells = 5, kuficFrame = true, kuficSymmetric = false, kuficStraight = 0.8, kuficSeed = 1, kuficVary = false, kuficGlobal = false, kuficInk = 'gold', kuficOutline = 'none', kuficOutlineWidth = 0.5, kuficStyle = 'maze', kuficDots = 'ink', kuficBig = true, kuficJoin = false, knotOpts = null, arabesqueOpts = null }, ref) {
   const canvasRef = useRef(null)
   const allShapesRef = useRef([])
   const shapesRef = useRef([])
@@ -111,7 +111,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
   const edgeOptsRef = useRef({ k: edgePoints, seed: edgeSeed, style: edgeStyle, width: edgeWidth, weave: edgeWeave })
   const knotOptsRef = useRef(knotOpts)
   const arabesqueOptsRef = useRef(arabesqueOpts)
-  const kuficOptsRef = useRef({ k: kuficCells, frame: kuficFrame, symmetric: kuficSymmetric, straight: kuficStraight, seed: kuficSeed, vary: kuficVary, global: kuficGlobal, ink: kuficInk, outline: kuficOutline, outlineWidth: kuficOutlineWidth })
+  const kuficOptsRef = useRef({ k: kuficCells, frame: kuficFrame, symmetric: kuficSymmetric, straight: kuficStraight, seed: kuficSeed, vary: kuficVary, global: kuficGlobal, ink: kuficInk, outline: kuficOutline, outlineWidth: kuficOutlineWidth, style: kuficStyle, dots: kuficDots, big: kuficBig, join: kuficJoin })
   const cutPaperRef = useRef(cutPaper)
   const cutWidthRef = useRef(cutWidth)
   const cutFrameRef = useRef(cutFrame)
@@ -332,7 +332,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     })
   }, [])
 
-  const draw = useCallback(() => {
+  const drawNow = useCallback(() => {
     const canvas = canvasRef.current
     if (!canvas) return
     const ctx = canvas.getContext('2d')
@@ -653,6 +653,21 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     if (shapesRef.current.length > 0) canvas.dataset.rendered = '1'
   }, [celticOpts, hankinExtra, getCutContours, currentStack])
 
+  // Every prop change, pointer move and effect asks for a redraw, and one UI
+  // action can fire several (adding a graph node changed the graph, the
+  // selection and the reveal: three full draws). Coalesce the ones from one
+  // task into a single draw in a microtask: still before the browser paints
+  // or anything else reads the canvas, so nothing ever sees a stale frame.
+  const drawPendingRef = useRef(false)
+  const draw = useCallback(() => {
+    if (drawPendingRef.current) return
+    drawPendingRef.current = true
+    queueMicrotask(() => {
+      drawPendingRef.current = false
+      drawNow()
+    })
+  }, [drawNow])
+
   // Keep refs in sync and redraw when display props change
   useEffect(() => {
     modeRef.current = mode
@@ -688,7 +703,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     edgeOptsRef.current = { k: edgePoints, seed: edgeSeed, style: edgeStyle, width: edgeWidth, weave: edgeWeave }
     knotOptsRef.current = knotOpts
     arabesqueOptsRef.current = arabesqueOpts
-    kuficOptsRef.current = { k: kuficCells, frame: kuficFrame, symmetric: kuficSymmetric, straight: kuficStraight, seed: kuficSeed, vary: kuficVary, global: kuficGlobal, ink: kuficInk, outline: kuficOutline, outlineWidth: kuficOutlineWidth }
+    kuficOptsRef.current = { k: kuficCells, frame: kuficFrame, symmetric: kuficSymmetric, straight: kuficStraight, seed: kuficSeed, vary: kuficVary, global: kuficGlobal, ink: kuficInk, outline: kuficOutline, outlineWidth: kuficOutlineWidth, style: kuficStyle, dots: kuficDots, big: kuficBig, join: kuficJoin }
     extrasRef.current = { starFill, laceria, hideTiling, showAmbo, thetaBySides, regionFill }
     onSideCountsRef.current = onSideCounts
     cutPaperRef.current = cutPaper
@@ -700,7 +715,7 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     onStackNotesRef.current = onStackNotes
     applyRadius()
     draw()
-  }, [starFill, laceria, hideTiling, showAmbo, thetaBySides, regionFill, onSideCounts, mode, theta, delta, debug, thick, overlap, overlapGap, bandWidth, showMotif, parquetDirection, thetaMin, thetaMax, radius, parquetFunction, animSpeed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale, onParquetParamChange, skip, truchetSpiral, motifType, celticRibbon, celticWidth, celticTension, celticGap, edgePoints, edgeSeed, edgeStyle, edgeWidth, edgeWeave, rosetteQ, cutPaper, cutWidth, cutFrame, engine, customStack, onStackError, onStackNotes, kuficCells, kuficFrame, kuficSymmetric, kuficStraight, kuficSeed, kuficVary, kuficGlobal, kuficInk, kuficOutline, kuficOutlineWidth, knotOpts, arabesqueOpts, applyRadius, draw])
+  }, [starFill, laceria, hideTiling, showAmbo, thetaBySides, regionFill, onSideCounts, mode, theta, delta, debug, thick, overlap, overlapGap, bandWidth, showMotif, parquetDirection, thetaMin, thetaMax, radius, parquetFunction, animSpeed, linearAngle, centerX, centerY, ellipseAngle, ellipseMajorScale, ellipseMinorScale, onParquetParamChange, skip, truchetSpiral, motifType, celticRibbon, celticWidth, celticTension, celticGap, edgePoints, edgeSeed, edgeStyle, edgeWidth, edgeWeave, rosetteQ, cutPaper, cutWidth, cutFrame, engine, customStack, onStackError, onStackNotes, kuficCells, kuficFrame, kuficSymmetric, kuficStraight, kuficSeed, kuficVary, kuficGlobal, kuficInk, kuficOutline, kuficOutlineWidth, kuficStyle, kuficDots, kuficBig, kuficJoin, knotOpts, arabesqueOpts, applyRadius, draw])
 
   useEffect(() => {
     viewShiftRef.current = viewShiftY
@@ -713,11 +728,11 @@ const AntwerpCanvas = forwardRef(function AntwerpCanvas({ configuration, shapeSi
     let animId
     function animate() {
       animId = requestAnimationFrame(animate)
-      draw()
+      drawNow()
     }
     animId = requestAnimationFrame(animate)
     return () => cancelAnimationFrame(animId)
-  }, [parquetDirection, draw])
+  }, [parquetDirection, drawNow])
 
   useEffect(() => {
     onTileClickRef.current = onTileClick

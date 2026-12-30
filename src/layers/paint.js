@@ -30,7 +30,11 @@ export const loop = pts => ({ pts, closed: true })
 
 // ── Canvas ──────────────────────────────────────────────────────────────────
 
-function tracePath(ctx, p) {
+// `fillOnly`: the path is only filled or used as a clip, which close every
+// subpath anyway, so closePath is skipped. It's not free: in a path of
+// thousands of loops (a fill or clip over every tile) Chrome spent seconds in
+// closePath alone.
+function tracePath(ctx, p, fillOnly = false) {
   if (p.bez) {
     const [P, C1, C2, Q] = p.bez
     ctx.moveTo(P[0], P[1])
@@ -44,7 +48,7 @@ function tracePath(ctx, p) {
     if (!pts || pts.length === 0) return
     ctx.moveTo(pts[0][0], pts[0][1])
     for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1])
-    if (p.closed) ctx.closePath()
+    if (p.closed && !fillOnly) ctx.closePath()
   }
 }
 
@@ -66,7 +70,7 @@ export function renderCanvas(ctx, ops, scale) {
     applyStyle(ctx, s, scale)
     if (op.clip) {
       ctx.beginPath()
-      for (const p of op.clip) tracePath(ctx, p)
+      for (const p of op.clip) tracePath(ctx, p, true)
       ctx.clip()
     }
     const rule = s.rule ?? 'nonzero'
@@ -78,12 +82,12 @@ export function renderCanvas(ctx, ops, scale) {
       }
     } else if (op.separate) {
       for (const p of op.paths) {
-        ctx.beginPath(); tracePath(ctx, p)
+        ctx.beginPath(); tracePath(ctx, p, op.kind === 'fill')
         if (op.kind === 'fill') ctx.fill(rule); else ctx.stroke()
       }
     } else {
       ctx.beginPath()
-      for (const p of op.paths) tracePath(ctx, p)
+      for (const p of op.paths) tracePath(ctx, p, op.kind === 'fill')
       if (op.kind === 'fill') ctx.fill(rule); else ctx.stroke()
     }
     ctx.restore()
