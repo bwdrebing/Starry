@@ -6,6 +6,7 @@ import {
 import { PRESETS } from './catalogue.js'
 import { createEngine } from './engine.js'
 import { builtinRegistry } from './builtin.js'
+import { generateMultigrid } from '../penrose.js'
 
 const strip = stack => stack.map(e => ({ layer: e.layer, visible: e.visible !== false, params: e.params }))
 
@@ -94,6 +95,16 @@ describe('layer graph', () => {
     expect(at('finish')).toBeLessThan(at('knot-outline'))
     const inGaps = GRAPH_PRESETS.find(p => p.id === 'knot-gaps').make()
     expect(run(inGaps).ops.some(o => o.group === 'knot-ribbon' && o.paths.length)).toBe(true)
+  })
+
+  it('Celtic hands on the spaces between its strands, none covering the patch', () => {
+    const engine = createEngine(builtinRegistry())
+    const shapes = generateMultigrid(400, 300, 5)
+    const { stack } = compileGraph(GRAPH_PRESETS.find(p => p.id === 'celtic-windows').make())
+    const { results } = engine.evaluate(stack.map(e => e.layer === 'tiles' ? { ...e, params: { ...e.params, shapes } } : e))
+    const { faces, refLen } = results.find(r => r.layer === 'arrange' && r.value.kind === 'gap').value
+    expect(faces.length).toBeGreaterThan(shapes.length)      // one per tile and most corners
+    expect(Math.max(...faces.map(f => f.area))).toBeLessThan(4 * refLen * refLen)
   })
 
   it('Knotwork stays clear of the bands of the motif it sits in, from Gaps and Centres', () => {

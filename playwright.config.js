@@ -10,7 +10,8 @@ export default defineConfig({
   testDir: './tests',
   fullyParallel: false,
   retries: process.env.CI ? 1 : 0,
-  workers: 1,
+  // STARRY_WORKERS=3 runs the suite in parallel locally; CI keeps one.
+  workers: Number(process.env.STARRY_WORKERS) || 1,
   reporter: [['html', { open: 'never' }]],
   use: {
     baseURL: 'http://localhost:4173',

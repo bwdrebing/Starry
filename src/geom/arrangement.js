@@ -206,28 +206,22 @@ export function simplifyLoop(pts, eps) {
 }
 
 // Bounded faces of a set of segments: [{ pts, area }], each wound with
-// positive signed area and simplified. Outer walks are left out; their sign
-// is read off the largest walk (always an outer one), so this stays right
-// whichever way the axes point.
+// positive signed area and simplified. traceFaceIds keeps every face on the
+// left of its walk, so bounded faces have positive area and the outer walk of
+// each connected piece has negative area; the outer walks are left out. (The
+// sign must not be read off the largest walk: a closed outline that nothing
+// touches gives one walk of each sign with the same area.)
 export function facesFromSegments(segs, eps = 1e-3) {
   const clean = segs.filter(([a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1]) > eps)
   const { verts, adj } = planarGraph(clean, eps)
-  const walks = traceFaces(verts, adj)
-  let big = null, bigAbs = 0
-  for (const w of walks) {
-    const a = Math.abs(signedArea(w))
-    if (a > bigAbs) { bigAbs = a; big = w }
-  }
-  const outerSign = big ? Math.sign(signedArea(big)) : 1
   const faces = []
-  for (const w of walks) {
+  for (const w of traceFaces(verts, adj)) {
     if (w.length < 3) continue
-    const a = signedArea(w)
-    if (Math.sign(a) === outerSign || Math.abs(a) < eps * eps * 100) continue
-    const pts = a < 0 ? w.slice().reverse() : w
-    const simple = simplifyLoop(pts, eps)
+    const area = signedArea(w)
+    if (area < eps * eps * 100) continue
+    const simple = simplifyLoop(w, eps)
     if (simple.length < 3) continue
-    faces.push({ pts: simple, area: Math.abs(a) })
+    faces.push({ pts: simple, area })
   }
   return faces
 }
