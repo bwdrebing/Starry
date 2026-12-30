@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   signedArea, centroid, pointInPolygon, ensureClockwise, insetConvex, insetPolygon,
   cleanFace, clipToConvex, planarGraph, traceFaces, facesFromSegments,
-  segmentsFromPolylines, hashString, hashString01, mulberry32, rngFor, lineIntersect,
+  segmentsFromPolylines, simplifyPolyline, hashString, hashString01, mulberry32, rngFor, lineIntersect,
 } from './index.js'
 
 const square = (s = 10, x = 0, y = 0) => [[x, y], [x + s, y], [x + s, y + s], [x, y + s]]
@@ -154,5 +154,18 @@ describe('rng', () => {
   it('hashString01 depends on the seed', () => {
     expect(hashString01('edge', 1)).not.toBe(hashString01('edge', 2))
     expect(hashString01('edge', 1)).toBe(hashString01('edge', 1))
+  })
+
+  it('simplifyPolyline drops points close to the line and keeps the ends', () => {
+    const arc = Array.from({ length: 101 }, (_, i) => [i, Math.sin(i / 100 * Math.PI) * 10])
+    const s1 = simplifyPolyline(arc, 0.05)
+    expect(s1.length).toBeLessThan(40)
+    expect(s1[0]).toBe(arc[0]); expect(s1[s1.length - 1]).toBe(arc[100])
+    const line = [[0, 0], [1, 0.001], [2, 0], [3, 0.001], [4, 0]]
+    expect(simplifyPolyline(line, 0.01)).toEqual([[0, 0], [4, 0]])
+    const circle = Array.from({ length: 200 }, (_, i) => [Math.cos(i / 200 * 2 * Math.PI) * 50, Math.sin(i / 200 * 2 * Math.PI) * 50])
+    const c = simplifyPolyline(circle, 0.1, true)
+    expect(c.length).toBeGreaterThan(10); expect(c.length).toBeLessThan(80)
+    expect(Math.abs(signedArea(c)) / Math.abs(signedArea(circle))).toBeGreaterThan(0.99)
   })
 })

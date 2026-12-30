@@ -208,7 +208,11 @@ export function arrange(strands, { boundary = [], mode = 'gap', margin = 0, eps 
     if (strands.halfWidth > 0) faces.clear = strands.halfWidth + margin * refLen
     return faces
   }
-  return insetFaces(faces, strands.halfWidth + margin * refLen, e)
+  const inset = insetFaces(faces, strands.halfWidth + margin * refLen, e)
+  // How far the faces sit inside the strand centrelines: fills cut from them
+  // (Arabesque cut paper) grow back by this much to bridge the bands.
+  inset.inset = strands.halfWidth + margin * refLen
+  return inset
 }
 
 // ── Faces → Tiles ───────────────────────────────────────────────────────────
@@ -221,7 +225,7 @@ export function facesToTiles(faces, { refLen = faces.refLen, depth = (faces.dept
   const shapes = []
   for (const f of faces.faces) {
     const pts = cleanFace(f.pts, e)
-    if (pts) shapes.push([pts, { face: true, cls: f.cls, depth, ...(f.spine ? { band: true } : {}), ...(faces.clear ? { clear: faces.clear } : {}) }])
+    if (pts) shapes.push([pts, { face: true, cls: f.cls, depth, ...(f.spine ? { band: true } : {}), ...(faces.clear ? { clear: faces.clear } : {}), ...(faces.inset ? { inset: faces.inset } : {}) }])
   }
   return makeTiles(shapes, { refLen, depth })
 }

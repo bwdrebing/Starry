@@ -285,7 +285,7 @@ joins points on tile edges, so strands flow from tile to tile.
 - **Export** — `getEdgeTruchetSVG` emits plain Béziers as `C` path commands,
   ribbons / gapped strands as polylines and stub dots as `<circle>`s.
 
-The canvas takes `motifType` (`'hankin'` | `'rosette'` | `'celtic'` | `'truchet'` | `'edge'` | `'kufic'` | `'knot'`) and `edgePoints`,
+The canvas takes `motifType` (`'hankin'` | `'rosette'` | `'celtic'` | `'truchet'` | `'edge'` | `'kufic'` | `'knot'` | `'arabesque'`) and `edgePoints`,
 `edgeSeed`, `edgeStyle` (`'line'` | `'ribbon'`), `edgeWidth`, `edgeWeave`. The
 vertex Truchet (`truchet` / `squareTruchet` configs) is untouched; Hankin
 output is unchanged (parquet handles are hidden while Edge arcs is active).
@@ -401,6 +401,82 @@ the patch boundary is all breaks, so the knot closes inside the tile.
   default stack sets `z: 0` on the entry to match the legacy order over the
   guides. Graph presets: *Knotwork in Hankin gaps* and *Gilt knotwork*.
 
+### 6e. Arabesque fill (`src/arabesque.js`)
+
+Motif → Type → **Arabesque**: scrolling stems with rumi leaves, buds and
+flowers packed into every tile, after Timurid / Ottoman rumi–hatayi panels
+(blue-and-gold kites, colouring-book arabesques). BD disliked islimi's single
+thin vine and the Organic wobble, so stems are solid filled shapes with
+tapering width, not stroked lines.
+
+- **Symmetry** — `symmetryGroup(local, mode)` finds the tile's rotations and
+  mirrors about its vertex centroid (*Full*), one mirror (*Mirror*) or none.
+  Everything is placed in whole orbits.
+- **Scrolls** — greedy circle packing, largest first (Scrolls sets the
+  largest radius). Each circle holds a scroll: a sweep near the rim, then a
+  curl whose radius shrinks each turn (Curl). Circles on a mirror axis can't
+  hold a chiral spiral and become flowers ("hubs"). Only stems block the
+  packing, so smaller scrolls nest inside bigger ones' sweeps.
+- **Forks** — a new scroll's stem forks off the nearest existing stem with a
+  cubic tangent at both ends (smooth S or C joins). A tree's first scroll
+  grows in from the nearest unused **edge midpoint** (anchors the ink for cut
+  paper); after packing, every midpoint no root reached gets a stem that
+  merges into the nearest stem. All of them leave along the inward normal at
+  width `hwEdge`, so stems meet the neighbouring tile's and run straight on
+  across every shared edge (edges shorter than 1.5 W get none). Floating
+  flowers are tied to the nearest stem.
+- **Interlace** — next to a mirror axis a scroll prefers forking off the far
+  side, so it crosses its twin; circles may overlap their mirror image.
+  `weave()` alternates over / under along each stem and cuts the under stem
+  (skipping parent/child pairs and shallow crossings, which looked dashed).
+  It reads as a knot but the stems are open trees.
+- **Small tiles** — `fitDesign` steps the unit down inside a tile until it
+  holds 6 stems per side, so triangles and squares fill at every Scale; stems
+  still cross edges at the tiling's own width. Flowers sit on the tile centre
+  only (tiles with a single mirror may have them along it).
+- **Leaves** — placed on one stem per orbit and copied to its images; stem
+  ends are a dot, a trefoil bud or a leaf.
+- **Caching / perf** — designs are cached per congruent tile class, rotations
+  included (`canonicalFrame` turns each tile so its smallest-key edge lies
+  along +x; Penrose's 10 rhomb orientations share one design) and stamped
+  with a rotation + translation; *Vary* picks one of `VARIANTS` (5) designs
+  per class by hashing the centroid. Packing prunes candidates whose
+  clearance fell under rhoMin (they can never be picked) and tests distances
+  squared first; `Grid` uses numeric keys. Keeping candidates in one
+  fundamental domain of the symmetry was tried and dropped: the full set
+  re-picks near-images of placed orbits, which is where much of the density
+  comes from, and without it the decagon's middle came out empty. W follows Scale exactly on
+  normal patches; past `MAX_PIECES` (100 k leaves and stems, i.e. Radius near
+  full) it grows in steps. Never floor W in canvas pixels: uniform tilings
+  have 14–32 px edges, and a 3 px floor left triangles empty with a dead
+  Scale slider. Outlines are simplified (`simplifyPolyline`,
+  tolerance `W·0.03`), and `spines` / `centre` are placed
+  lazily. Paint fills ink in batches of 120 paths: Chrome's closePath slows
+  superlinearly with the subpaths in one path (~3 s for 650 k in one op).
+  Adding the node at 4× CPU throttle: 2.5–3.5 s → 1.2–1.5 s (any node,
+  Celtic included, costs ~1 s there, mostly compositor commit).
+- **Look** (Style) — *Filled* (ink navy / gold / black / tile colour on a
+  cream / dark / tile / no ground, flower eyes in the ground colour) or
+  *Outline* (line art: stroke all ink black, fill with paper).
+- **Cut paper** — `cutContours`: the union of the ink (built with a small
+  negative weave gap so crossings join, and without simplification), via
+  planarGraph edges with ink on exactly one side, loose ends joined, plus a
+  border loop; ground faces become holes, except pinholes and slivers
+  (area < 0.2 W² or mean width `2A/P` < 0.12 W), which can't be cut and stay
+  paper. Tiles cut from another motif's Gaps don't touch: `arrange` records
+  the gap inset on the faces (`inset`, carried to the tiles' meta by
+  `facesToTiles`) and each sheet grows by 1.1 × that, so the bands between
+  them are paper and the sheet stays one piece. Cuts are cached per grow,
+  apart from the design. Cut-paper Width / Frame are hidden.
+- **Layer engine** (`src/layers/arabesqueLayer.js`) — layer `arabesque`
+  (Tiles → Strands), graph node and default-stack Motif choice (entry
+  `z: 0`); ops carry `z` (ground −2, ink −0.75). Strands: `polylines` =
+  stem spines, `centrelines` (thinned), `bandSpines` (Bands = stems),
+  `cutRegion`, `selfContained`. Gaps / Centres are the spaces the stems
+  enclose. Fed another motif's Gaps it respects `clear`. Presets:
+  *Arabesque in Hankin gaps* and *Gilded arabesque* (gold on dark → gilt
+  bevel from Bands).
+
 ### 7. Cut-paper render (`src/cutPaper.js`)
 
 Style → Render → **Cut paper** draws the motif as one solid region, for cutting
@@ -514,7 +590,7 @@ The draw path is being replaced by a stack of layers (plan: "Starry layer pipeli
 - **Types** (`types.js`): `Tiles` (today's shapes array + `refLen`, `depth`, memoised `edges` / `boundary`), `Strands` (Hankin's `under` / `over` / `center` segment lists, Celtic polylines, edge-arc Béziers + dots, `halfWidth`, lazy un-gapped `centrelines` for the arrangement, and lazy `cutLines` for cut paper: the centrelines for thin strands, both band boundary lines woven with zero gap for banded ones, matching the legacy path since #69), `Faces` (`{ pts, area, cls }`, positive area; `cls` groups congruent faces by decreasing area), `Paint` (ops). `makeTiles(shapes, { refLen })` registers the length with `setReferenceEdgeLength`, so every motif measures widths in the root's unit at any depth.
 - **Adapters** (`adapters.js`) wrap the motifs without touching them, with one options object instead of 20 positional arguments: `hankinSegments(shapes, o)`, `starPolygons`, `drawHankinMotif`, `celticOptions`; layer converters `hankinStrands`, `celticStrands`, `edgeArcStrands`, `tileEdgeStrands`, `arrange(strands, { mode: 'gap' | 'centre', margin, boundary })` and `facesToTiles(faces)` (recursion: faces → tiles, `cleanFace`d, depth + 1, root refLen).
 - **Engine** (`engine.js`): a layer is `{ id, input, output, volatile?, key?, run, paint? }`; a stack is `[{ id, layer, params, visible, input? }]`. Each entry reads the nearest earlier output of its input type. Results are cached per entry under (input result id, layer id, `keyOf(params)`): pan/zoom re-run nothing, a param change re-runs that layer and its readers, a volatile layer (parquet `fn`) adds the frame time to its key. Hidden layers still feed the next one. `keyOf` hashes plain data by value, Sets sorted, arrays over 64 items (geometry) by identity.
-- **Built-in layers** (`builtin.js`): `tiles` (paints the Tiling view), `guides`, `hankin` (also Rosette, star fill, lacería), `celtic` (regions, break marks), `edge`, `kufic`, `knot`, `tile-edges`, `arrange`, `faces-to-tiles`, `cut-paper`. Their paint reproduces the legacy calls one for one (Hankin strokes each segment separately, Celtic one round-capped path, …), which is what keeps the paths pixel-identical.
+- **Built-in layers** (`builtin.js`): `tiles` (paints the Tiling view), `guides`, `hankin` (also Rosette, star fill, lacería), `celtic` (regions, break marks), `edge`, `kufic`, `knot`, `arabesque`, `tile-edges`, `arrange`, `faces-to-tiles`, `cut-paper`. Their paint reproduces the legacy calls one for one (Hankin strokes each segment separately, Celtic one round-capped path, …), which is what keeps the paths pixel-identical.
 - **Default stack** (`defaultStack.js`) turns the drawer's props into a stack; it returns `null` for the vertex Truchet tilings and Hankin's debug overlay, which still draw on the legacy path.
 - **Paint and renderers** (`paint.js`): ops are `{ kind: 'stroke' | 'fill' | 'fillStroke', paths, separate, style, group, screenOnly, svgSeparate }` with paths `{ pts, closed }` / `{ bez }` / `{ circle }`; widths in screen pixels. `renderCanvas(ctx, ops, scale)` and `renderSVG(ops, scale)` (one `<g id>` per group, screen-only guides left out, strokes in `exportColor`).
 - **Graph editor** (Layers tab, `src/GraphPanel.jsx`; model in `src/layers/graph.js`; layer controls in `src/layers/catalogue.js` `LAYER_UI`): Draw → *Graph* renders a node graph instead of the Motif / Style controls (and switches the engine to Layers). A graph is `{ nodes: [{ id, layer, params, visible, x, y, from: { node, port } | null }] }`. Nodes have **named outputs** (`outputsOf`): the tiling and *Subtiling* have *Tiles* and *Edges* (tile outlines as strands), Hankin / Celtic / Edge arcs have *Strands*, *Gaps* and *Centres* (faces); fills, outlines and cut paper only paint. Each node has at most one input; *Shapes* (Gaps / Centres) plug straight into a motif's Tiles input and turn into tiles on the wire (`accepts`). Wiring: tap an output, then an input (incompatible inputs dim, cycles are refused); the pending bar also offers a new node already plugged in; tapping a wired input unplugs it. Drag a node by its header; Tidy = `autoLayout` (columns by depth). `compileGraph(graph)` → `{ stack, problems }`: one engine entry per node in dependency order (`entry.input` names its source), plus hidden helper entries shared per port (`<id>~edges` tile-edges, `<id>~gaps|centres` arrange with the motif's `gapMargin` param, `…~tiles` faces-to-tiles). Unplugged nodes and their readers are left out and flagged (red border, message in the inspector); the rest still draws. The canvas recompiles only when wiring or params change, not on node moves. `GRAPH_PRESETS` compile to exactly the old linear `PRESETS` (unit-tested), so their snapshots are unchanged. The Tiling node's inspector shows the Tiling tab's picker, and its `config` param and `tilingIndex` follow each other, so saved graphs and presets bring their base tiling (`config: null` = keep the current one). Subtiling widths are measured in the new tiles' edges, not the guide's. Saved in `localStorage['starry.graph']`; `?stack=1` starts in Graph mode. Type language (`src/TypeIcon.jsx`): Tiles blue hexagon / square plug, Strands gold crossing / round plug, Shapes teal star / diamond plug, Paint coral brush. The canvas injects the current tiling into the `tiles` layer (`customStack` prop). Extra layers: `face-fill` (faces by class, `z: -1` so it paints under strands; the engine sorts paint by `entry.z ?? op.z ?? def.z ?? 0`, stable) and `face-outline`; strand layers take `color` / `lineWidth`.
@@ -564,6 +640,7 @@ All state lives in `App`. Key controls:
 | Regions | `regionFill` | Celtic and Edge arcs: two-colour faces |
 | Cells / Straight / Frame / Symmetric / Glyphs / Lattice / Reshuffle / Ink | `kuficCells`, `kuficStraight`, `kuficFrame`, `kuficSymmetric`, `kuficVary`, `kuficGlobal`, `kuficSeed`, `kuficInk`, `kuficOutline`, `kuficOutlineWidth` | Kufic labyrinth controls |
 | Cells / Width / Breaks / Frame / Symmetric / Glyphs / Reshuffle / Ground / Border | `knotOpts` (`k`, `width`, `breaks`, `frame`, `symmetric`, `vary`, `seed`, `ground`, `border`) | Knotwork fill controls |
+| Scale / Stem / Scrolls / Curl / Spacing / Leaves / Interlace / Symmetry / Glyphs / Reshuffle / Look / Ink / Ground | `arabesqueOpts` (`width`, `stem`, `scrolls`, `curl`, `fill`, `leaves`, `interlace`, `symmetry`, `vary`, `seed`, `look`, `ink`, `ground`) | Arabesque fill controls |
 | Engine | `engine` | Legacy draw path or the layer engine (identical output) |
 | Layers tab | `layerGraph`, `useStack` | Draw from a node graph of layers instead of the controls |
 | Render | `cutPaper` | Lines, or the motif as one solid cut-paper region |
@@ -630,6 +707,7 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 | `src/rosette.js` | Lee rosettes in regular 7+-gons: shoulder/petal construction, offset bands, polyline weave |
 | `src/kufic.js` | Kufic labyrinth: packed square cells per tile, symmetric maze carve, clipped corridors |
 | `src/knotFill.js` | Knotwork fill: a Celtic knot on packed square cells in every tile |
+| `src/arabesque.js` | Arabesque fill: packed scrolls, forked stems, rumi leaves, weave and cut-paper union per tile |
 | `src/edgeTruchet.js` | Edge-arc Truchet for any tiling: edge points, matchings, Bézier arcs, ribbons, weave |
 | `src/cutPaper.js` | Cut-paper render: centreline network → one mitred region (planar faces + offset) |
 | `src/penrose.js` | Quasi-periodic tiling via de Bruijn multigrid |
@@ -649,7 +727,7 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 
 ## Geometry Conventions
 
-- **Shared helpers live in `src/geom/`** (import from `./geom/index.js`). Don't re-declare `signedArea`, `pointInPolygon`, `centroid`, a seeded RNG or a string hash in a module; add to the kernel instead. `vec.js` (the `*2D` helpers, `lineIntersect`, `distToSegment`), `polygon.js` (`signedArea`, `centroid` = vertex average, `pointInPolygon`, `ensureClockwise`, `insetConvex`, `insetPolygon` with edge dropping for concave faces, `cleanFace`, `clipToConvex`), `arrangement.js` (`planarGraph`, `traceFaces`, `facesFromSegments`; cut paper is built on it) and `rng.js` (`hashString` FNV-1a, `hashString01`, `mulberry32`, `rngFor`). `hankin.js` re-exports its old vector helpers from the kernel, so existing imports still work.
+- **Shared helpers live in `src/geom/`** (import from `./geom/index.js`). Don't re-declare `signedArea`, `pointInPolygon`, `centroid`, a seeded RNG or a string hash in a module; add to the kernel instead. `vec.js` (the `*2D` helpers, `lineIntersect`, `distToSegment`), `polygon.js` (`signedArea`, `centroid` = vertex average, `pointInPolygon`, `ensureClockwise`, `insetConvex`, `insetPolygon` with edge dropping for concave faces, `cleanFace`, `clipToConvex`, `simplifyPolyline` Douglas–Peucker), `arrangement.js` (`planarGraph`, `traceFaces`, `facesFromSegments`; cut paper is built on it) and `rng.js` (`hashString` FNV-1a, `hashString01`, `mulberry32`, `rngFor`). `hankin.js` re-exports its old vector helpers from the kernel, so existing imports still work.
 - Kernel unit tests run in Node with Vitest: `npm run test:unit` (files `src/**/*.test.js`, no browser, under a second).
 
 - **Canvas coordinates**: origin top-left, y increases downward.

@@ -20,6 +20,7 @@ import { subtile } from '../subtile.js'
 import { EMBELLISH_LAYERS } from './embellish.js'
 import { kuficLayer } from './kuficLayer.js'
 import { knotLayer } from './knotLayer.js'
+import { arabesqueLayer } from './arabesqueLayer.js'
 
 const STRAND = 'rgba(255,255,255,0.85)'
 const LACERIA = 'rgba(255,196,80,0.95)'
@@ -246,7 +247,7 @@ export const faceOutlineLayer = {
 export const cutPaperLayer = {
   id: 'cut-paper', input: 'strands', output: 'region',
   run(s, p) {
-    // Kufic: the ink is the paper (tile outlines minus the corridors).
+    // Kufic / Arabesque: the ink is the paper (the tiles minus the ground).
     if (s.cutRegion) return s.cutRegion()
     const shapes = s.tiles.shapes
     const R = s.tiles.refLen
@@ -273,7 +274,7 @@ export const cutPaperLayer = {
 }
 
 export const BUILTIN_LAYERS = [
-  tilesLayer, subtileLayer, guidesLayer, hankinLayer, celticLayer, edgeArcsLayer, kuficLayer, knotLayer, tileEdgesLayer,
+  tilesLayer, subtileLayer, guidesLayer, hankinLayer, celticLayer, edgeArcsLayer, kuficLayer, knotLayer, arabesqueLayer, tileEdgesLayer,
   arrangeLayer, facesToTilesLayer, faceFillLayer, faceOutlineLayer, cutPaperLayer,
   ...EMBELLISH_LAYERS,
 ]
