@@ -15,7 +15,7 @@
 import { getHankinSegments, getStarPolygons, drawHankin } from '../hankin.js'
 import { getCelticPolylines, getCelticRegions } from '../celtic.js'
 import { getEdgeTruchetGeometry } from '../edgeTruchet.js'
-import { facesFromSegments, segmentsFromPolylines, cleanFace } from '../geom/index.js'
+import { facesFromSegments, segmentsFromPolylines, cleanFace, signedArea } from '../geom/index.js'
 import { makeTiles, makeStrands, makeFaces, insetFaces, sampleBezier } from './types.js'
 import { strapRuns, bandFaces } from '../bands.js'
 
@@ -197,7 +197,9 @@ export function arrange(strands, { boundary = [], mode = 'gap', margin = 0, eps 
   const refLen = strands.refLen ?? 1
   const e = eps ?? refLen * 1e-4
   if (mode === 'band') {
-    const { spines, stopAt } = strands.bandSpines
+    // Strands of varying width bring their band faces ready made.
+    const { spines, stopAt, faces } = strands.bandSpines
+    if (faces) return makeFaces(faces, { refLen, kind: 'band' })
     return makeFaces(bandFaces(spines, strands.halfWidth, { eps: refLen * 1e-3, stopAt }), { refLen, kind: 'band' })
   }
   const segs = segmentsFromPolylines([...strands.centrelines, ...boundary], e)
@@ -208,7 +210,17 @@ export function arrange(strands, { boundary = [], mode = 'gap', margin = 0, eps 
     if (strands.halfWidth > 0) faces.clear = strands.halfWidth + margin * refLen
     return faces
   }
-  return insetFaces(faces, strands.halfWidth + margin * refLen, e)
+  const d = strands.halfWidth + margin * refLen
+  // Strands that curl need more than a plain inset (Nouveau).
+  if (strands.gapContours) {
+    const open = strands.gapContours(faces.faces, d).map(pts => ({ pts, area: signedArea(pts) }))
+    return { ...makeFaces(open, { refLen }), kind: 'gap', inset: d }
+  }
+  const inset = insetFaces(faces, strands.halfWidth + margin * refLen, e)
+  // How far the faces sit inside the strand centrelines: fills cut from them
+  // (Arabesque cut paper) grow back by this much to bridge the bands.
+  inset.inset = strands.halfWidth + margin * refLen
+  return inset
 }
 
 // ── Faces → Tiles ───────────────────────────────────────────────────────────
@@ -221,7 +233,7 @@ export function facesToTiles(faces, { refLen = faces.refLen, depth = (faces.dept
   const shapes = []
   for (const f of faces.faces) {
     const pts = cleanFace(f.pts, e)
-    if (pts) shapes.push([pts, { face: true, cls: f.cls, depth, ...(f.spine ? { band: true } : {}), ...(faces.clear ? { clear: faces.clear } : {}) }])
+    if (pts) shapes.push([pts, { face: true, cls: f.cls, depth, ...(f.spine ? { band: true } : {}), ...(faces.clear ? { clear: faces.clear } : {}), ...(faces.inset ? { inset: faces.inset } : {}) }])
   }
   return makeTiles(shapes, { refLen, depth })
 }

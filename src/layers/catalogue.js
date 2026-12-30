@@ -104,18 +104,41 @@ export const LAYER_UI = {
       { key: 'ground', label: 'Ground', type: 'select', options: [['dark', 'Dark'], ['tiles', 'Tiles']], default: 'dark' },
     ],
   },
+  'arabesque': {
+    label: 'Arabesque', input: 'tiles', output: 'strands',
+    hint: 'Scrolling stems with leaves, buds and flowers filling every tile, crossing over and under on the mirror axes.',
+    params: [
+      { key: 'width', label: 'Scale', type: 'range', min: 0.03, max: 0.2, step: 0.005, default: 0.07 },
+      { key: 'stem', label: 'Stem', type: 'range', min: 0.2, max: 0.8, step: 0.02, default: 0.4 },
+      { key: 'scrolls', label: 'Scrolls', type: 'range', min: 0, max: 1, step: 0.05, default: 0.5 },
+      { key: 'curl', label: 'Curl', type: 'range', min: 0, max: 1, step: 0.05, default: 0.5 },
+      { key: 'fill', label: 'Spacing', type: 'range', min: 0.4, max: 2.5, step: 0.05, default: 1.1 },
+      { key: 'leaves', label: 'Leaves', type: 'range', min: 0, max: 1, step: 0.05, default: 0.5 },
+      { key: 'interlace', label: 'Interlace', type: 'range', min: 0, max: 1, step: 0.05, default: 0.6 },
+      { key: 'symmetry', label: 'Symmetry', type: 'select', options: [['full', 'Full'], ['mirror', 'Mirror'], ['none', 'None']], default: 'full' },
+      { key: 'vary', label: 'Vary', type: 'toggle', default: false },
+      { key: 'seed', label: 'Seed', type: 'range', min: 1, max: 50, step: 1, default: 1 },
+      { key: 'look', label: 'Look', type: 'select', options: [['filled', 'Filled'], ['outline', 'Outline']], default: 'filled' },
+      { key: 'ink', label: 'Ink', type: 'select', options: [['navy', 'Navy'], ['gold', 'Gold'], ['black', 'Black'], ['tiles', 'Tiles']], default: 'navy', when: p => p.look !== 'outline' },
+      { key: 'ground', label: 'Ground', type: 'select', options: [['cream', 'Cream'], ['dark', 'Dark'], ['tiles', 'Tiles'], ['none', 'None']], default: 'cream', when: p => p.look !== 'outline' },
+    ],
+  },
   'nouveau': {
     label: 'Art nouveau', input: 'tiles', output: 'strands',
-    hint: 'Whiplash curves rolling into corner spirals round a bloom on every edge: fans, tulips or lilies on a centre ring.',
+    hint: 'Whiplash curves that flow through every tile and coil into its corners, round flowers and leaves drawn to fit their tile.',
     params: [
-      { key: 'bloom', label: 'Bloom', type: 'select', options: [['fan', 'Fan'], ['tulip', 'Tulip'], ['lily', 'Lily'], ['none', 'None']], default: 'fan' },
-      { key: 'whip', label: 'Whiplash', type: 'toggle', default: true },
-      { key: 'curl', label: 'Curl', type: 'range', min: 0.5, max: 2.5, step: 0.05, default: 1, when: p => p.whip },
-      { key: 'reach', label: 'Spiral', type: 'range', min: 0.3, max: 0.9, step: 0.01, default: 0.6, when: p => p.whip },
-      { key: 'ring', label: 'Ring', type: 'toggle', default: true },
-      { key: 'width', label: 'Width', type: 'range', min: 0.01, max: 0.08, step: 0.005, default: 0.03 },
-      { key: 'style', label: 'Line', type: 'select', options: [['outline', 'Outlined'], ['solid', 'Solid']], default: 'outline' },
+      { key: 'fill', label: 'Fill', type: 'select', options: [['both', 'Both'], ['curves', 'Curves'], ['plants', 'Plants']], default: 'both' },
+      { key: 'plant', label: 'Plant', type: 'select', options: [['flower', 'Flower'], ['tulip', 'Tulip'], ['leaf', 'Leaf'], ['mixed', 'Mixed']], default: 'flower', when: p => p.fill !== 'curves' },
+      { key: 'where', label: 'Plants in', type: 'select', options: [['auto', 'Auto'], ['small', 'Small tiles'], ['large', 'Large tiles']], default: 'auto', when: p => (p.fill ?? 'both') === 'both' },
+      { key: 'flow', label: 'Flow', type: 'select', options: [['mirror', 'Mirrored'], ['pin', 'Pinwheel']], default: 'mirror', when: p => p.fill !== 'plants' },
+      { key: 'strands', label: 'Strands', type: 'range', min: 1, max: 7, step: 1, default: 3, when: p => p.fill !== 'plants' },
+      { key: 'weight', label: 'Weight', type: 'range', min: 0.25, max: 0.85, step: 0.01, default: 0.62, when: p => p.fill !== 'plants' },
+      { key: 'curl', label: 'Curl', type: 'range', min: 0.2, max: 1.8, step: 0.05, default: 1, when: p => p.fill !== 'plants' },
+      { key: 'reach', label: 'Spiral', type: 'range', min: 0.28, max: 0.56, step: 0.01, default: 0.42, when: p => p.fill !== 'plants' },
+      { key: 'berries', label: 'Berries', type: 'toggle', default: true, when: p => p.fill !== 'plants' },
+      { key: 'bloom', label: 'Centre', type: 'select', options: [['lily', 'Lily'], ['poppy', 'Poppy'], ['none', 'None']], default: 'lily', when: p => p.fill !== 'plants' },
       { key: 'scheme', label: 'Colours', type: 'select', options: [['gold', 'Gold'], ['paper', 'Paper'], ['blush', 'Blush'], ['green', 'Green'], ['tiles', 'Tiles']], default: 'gold' },
+      { key: 'style', label: 'Line', type: 'select', options: [['solid', 'Solid'], ['outline', 'Outlined']], default: 'solid' },
     ],
   },
   'tile-edges': {
@@ -188,7 +211,7 @@ export const LAYER_UI = {
   },
 }
 
-export const ADDABLE = ['guides', 'hankin', 'celtic', 'edge', 'kufic', 'knot', 'nouveau', 'tile-edges', 'arrange', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'faces-to-tiles', 'cut-paper']
+export const ADDABLE = ['guides', 'hankin', 'celtic', 'edge', 'kufic', 'knot', 'arabesque', 'nouveau', 'tile-edges', 'arrange', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'faces-to-tiles', 'cut-paper']
 
 let counter = 0
 const newId = layer => `${layer}-${Date.now().toString(36)}-${(counter++).toString(36)}`

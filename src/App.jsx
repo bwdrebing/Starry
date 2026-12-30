@@ -7,6 +7,7 @@ import { GRAPH_PRESETS, compileGraph, sanitizeGraph, tilingOf, withTiling } from
 import { VERTEX_COLORS } from './truchet'
 import { SQUARE_VERTEX_COLORS } from './squareTruchet'
 import { KNOT_DEFAULTS } from './knotFill.js'
+import { ARABESQUE_DEFAULTS } from './arabesque.js'
 import { NOUVEAU_DEFAULTS } from './nouveau.js'
 import './App.css'
 
@@ -147,7 +148,7 @@ TILINGS.push(...TILINGS
 export default function App() {
   const canvasRef = useRef(null)
   const [tilingIndex, setTilingIndexState] = useState(0)
-  const [motifType, setMotifType] = useState('hankin') // 'hankin' | 'rosette' | 'celtic' | 'truchet' | 'edge' | 'kufic' | 'knot' | 'nouveau'
+  const [motifType, setMotifType] = useState('hankin') // 'hankin' | 'rosette' | 'celtic' | 'truchet' | 'edge' | 'kufic' | 'knot' | 'arabesque' | 'nouveau'
   const [showMotif, setShowMotif] = useState(true)
   const [thetaDeg, setThetaDeg] = useState(45)
   const [parquetDirection, setParquetDirection] = useState('none')
@@ -197,9 +198,12 @@ export default function App() {
   // Knotwork fill: a Celtic knot in every tile (src/knotFill.js).
   const [knotOpts, setKnotOpts] = useState({ ...KNOT_DEFAULTS })
   const setKnot = (key, value) => setKnotOpts(o => ({ ...o, [key]: typeof value === 'function' ? value(o[key]) : value }))
-  // Art nouveau fill: whiplash spirals and blooms in every tile (src/nouveau.js).
+  // Art nouveau fill: whiplash curves and tile-fitted plants (src/nouveau.js).
   const [nouveauOpts, setNouveauOpts] = useState({ ...NOUVEAU_DEFAULTS })
   const setNouveau = (key, value) => setNouveauOpts(o => ({ ...o, [key]: typeof value === 'function' ? value(o[key]) : value }))
+  // Arabesque fill: scrolling stems, leaves and flowers in every tile (src/arabesque.js).
+  const [arabesqueOpts, setArabesqueOpts] = useState({ ...ARABESQUE_DEFAULTS })
+  const setAra = (key, value) => setArabesqueOpts(o => ({ ...o, [key]: typeof value === 'function' ? value(o[key]) : value }))
   // Render path: 'legacy' draw code or the 'layers' engine (src/layers). Both
   // should draw identical pixels; the toggle is for side-by-side comparison
   // while the engine takes over. ?engine=layers in the URL or a saved choice
@@ -289,6 +293,7 @@ export default function App() {
   const isKufic         = motifType === 'kufic'
   const isKnot          = motifType === 'knot'
   const isNouveau       = motifType === 'nouveau'
+  const isArabesque     = motifType === 'arabesque'
 
   const thetaBySides = useMemo(() => {
     if (!perSideTheta || parquetDirection !== 'none') return null
@@ -552,6 +557,7 @@ export default function App() {
           kuficOutline={kuficOutline}
           kuficOutlineWidth={kuficOutlineWidth}
           knotOpts={knotOpts}
+          arabesqueOpts={arabesqueOpts}
           nouveauOpts={nouveauOpts}
           starFill={starFill && !isRosette}
           laceria={laceria}
@@ -604,7 +610,7 @@ export default function App() {
                 <div className="prop-row">
                   <span className="prop-label">Type</span>
                   <div className="prop-control">
-                    <div className="seg-ctrl">
+                    <div className="seg-ctrl motif-types">
                       <button className={motifType === 'hankin' ? 'active' : ''}
                         onClick={() => { setMotifType('hankin'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
                         Hankin
@@ -642,8 +648,13 @@ export default function App() {
                         onClick={() => { setMotifType('knot'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
                         Knotwork
                       </button>
+                      <button id="motif-arabesque" className={motifType === 'arabesque' ? 'active' : ''}
+                        title="Arabesque: scrolling stems, leaves and flowers filling every tile"
+                        onClick={() => { setMotifType('arabesque'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
+                        Arabesque
+                      </button>
                       <button id="motif-nouveau" className={motifType === 'nouveau' ? 'active' : ''}
-                        title="Art nouveau: whiplash curves rolling into corner spirals round a bloom on every edge"
+                        title="Art nouveau: whiplash curves flowing round flowers and leaves that fit their tile"
                         onClick={() => { setMotifType('nouveau'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
                         Nouveau
                       </button>
@@ -878,68 +889,212 @@ export default function App() {
                 {isNouveau && (
                   <>
                     <div className="prop-row">
-                      <span className="prop-label">Bloom</span>
+                      <span className="prop-label">Fill</span>
                       <div className="prop-control">
                         <div className="seg-ctrl">
-                          {[['fan', 'Fan'], ['tulip', 'Tulip'], ['lily', 'Lily'], ['none', 'None']].map(([k, label]) => (
+                          {[['both', 'Both'], ['curves', 'Curves'], ['plants', 'Plants']].map(([k, label]) => (
+                            <button key={k} id={`nouveau-fill-${k}`} className={nouveauOpts.fill === k ? 'active' : ''}
+                              onClick={() => setNouveau('fill', k)}>{label}</button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    {nouveauOpts.fill !== 'curves' && (
+                    <div className="prop-row">
+                      <span className="prop-label">Plant</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          {[['flower', 'Flower'], ['tulip', 'Tulip'], ['leaf', 'Leaf'], ['mixed', 'Mixed']].map(([k, label]) => (
+                            <button key={k} id={`nouveau-plant-${k}`} className={nouveauOpts.plant === k ? 'active' : ''}
+                              onClick={() => setNouveau('plant', k)}>{label}</button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    )}
+                    {nouveauOpts.fill === 'both' && (
+                    <div className="prop-row">
+                      <span className="prop-label">Plants in</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          {[['auto', 'Auto'], ['small', 'Small'], ['large', 'Large']].map(([k, label]) => (
+                            <button key={k} id={`nouveau-where-${k}`} className={nouveauOpts.where === k ? 'active' : ''}
+                              onClick={() => setNouveau('where', k)}>{label}</button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    )}
+                    {nouveauOpts.fill !== 'plants' && (
+                      <>
+                    <div className="prop-row">
+                      <span className="prop-label">Flow</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          {[['mirror', 'Mirrored'], ['pin', 'Pinwheel']].map(([k, label]) => (
+                            <button key={k} id={`nouveau-flow-${k}`} className={nouveauOpts.flow === k ? 'active' : ''}
+                              onClick={() => setNouveau('flow', k)}>{label}</button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Strands</span>
+                      <div className="prop-control">
+                        <input id="nouveau-strands-slider" type="range" min={1} max={7} step={1}
+                          title="Curves on each side of an edge"
+                          value={nouveauOpts.strands} onChange={e => setNouveau('strands', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{nouveauOpts.strands}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Weight</span>
+                      <div className="prop-control">
+                        <input id="nouveau-weight-slider" type="range" min={0.25} max={0.85} step={0.01}
+                          title="How much of the tile the curves cover"
+                          value={nouveauOpts.weight} onChange={e => setNouveau('weight', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{nouveauOpts.weight.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Curl</span>
+                      <div className="prop-control">
+                        <input id="nouveau-curl-slider" type="range" min={0.2} max={1.8} step={0.05}
+                          title="How tightly the curves coil"
+                          value={nouveauOpts.curl} onChange={e => setNouveau('curl', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{nouveauOpts.curl.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Spiral</span>
+                      <div className="prop-control">
+                        <input id="nouveau-reach-slider" type="range" min={0.28} max={0.56} step={0.01}
+                          title="How far the coils sit from the corners"
+                          value={nouveauOpts.reach} onChange={e => setNouveau('reach', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{nouveauOpts.reach.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Berries</span>
+                      <div className="prop-control">
+                        <button id="nouveau-berries-toggle"
+                          className={`toggle-switch${nouveauOpts.berries ? ' on' : ''}`}
+                          onClick={() => setNouveau('berries', v => !v)}
+                          aria-label="Toggle berries" />
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Centre</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          {[['lily', 'Lily'], ['poppy', 'Poppy'], ['none', 'None']].map(([k, label]) => (
                             <button key={k} id={`nouveau-bloom-${k}`} className={nouveauOpts.bloom === k ? 'active' : ''}
                               onClick={() => setNouveau('bloom', k)}>{label}</button>
                           ))}
                         </div>
                       </div>
                     </div>
-                    <div className="prop-row">
-                      <span className="prop-label">Whiplash</span>
-                      <div className="prop-control">
-                        <button id="nouveau-whip-toggle"
-                          className={`toggle-switch${nouveauOpts.whip ? ' on' : ''}`}
-                          onClick={() => setNouveau('whip', v => !v)}
-                          aria-label="Whiplash curves into a spiral in every corner" title="Whiplash curves into a spiral in every corner">
-                          <span className="toggle-knob" />
-                        </button>
-                      </div>
-                    </div>
-                    {nouveauOpts.whip && (
-                      <>
-                        <div className="prop-row">
-                          <span className="prop-label">Curl</span>
-                          <div className="prop-control">
-                            <input id="nouveau-curl-slider" type="range" min={0.5} max={2.5} step={0.05}
-                              title="Turns of each corner spiral"
-                              value={nouveauOpts.curl} onChange={e => setNouveau('curl', Number(e.target.value))} />
-                          </div>
-                          <span className="prop-value">{nouveauOpts.curl.toFixed(2)}</span>
-                        </div>
-                        <div className="prop-row">
-                          <span className="prop-label">Spiral</span>
-                          <div className="prop-control">
-                            <input id="nouveau-reach-slider" type="range" min={0.3} max={0.9} step={0.01}
-                              title="How far the spirals sit from the corners, and so how big they grow"
-                              value={nouveauOpts.reach} onChange={e => setNouveau('reach', Number(e.target.value))} />
-                          </div>
-                          <span className="prop-value">{nouveauOpts.reach.toFixed(2)}</span>
-                        </div>
                       </>
                     )}
+                  </>
+                )}
+
+                {isArabesque && (
+                  <>
                     <div className="prop-row">
-                      <span className="prop-label">Ring</span>
+                      <span className="prop-label">Scale</span>
                       <div className="prop-control">
-                        <button id="nouveau-ring-toggle"
-                          className={`toggle-switch${nouveauOpts.ring ? ' on' : ''}`}
-                          onClick={() => setNouveau('ring', v => !v)}
-                          aria-label="A ring at every tile centre" title="A ring at every tile centre">
-                          <span className="toggle-knob" />
-                        </button>
+                        <input id="ara-scale-slider" type="range" min={0.03} max={0.2} step={0.005}
+                          title="Scroll spacing, as a fraction of the tile edge (one size for the whole tiling)"
+                          value={arabesqueOpts.width} onChange={e => setAra('width', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{arabesqueOpts.width.toFixed(3)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Stem</span>
+                      <div className="prop-control">
+                        <input id="ara-stem-slider" type="range" min={0.2} max={0.8} step={0.02}
+                          title="Stem width"
+                          value={arabesqueOpts.stem} onChange={e => setAra('stem', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{arabesqueOpts.stem.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Scrolls</span>
+                      <div className="prop-control">
+                        <input id="ara-scrolls-slider" type="range" min={0} max={1} step={0.05}
+                          title="Size of the largest scrolls: small and even, or a few large ones"
+                          value={arabesqueOpts.scrolls} onChange={e => setAra('scrolls', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{arabesqueOpts.scrolls.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Curl</span>
+                      <div className="prop-control">
+                        <input id="ara-curl-slider" type="range" min={0} max={1} step={0.05}
+                          title="How far each scroll sweeps round and curls in"
+                          value={arabesqueOpts.curl} onChange={e => setAra('curl', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{arabesqueOpts.curl.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Spacing</span>
+                      <div className="prop-control">
+                        <input id="ara-fill-slider" type="range" min={0.4} max={2.5} step={0.05}
+                          title="Space left between stems"
+                          value={arabesqueOpts.fill} onChange={e => setAra('fill', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{arabesqueOpts.fill.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Leaves</span>
+                      <div className="prop-control">
+                        <input id="ara-leaves-slider" type="range" min={0} max={1} step={0.05}
+                          title="Leaves along the stems, and stems ending in leaves or buds"
+                          value={arabesqueOpts.leaves} onChange={e => setAra('leaves', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{arabesqueOpts.leaves.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Interlace</span>
+                      <div className="prop-control">
+                        <input id="ara-interlace-slider" type="range" min={0} max={1} step={0.05}
+                          title="How often stems cross their mirror twins, over and under"
+                          value={arabesqueOpts.interlace} onChange={e => setAra('interlace', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{arabesqueOpts.interlace.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Symmetry</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          <button id="ara-sym-full" className={arabesqueOpts.symmetry === 'full' ? 'active' : ''} onClick={() => setAra('symmetry', 'full')}
+                            title="Every rotation and mirror the tile has">Full</button>
+                          <button id="ara-sym-mirror" className={arabesqueOpts.symmetry === 'mirror' ? 'active' : ''} onClick={() => setAra('symmetry', 'mirror')}
+                            title="One mirror axis">Mirror</button>
+                          <button id="ara-sym-none" className={arabesqueOpts.symmetry === 'none' ? 'active' : ''} onClick={() => setAra('symmetry', 'none')}>None</button>
+                        </div>
                       </div>
                     </div>
                     <div className="prop-row">
-                      <span className="prop-label">Width</span>
+                      <span className="prop-label">Glyphs</span>
                       <div className="prop-control">
-                        <input id="nouveau-width-slider" type="range" min={0.01} max={0.08} step={0.005}
-                          title="Line width, as a fraction of the tile edge"
-                          value={nouveauOpts.width} onChange={e => setNouveau('width', Number(e.target.value))} />
+                        <div className="seg-ctrl">
+                          <button id="ara-repeat" className={!arabesqueOpts.vary ? 'active' : ''} onClick={() => setAra('vary', false)}
+                            title="One design per tile shape, stamped on every copy">Repeat</button>
+                          <button id="ara-vary" className={arabesqueOpts.vary ? 'active' : ''} onClick={() => setAra('vary', true)}
+                            title="A different design in every tile">Vary</button>
+                        </div>
                       </div>
-                      <span className="prop-value">{nouveauOpts.width.toFixed(3)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Random</span>
+                      <div className="prop-control">
+                        <button id="ara-reshuffle" className="action-btn"
+                          onClick={() => setAra('seed', s => (s * 1103515245 + 12345) % 2147483647 || 1)}>
+                          Reshuffle
+                        </button>
+                      </div>
                     </div>
                   </>
                 )}
@@ -1285,18 +1440,57 @@ export default function App() {
                       <span className="prop-label">Line</span>
                       <div className="prop-control">
                         <div className="seg-ctrl">
-                          <button id="nouveau-style-outline" className={nouveauOpts.style !== 'solid' ? 'active' : ''} onClick={() => setNouveau('style', 'outline')}
-                            title="Ribbons with a dark outline">Outlined</button>
-                          <button id="nouveau-style-solid" className={nouveauOpts.style === 'solid' ? 'active' : ''} onClick={() => setNouveau('style', 'solid')}
-                            title="Plain ribbons, like cut paper">Solid</button>
+                          {[['solid', 'Solid'], ['outline', 'Outlined']].map(([k, label]) => (
+                            <button key={k} id={`nouveau-style-${k}`} className={nouveauOpts.style === k ? 'active' : ''}
+                              onClick={() => setNouveau('style', k)}>{label}</button>
+                          ))}
                         </div>
                       </div>
                     </div>
+                  </>
+                )}
+
+                {isArabesque && (
+                  <>
+                    <div className="prop-row">
+                      <span className="prop-label">Look</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          <button id="ara-look-filled" className={arabesqueOpts.look === 'filled' ? 'active' : ''} onClick={() => setAra('look', 'filled')}>Filled</button>
+                          <button id="ara-look-outline" className={arabesqueOpts.look === 'outline' ? 'active' : ''} onClick={() => setAra('look', 'outline')}
+                            title="Black line art on paper, like a colouring book">Outline</button>
+                        </div>
+                      </div>
+                    </div>
+                    {arabesqueOpts.look !== 'outline' && (
+                      <>
+                        <div className="prop-row">
+                          <span className="prop-label">Ink</span>
+                          <div className="prop-control">
+                            <div className="seg-ctrl">
+                              {[['navy', 'Navy'], ['gold', 'Gold'], ['black', 'Black'], ['tiles', 'Tiles']].map(([k, l]) => (
+                                <button key={k} id={`ara-ink-${k}`} className={arabesqueOpts.ink === k ? 'active' : ''} onClick={() => setAra('ink', k)}>{l}</button>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="prop-row">
+                          <span className="prop-label">Ground</span>
+                          <div className="prop-control">
+                            <div className="seg-ctrl">
+                              {[['cream', 'Cream'], ['dark', 'Dark'], ['tiles', 'Tiles'], ['none', 'None']].map(([k, l]) => (
+                                <button key={k} id={`ara-ground-${k}`} className={arabesqueOpts.ground === k ? 'active' : ''} onClick={() => setAra('ground', k)}>{l}</button>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      </>
+                    )}
                     <div className="prop-section" />
                   </>
                 )}
 
-                {!isAnyTruchet && !isEdgeTruchet && !isKufic && !isKnot && !isNouveau && (
+                {!isAnyTruchet && !isEdgeTruchet && !isKufic && !isKnot && !isArabesque && !isNouveau && (
                   <>
                     {!isCeltic && (
                       <div className="prop-row">
@@ -1605,7 +1799,13 @@ export default function App() {
                     {cutPaper && isKufic && showMotif && (
                       <div className="empty-hint">Kufic cuts the ink as paper; the corridors are the holes</div>
                     )}
-                    {cutPaper && !(isKufic && showMotif) && (
+                    {cutPaper && isArabesque && showMotif && (
+                      <div className="empty-hint">Arabesque cuts the ink as paper; the ground between the stems is cut away</div>
+                    )}
+                    {cutPaper && isNouveau && showMotif && (
+                      <div className="empty-hint">Nouveau cuts the curves and petals out; the ground is the paper, in one piece</div>
+                    )}
+                    {cutPaper && !((isKufic || isArabesque || isNouveau) && showMotif) && (
                       <>
                         <div className="prop-row prop-row-sub">
                           <span className="prop-label">Width</span>

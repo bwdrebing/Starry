@@ -1140,45 +1140,113 @@ test.describe('knotwork fill', () => {
   })
 })
 
+// ── Arabesque fill ──────────────────────────────────────────────────────────
+//
+// Scrolling stems, leaves and flowers in every tile, seeded (default seed 1).
+async function arabesque(page, tiling) {
+  if (tiling) {
+    await openTab(page, 0)
+    await page.locator(`.tiling-thumb-item[title="${tiling}"]`).click()
+    await waitForRender(page)
+  }
+  await openTab(page, 1)
+  await page.locator('#motif-arabesque').click()
+  await page.waitForTimeout(150)
+}
+
+test.describe('arabesque fill', () => {
+  test('girih — navy on cream, full symmetry', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await arabesque(page, 'Girih: Decagons, Hexagons & Bowties')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('arabesque-girih-dhb.png')
+  })
+
+  test('triangular — small tiles fill, Scale changes them', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await arabesque(page, '1-Uniform: 3⁶ — Triangular')
+    const before = await canvasSnapshot(page)
+    expect(before).toMatchSnapshot('arabesque-triangular.png')
+    await setRange(page, '#ara-scale-slider', 0.12)
+    await page.waitForTimeout(150)
+    expect((await canvasSnapshot(page)).equals(before)).toBe(false)
+  })
+
+  test('4.8.8 — larger scale, outline look, varied', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await arabesque(page, '1-Uniform: 4.8² — Truncated Square')
+    await setRange(page, '#ara-scale-slider', 0.1)
+    await setRange(page, '#ara-leaves-slider', 0.9)
+    await page.locator('#ara-vary').click()
+    await openTab(page, 2)
+    await page.locator('#ara-look-outline').click()
+    await page.waitForTimeout(150)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('arabesque-488-outline.png')
+  })
+
+  test('Penrose — mirror symmetry, cut paper', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await arabesque(page, 'Quasi-periodic: 5-fold (Penrose P3)')
+    await page.locator('#ara-sym-mirror').click()
+    await openTab(page, 2)
+    await page.locator('#render-cut').click()
+    await page.waitForTimeout(300)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('arabesque-penrose-cut.png')
+  })
+})
+
 // ── Art nouveau fill ────────────────────────────────────────────────────────
 
-// Whiplash spirals and blooms in every tile (src/nouveau.js). No randomness,
-// so pixel baselines work.
+// Whiplash curves and tile-fitted plants (src/nouveau.js). No randomness, so
+// pixel baselines work.
 async function nouveau(page, tiling) {
   await page.goto('/')
   await waitForRender(page)
   await selectTiling(page, tiling)
   await openTab(page, 1)
   await page.locator('#motif-nouveau').click()
-  await page.waitForTimeout(200)
+  await page.waitForTimeout(300)
 }
 
 test.describe('art nouveau fill', () => {
-  test('Penrose — fans and whiplashes, gold', async ({ page }) => {
+  test('Penrose — flowers among whiplash curves, gold', async ({ page }) => {
     await nouveau(page, 'Quasi-periodic: 5-fold (Penrose P3)')
-    expect(await canvasSnapshot(page)).toMatchSnapshot('nouveau-penrose-fan.png')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('nouveau-penrose-flowers.png')
   })
 
-  test('4.8.8 — tulips on paper, wide lines, more curl', async ({ page }) => {
+  test('4.8.8 — curves only, pinwheel, five strands, on paper', async ({ page }) => {
     await nouveau(page, '1-Uniform: 4.8² — Truncated Square')
-    await page.locator('#nouveau-bloom-tulip').click()
-    await setRange(page, '#nouveau-curl-slider', 1.6)
-    await setRange(page, '#nouveau-width-slider', 0.045)
+    await page.locator('#nouveau-fill-curves').click()
+    await page.locator('#nouveau-flow-pin').click()
+    await setRange(page, '#nouveau-strands-slider', 5)
+    await setRange(page, '#nouveau-curl-slider', 1.3)
     await openTab(page, 2)
     await page.locator('#nouveau-scheme-paper').click()
     await page.waitForTimeout(200)
-    expect(await canvasSnapshot(page)).toMatchSnapshot('nouveau-488-tulip-paper.png')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('nouveau-488-curves-paper.png')
   })
 
-  test('girih — solid lilies, no ring', async ({ page }) => {
+  test('girih — a plant in every tile, outlined', async ({ page }) => {
     await nouveau(page, 'Girih: Decagons, Hexagons & Bowties')
-    await page.locator('#nouveau-bloom-lily').click()
-    await page.locator('#nouveau-ring-toggle').click()
+    await page.locator('#nouveau-fill-plants').click()
+    await page.locator('#nouveau-plant-mixed').click()
     await openTab(page, 2)
-    await page.locator('#nouveau-scheme-blush').click()
-    await page.locator('#nouveau-style-solid').click()
+    await page.locator('#nouveau-scheme-green').click()
+    await page.locator('#nouveau-style-outline').click()
     await page.waitForTimeout(200)
-    expect(await canvasSnapshot(page)).toMatchSnapshot('nouveau-girih-lily-solid.png')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('nouveau-girih-plants.png')
+  })
+
+  test('hexagons — tulips, cut paper', async ({ page }) => {
+    await nouveau(page, '1-Uniform: 6³ — Hexagonal')
+    await page.locator('#nouveau-plant-tulip').click()
+    await openTab(page, 2)
+    await page.locator('#render-cut').click()
+    await page.waitForTimeout(300)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('nouveau-hex-cut.png')
   })
 })
 
@@ -1331,7 +1399,24 @@ test.describe('layer graph editor', () => {
     expect(await canvasSnapshot(page)).toMatchSnapshot('stack-girih-knot-gilt.png')
   })
 
-  test('4.8.8 — gilt art nouveau: bevelled lines, filled gaps', async ({ page }) => {
+  test('girih — Arabesque in the gaps between gold Hankin bands', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Girih: Decagons, Hexagons & Bowties')
+    await pickPreset(page, 'arabesque-gaps')
+    await expect(page.locator(`${CANVAS}[data-engine="layers"]`)).toHaveCount(1)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-girih-arabesque-gaps.png')
+  })
+
+  test('girih — gilded arabesque: bevelled stems on a dark ground', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Girih: Decagons, Hexagons & Bowties')
+    await pickPreset(page, 'arabesque-gilt')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-girih-arabesque-gilt.png')
+  })
+
+  test('4.8.8 — gilt whiplash: every strand bevelled at its own width', async ({ page }) => {
     await page.goto('/')
     await waitForRender(page)
     await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
@@ -1340,7 +1425,7 @@ test.describe('layer graph editor', () => {
     expect(await canvasSnapshot(page)).toMatchSnapshot('stack-488-nouveau-gilt.png')
   })
 
-  test('girih — art nouveau tulips in the gaps between Hankin bands', async ({ page }) => {
+  test('girih — art nouveau leaves in the gaps between Hankin bands', async ({ page }) => {
     await page.goto('/')
     await waitForRender(page)
     await selectTiling(page, 'Girih: Decagons, Hexagons & Bowties')
