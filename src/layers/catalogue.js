@@ -108,6 +108,25 @@ export const LAYER_UI = {
       { key: 'ground', label: 'Ground', type: 'select', options: [['dark', 'Dark'], ['tiles', 'Tiles']], default: 'dark' },
     ],
   },
+  'arabesque': {
+    label: 'Arabesque', input: 'tiles', output: 'strands',
+    hint: 'Scrolling stems with leaves, buds and flowers filling every tile, crossing over and under on the mirror axes.',
+    params: [
+      { key: 'width', label: 'Scale', type: 'range', min: 0.03, max: 0.2, step: 0.005, default: 0.07 },
+      { key: 'stem', label: 'Stem', type: 'range', min: 0.2, max: 0.8, step: 0.02, default: 0.4 },
+      { key: 'scrolls', label: 'Scrolls', type: 'range', min: 0, max: 1, step: 0.05, default: 0.5 },
+      { key: 'curl', label: 'Curl', type: 'range', min: 0, max: 1, step: 0.05, default: 0.5 },
+      { key: 'fill', label: 'Spacing', type: 'range', min: 0.4, max: 2.5, step: 0.05, default: 1.1 },
+      { key: 'leaves', label: 'Leaves', type: 'range', min: 0, max: 1, step: 0.05, default: 0.5 },
+      { key: 'interlace', label: 'Interlace', type: 'range', min: 0, max: 1, step: 0.05, default: 0.6 },
+      { key: 'symmetry', label: 'Symmetry', type: 'select', options: [['full', 'Full'], ['mirror', 'Mirror'], ['none', 'None']], default: 'full' },
+      { key: 'vary', label: 'Vary', type: 'toggle', default: false },
+      { key: 'seed', label: 'Seed', type: 'range', min: 1, max: 50, step: 1, default: 1 },
+      { key: 'look', label: 'Look', type: 'select', options: [['filled', 'Filled'], ['outline', 'Outline']], default: 'filled' },
+      { key: 'ink', label: 'Ink', type: 'select', options: [['navy', 'Navy'], ['gold', 'Gold'], ['black', 'Black'], ['tiles', 'Tiles']], default: 'navy', when: p => p.look !== 'outline' },
+      { key: 'ground', label: 'Ground', type: 'select', options: [['cream', 'Cream'], ['dark', 'Dark'], ['tiles', 'Tiles'], ['none', 'None']], default: 'cream', when: p => p.look !== 'outline' },
+    ],
+  },
   'tile-edges': {
     label: 'Tile edges as strands', input: 'tiles', output: 'strands',
     hint: 'Treats the tile outlines as lines, e.g. for cut paper.',
@@ -178,7 +197,7 @@ export const LAYER_UI = {
   },
 }
 
-export const ADDABLE = ['guides', 'hankin', 'celtic', 'edge', 'kufic', 'knot', 'tile-edges', 'arrange', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'faces-to-tiles', 'cut-paper']
+export const ADDABLE = ['guides', 'hankin', 'celtic', 'edge', 'kufic', 'knot', 'arabesque', 'tile-edges', 'arrange', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'faces-to-tiles', 'cut-paper']
 
 let counter = 0
 const newId = layer => `${layer}-${Date.now().toString(36)}-${(counter++).toString(36)}`

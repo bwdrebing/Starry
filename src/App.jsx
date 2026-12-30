@@ -7,6 +7,7 @@ import { GRAPH_PRESETS, compileGraph, sanitizeGraph, tilingOf, withTiling } from
 import { VERTEX_COLORS } from './truchet'
 import { SQUARE_VERTEX_COLORS } from './squareTruchet'
 import { KNOT_DEFAULTS } from './knotFill.js'
+import { ARABESQUE_DEFAULTS } from './arabesque.js'
 import './App.css'
 
 const TILING_GROUPS = [
@@ -146,7 +147,7 @@ TILINGS.push(...TILINGS
 export default function App() {
   const canvasRef = useRef(null)
   const [tilingIndex, setTilingIndexState] = useState(0)
-  const [motifType, setMotifType] = useState('hankin') // 'hankin' | 'rosette' | 'celtic' | 'truchet' | 'edge' | 'kufic' | 'knot'
+  const [motifType, setMotifType] = useState('hankin') // 'hankin' | 'rosette' | 'celtic' | 'truchet' | 'edge' | 'kufic' | 'knot' | 'arabesque'
   const [showMotif, setShowMotif] = useState(true)
   const [thetaDeg, setThetaDeg] = useState(45)
   const [parquetDirection, setParquetDirection] = useState('none')
@@ -200,6 +201,9 @@ export default function App() {
   // Knotwork fill: a Celtic knot in every tile (src/knotFill.js).
   const [knotOpts, setKnotOpts] = useState({ ...KNOT_DEFAULTS })
   const setKnot = (key, value) => setKnotOpts(o => ({ ...o, [key]: typeof value === 'function' ? value(o[key]) : value }))
+  // Arabesque fill: scrolling stems, leaves and flowers in every tile (src/arabesque.js).
+  const [arabesqueOpts, setArabesqueOpts] = useState({ ...ARABESQUE_DEFAULTS })
+  const setAra = (key, value) => setArabesqueOpts(o => ({ ...o, [key]: typeof value === 'function' ? value(o[key]) : value }))
   // Render path: 'legacy' draw code or the 'layers' engine (src/layers). Both
   // should draw identical pixels; the toggle is for side-by-side comparison
   // while the engine takes over. ?engine=layers in the URL or a saved choice
@@ -288,6 +292,7 @@ export default function App() {
   const isRosette       = motifType === 'rosette'
   const isKufic         = motifType === 'kufic'
   const isKnot          = motifType === 'knot'
+  const isArabesque     = motifType === 'arabesque'
 
   const thetaBySides = useMemo(() => {
     if (!perSideTheta || parquetDirection !== 'none') return null
@@ -555,6 +560,7 @@ export default function App() {
           kuficBig={kuficBig}
           kuficJoin={kuficJoin}
           knotOpts={knotOpts}
+          arabesqueOpts={arabesqueOpts}
           starFill={starFill && !isRosette}
           laceria={laceria}
           hideTiling={!showTilingGuide}
@@ -606,7 +612,7 @@ export default function App() {
                 <div className="prop-row">
                   <span className="prop-label">Type</span>
                   <div className="prop-control">
-                    <div className="seg-ctrl">
+                    <div className="seg-ctrl motif-types">
                       <button className={motifType === 'hankin' ? 'active' : ''}
                         onClick={() => { setMotifType('hankin'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
                         Hankin
@@ -643,6 +649,11 @@ export default function App() {
                         title="Knotwork: a Celtic knot filling every tile"
                         onClick={() => { setMotifType('knot'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
                         Knotwork
+                      </button>
+                      <button id="motif-arabesque" className={motifType === 'arabesque' ? 'active' : ''}
+                        title="Arabesque: scrolling stems, leaves and flowers filling every tile"
+                        onClick={() => { setMotifType('arabesque'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
+                        Arabesque
                       </button>
                     </div>
                   </div>
@@ -916,6 +927,106 @@ export default function App() {
                       <div className="prop-control">
                         <button id="knot-reshuffle" className="action-btn"
                           onClick={() => setKnot('seed', s => (s * 1103515245 + 12345) % 2147483647 || 1)}>
+                          Reshuffle
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {isArabesque && (
+                  <>
+                    <div className="prop-row">
+                      <span className="prop-label">Scale</span>
+                      <div className="prop-control">
+                        <input id="ara-scale-slider" type="range" min={0.03} max={0.2} step={0.005}
+                          title="Scroll spacing, as a fraction of the tile edge (one size for the whole tiling)"
+                          value={arabesqueOpts.width} onChange={e => setAra('width', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{arabesqueOpts.width.toFixed(3)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Stem</span>
+                      <div className="prop-control">
+                        <input id="ara-stem-slider" type="range" min={0.2} max={0.8} step={0.02}
+                          title="Stem width"
+                          value={arabesqueOpts.stem} onChange={e => setAra('stem', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{arabesqueOpts.stem.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Scrolls</span>
+                      <div className="prop-control">
+                        <input id="ara-scrolls-slider" type="range" min={0} max={1} step={0.05}
+                          title="Size of the largest scrolls: small and even, or a few large ones"
+                          value={arabesqueOpts.scrolls} onChange={e => setAra('scrolls', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{arabesqueOpts.scrolls.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Curl</span>
+                      <div className="prop-control">
+                        <input id="ara-curl-slider" type="range" min={0} max={1} step={0.05}
+                          title="How far each scroll sweeps round and curls in"
+                          value={arabesqueOpts.curl} onChange={e => setAra('curl', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{arabesqueOpts.curl.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Spacing</span>
+                      <div className="prop-control">
+                        <input id="ara-fill-slider" type="range" min={0.4} max={2.5} step={0.05}
+                          title="Space left between stems"
+                          value={arabesqueOpts.fill} onChange={e => setAra('fill', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{arabesqueOpts.fill.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Leaves</span>
+                      <div className="prop-control">
+                        <input id="ara-leaves-slider" type="range" min={0} max={1} step={0.05}
+                          title="Leaves along the stems, and stems ending in leaves or buds"
+                          value={arabesqueOpts.leaves} onChange={e => setAra('leaves', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{arabesqueOpts.leaves.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Interlace</span>
+                      <div className="prop-control">
+                        <input id="ara-interlace-slider" type="range" min={0} max={1} step={0.05}
+                          title="How often stems cross their mirror twins, over and under"
+                          value={arabesqueOpts.interlace} onChange={e => setAra('interlace', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{arabesqueOpts.interlace.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Symmetry</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          <button id="ara-sym-full" className={arabesqueOpts.symmetry === 'full' ? 'active' : ''} onClick={() => setAra('symmetry', 'full')}
+                            title="Every rotation and mirror the tile has">Full</button>
+                          <button id="ara-sym-mirror" className={arabesqueOpts.symmetry === 'mirror' ? 'active' : ''} onClick={() => setAra('symmetry', 'mirror')}
+                            title="One mirror axis">Mirror</button>
+                          <button id="ara-sym-none" className={arabesqueOpts.symmetry === 'none' ? 'active' : ''} onClick={() => setAra('symmetry', 'none')}>None</button>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Glyphs</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          <button id="ara-repeat" className={!arabesqueOpts.vary ? 'active' : ''} onClick={() => setAra('vary', false)}
+                            title="One design per tile shape, stamped on every copy">Repeat</button>
+                          <button id="ara-vary" className={arabesqueOpts.vary ? 'active' : ''} onClick={() => setAra('vary', true)}
+                            title="A different design in every tile">Vary</button>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Random</span>
+                      <div className="prop-control">
+                        <button id="ara-reshuffle" className="action-btn"
+                          onClick={() => setAra('seed', s => (s * 1103515245 + 12345) % 2147483647 || 1)}>
                           Reshuffle
                         </button>
                       </div>
@@ -1247,7 +1358,47 @@ export default function App() {
                   </>
                 )}
 
-                {!isAnyTruchet && !isEdgeTruchet && !isKufic && !isKnot && (
+                {isArabesque && (
+                  <>
+                    <div className="prop-row">
+                      <span className="prop-label">Look</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          <button id="ara-look-filled" className={arabesqueOpts.look === 'filled' ? 'active' : ''} onClick={() => setAra('look', 'filled')}>Filled</button>
+                          <button id="ara-look-outline" className={arabesqueOpts.look === 'outline' ? 'active' : ''} onClick={() => setAra('look', 'outline')}
+                            title="Black line art on paper, like a colouring book">Outline</button>
+                        </div>
+                      </div>
+                    </div>
+                    {arabesqueOpts.look !== 'outline' && (
+                      <>
+                        <div className="prop-row">
+                          <span className="prop-label">Ink</span>
+                          <div className="prop-control">
+                            <div className="seg-ctrl">
+                              {[['navy', 'Navy'], ['gold', 'Gold'], ['black', 'Black'], ['tiles', 'Tiles']].map(([k, l]) => (
+                                <button key={k} id={`ara-ink-${k}`} className={arabesqueOpts.ink === k ? 'active' : ''} onClick={() => setAra('ink', k)}>{l}</button>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="prop-row">
+                          <span className="prop-label">Ground</span>
+                          <div className="prop-control">
+                            <div className="seg-ctrl">
+                              {[['cream', 'Cream'], ['dark', 'Dark'], ['tiles', 'Tiles'], ['none', 'None']].map(([k, l]) => (
+                                <button key={k} id={`ara-ground-${k}`} className={arabesqueOpts.ground === k ? 'active' : ''} onClick={() => setAra('ground', k)}>{l}</button>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      </>
+                    )}
+                    <div className="prop-section" />
+                  </>
+                )}
+
+                {!isAnyTruchet && !isEdgeTruchet && !isKufic && !isKnot && !isArabesque && (
                   <>
                     {!isCeltic && (
                       <div className="prop-row">
@@ -1563,7 +1714,10 @@ export default function App() {
                           ? 'Every stroke is tied to the frame; dots are cut out as square holes'
                           : 'Turn Join on so rows and the big letter don\'t fall out; dots are cut out as square holes'}</div>
                     )}
-                    {cutPaper && !(isKufic && showMotif) && (
+                    {cutPaper && isArabesque && showMotif && (
+                      <div className="empty-hint">Arabesque cuts the ink as paper; the ground between the stems is cut away</div>
+                    )}
+                    {cutPaper && !((isKufic || isArabesque) && showMotif) && (
                       <>
                         <div className="prop-row prop-row-sub">
                           <span className="prop-label">Width</span>

@@ -180,3 +180,44 @@ export function clipToConvex(polylines, poly) {
   }
   return out
 }
+
+// Douglas–Peucker: drops points within `tol` of the simplified line. Closed
+// loops are split at their first point and the point farthest from it, so
+// both halves keep their ends.
+export function simplifyPolyline(pts, tol, closed = false) {
+  const n = pts.length
+  if (n < 3) return pts.slice()
+  const keep = new Uint8Array(n)
+  const run = (i, j) => {
+    const stack = [[i, j]]
+    while (stack.length) {
+      const [a, b] = stack.pop()
+      let best = -1, bd = tol
+      for (let k = a + 1; k < b; k++) {
+        const d = distToSegment(pts[k], pts[a], pts[b])
+        if (d > bd) { bd = d; best = k }
+      }
+      if (best >= 0) { keep[best] = 1; stack.push([a, best], [best, b]) }
+    }
+  }
+  if (closed) {
+    let far = 0, fd = -1
+    for (let k = 1; k < n; k++) {
+      const d = Math.hypot(pts[k][0] - pts[0][0], pts[k][1] - pts[0][1])
+      if (d > fd) { fd = d; far = k }
+    }
+    keep[0] = keep[far] = 1
+    run(0, far)
+    // Second half: far … n−1, back to 0.
+    const tail = pts.slice(far).concat([pts[0]])
+    const sub = simplifyPolyline(tail, tol, false)
+    const head = []
+    for (let k = 0; k <= far; k++) if (keep[k]) head.push(pts[k])
+    return head.concat(sub.slice(1, -1))
+  }
+  keep[0] = keep[n - 1] = 1
+  run(0, n - 1)
+  const out = []
+  for (let k = 0; k < n; k++) if (keep[k]) out.push(pts[k])
+  return out
+}

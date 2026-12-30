@@ -211,6 +211,18 @@
   border-right: none;
 }
 
+/* The motif types outgrew one line: let them wrap. */
+.seg-ctrl.motif-types {
+  flex-wrap: wrap;
+  flex-shrink: 1;
+}
+
+.seg-ctrl.motif-types button {
+  flex: 1 0 auto;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.11);
+  margin-bottom: -1px;
+}
+
 .seg-ctrl button:hover {
   background: rgba(255, 255, 255, 0.09);
   color: rgba(255, 255, 255, 0.75);

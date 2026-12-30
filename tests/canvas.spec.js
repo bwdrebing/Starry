@@ -1187,6 +1187,64 @@ test.describe('knotwork fill', () => {
   })
 })
 
+// ── Arabesque fill ──────────────────────────────────────────────────────────
+//
+// Scrolling stems, leaves and flowers in every tile, seeded (default seed 1).
+async function arabesque(page, tiling) {
+  if (tiling) {
+    await openTab(page, 0)
+    await page.locator(`.tiling-thumb-item[title="${tiling}"]`).click()
+    await waitForRender(page)
+  }
+  await openTab(page, 1)
+  await page.locator('#motif-arabesque').click()
+  await page.waitForTimeout(150)
+}
+
+test.describe('arabesque fill', () => {
+  test('girih — navy on cream, full symmetry', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await arabesque(page, 'Girih: Decagons, Hexagons & Bowties')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('arabesque-girih-dhb.png')
+  })
+
+  test('triangular — small tiles fill, Scale changes them', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await arabesque(page, '1-Uniform: 3⁶ — Triangular')
+    const before = await canvasSnapshot(page)
+    expect(before).toMatchSnapshot('arabesque-triangular.png')
+    await setRange(page, '#ara-scale-slider', 0.12)
+    await page.waitForTimeout(150)
+    expect((await canvasSnapshot(page)).equals(before)).toBe(false)
+  })
+
+  test('4.8.8 — larger scale, outline look, varied', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await arabesque(page, '1-Uniform: 4.8² — Truncated Square')
+    await setRange(page, '#ara-scale-slider', 0.1)
+    await setRange(page, '#ara-leaves-slider', 0.9)
+    await page.locator('#ara-vary').click()
+    await openTab(page, 2)
+    await page.locator('#ara-look-outline').click()
+    await page.waitForTimeout(150)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('arabesque-488-outline.png')
+  })
+
+  test('Penrose — mirror symmetry, cut paper', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await arabesque(page, 'Quasi-periodic: 5-fold (Penrose P3)')
+    await page.locator('#ara-sym-mirror').click()
+    await openTab(page, 2)
+    await page.locator('#render-cut').click()
+    await page.waitForTimeout(300)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('arabesque-penrose-cut.png')
+  })
+})
+
 test.describe('tiling menu thumbnails', () => {
   // Thumbnails render in the background (one per task) and are cached, so
   // reopening the Tiling tab redraws them from the cache straight away.
@@ -1343,6 +1401,23 @@ test.describe('layer graph editor', () => {
     await selectTiling(page, 'Girih: Decagons, Hexagons & Bowties')
     await pickPreset(page, 'knot-gilt')
     expect(await canvasSnapshot(page)).toMatchSnapshot('stack-girih-knot-gilt.png')
+  })
+
+  test('girih — Arabesque in the gaps between gold Hankin bands', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Girih: Decagons, Hexagons & Bowties')
+    await pickPreset(page, 'arabesque-gaps')
+    await expect(page.locator(`${CANVAS}[data-engine="layers"]`)).toHaveCount(1)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-girih-arabesque-gaps.png')
+  })
+
+  test('girih — gilded arabesque: bevelled stems on a dark ground', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Girih: Decagons, Hexagons & Bowties')
+    await pickPreset(page, 'arabesque-gilt')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-girih-arabesque-gilt.png')
   })
 
   test('girih — Hankin in the gaps between Hankin bands', async ({ page }) => {
