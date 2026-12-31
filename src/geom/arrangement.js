@@ -11,7 +11,7 @@
 // so noding is close to linear in the number of segments for tiling-like
 // input.
 
-import { signedArea } from './polygon.js'
+import { signedArea, pointInPolygon } from './polygon.js'
 
 function cross(ax, ay, bx, by) { return ax * by - ay * bx }
 
@@ -206,28 +206,97 @@ export function simplifyLoop(pts, eps) {
 }
 
 // Bounded faces of a set of segments: [{ pts, area }], each wound with
-// positive signed area and simplified. Outer walks are left out; their sign
-// is read off the largest walk (always an outer one), so this stays right
-// whichever way the axes point.
+// positive signed area and simplified. traceFaceIds keeps every face on the
+// left of its walk, so bounded faces have positive area and the outer walk of
+// each connected piece has negative area; the outer walks are left out. (The
+// sign must not be read off the largest walk: a closed outline that nothing
+// touches gives one walk of each sign with the same area.)
 export function facesFromSegments(segs, eps = 1e-3) {
   const clean = segs.filter(([a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1]) > eps)
   const { verts, adj } = planarGraph(clean, eps)
-  const walks = traceFaces(verts, adj)
-  let big = null, bigAbs = 0
-  for (const w of walks) {
-    const a = Math.abs(signedArea(w))
-    if (a > bigAbs) { bigAbs = a; big = w }
-  }
-  const outerSign = big ? Math.sign(signedArea(big)) : 1
   const faces = []
-  for (const w of walks) {
+  for (const w of traceFaces(verts, adj)) {
     if (w.length < 3) continue
-    const a = signedArea(w)
-    if (Math.sign(a) === outerSign || Math.abs(a) < eps * eps * 100) continue
-    const pts = a < 0 ? w.slice().reverse() : w
-    const simple = simplifyLoop(pts, eps)
+    const area = signedArea(w)
+    if (area < eps * eps * 100) continue
+    const simple = simplifyLoop(w, eps)
     if (simple.length < 3) continue
-    faces.push({ pts: simple, area: Math.abs(a) })
+    faces.push({ pts: simple, area })
   }
   return faces
+}
+
+// All parts of a simple polygon (positive area) at least d inside it, as
+// polygons. Unlike insetPolygon this copes with curved outlines that pinch:
+// a face with a long coiling tail keeps its body and loses the tail. The
+// shifted edges are noded against each other and only the cells that really
+// are d away from the outline are kept.
+export function insetRegions(pts, d, eps = 1e-3) {
+  let best = insetOnce(pts, d, eps)
+  if (pts.length < 3 || !(d > 0)) return best
+  // Snapping can, rarely, join the wrong points of a finely sampled outline and
+  // lose the face or part of it. An inset takes at most d times the outline's
+  // length, plus a wedge at each corner that turns outwards, so when more is
+  // missing try other tolerances and keep the fullest result.
+  let around = 0, turn = 0
+  pts.forEach((p, i) => {
+    const q = pts[(i + 1) % pts.length], r = pts[(i + 2) % pts.length]
+    around += Math.hypot(q[0] - p[0], q[1] - p[1])
+    const ux = q[0] - p[0], uy = q[1] - p[1], vx = r[0] - q[0], vy = r[1] - q[1]
+    turn += Math.max(0, -Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy))
+  })
+  const least = signedArea(pts) - around * d - turn * d * d * 0.5
+  const total = l => l.reduce((s, f) => s + signedArea(f), 0)
+  let got = total(best)
+  for (const k of [0.23, 0.07, 3, 10]) {
+    if (got >= least * 0.98 - d * d) break
+    const again = insetOnce(pts, d, eps * k), a = total(again)
+    if (a > got) { best = again; got = a }
+  }
+  return best
+}
+
+function insetOnce(pts, d, eps) {
+  const n = pts.length
+  if (n < 3 || !(d > 0)) return n < 3 ? [] : [pts]
+  if (signedArea(pts) < d * d) return []
+  const nrm = pts.map((a, i) => {
+    const b = pts[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+    return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]
+  })
+  const raw = []
+  for (let i = 0; i < n; i++) {
+    const a = nrm[(i + n - 1) % n], b = nrm[i], p = pts[i]
+    const cr = a[0] * b[1] - a[1] * b[0], dt = a[0] * b[0] + a[1] * b[1]
+    // Turning away from the inside: round the corner. Towards it: the two
+    // shifted edges cross by themselves.
+    if (cr < 0) {
+      const ang = Math.atan2(cr, dt), k = Math.max(1, Math.ceil(-ang / 0.5))
+      for (let j = 0; j <= k; j++) {
+        const t = ang * j / k, c = Math.cos(t), s = Math.sin(t)
+        raw.push([p[0] + (a[0] * c - a[1] * s) * d, p[1] + (a[0] * s + a[1] * c) * d])
+      }
+    } else raw.push([p[0] + a[0] * d, p[1] + a[1] * d], [p[0] + b[0] * d, p[1] + b[1] * d])
+  }
+  const far = q => {
+    const lim = (d * 0.97) ** 2
+    for (let i = 0; i < n; i++) {
+      const a = pts[i], b = pts[(i + 1) % n]
+      const ux = b[0] - a[0], uy = b[1] - a[1]
+      const t = Math.max(0, Math.min(1, ((q[0] - a[0]) * ux + (q[1] - a[1]) * uy) / (ux * ux + uy * uy || 1)))
+      if ((a[0] + ux * t - q[0]) ** 2 + (a[1] + uy * t - q[1]) ** 2 < lim) return false
+    }
+    return true
+  }
+  const out = []
+  for (const f of facesFromSegments(segmentsFromPolylines([[...raw, raw[0]]], eps), eps)) {
+    if (f.area < d * d * 0.05) continue
+    // Test just inside the longest side.
+    let at = 0, best = 0
+    f.pts.forEach((p, i) => { const q = f.pts[(i + 1) % f.pts.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (l > best) { best = l; at = i } })
+    const a = f.pts[at], b = f.pts[(at + 1) % f.pts.length], h = Math.min(best, d) * 0.02
+    const q = [(a[0] + b[0]) / 2 - (b[1] - a[1]) / best * h, (a[1] + b[1]) / 2 + (b[0] - a[0]) / best * h]
+    if (pointInPolygon(q, pts) && far(q)) out.push(f.pts)
+  }
+  return out
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import {
+import { insetRegions,
   signedArea, centroid, pointInPolygon, ensureClockwise, insetConvex, insetPolygon,
   cleanFace, clipToConvex, planarGraph, traceFaces, facesFromSegments,
   segmentsFromPolylines, simplifyPolyline, hashString, hashString01, mulberry32, rngFor, lineIntersect,
@@ -127,6 +127,24 @@ describe('arrangement', () => {
   it('dangling strands do not add faces', () => {
     const segs = [...gridSegments(1), [[0.5, 0.5], [0.5, 0.9]]]
     expect(facesFromSegments(segs, 1e-6)).toHaveLength(1)
+  })
+
+  it('a closed outline that touches nothing keeps the faces inside it', () => {
+    // Its two walks have the same area with opposite signs.
+    const ring = [[-5, -5], [9, -5], [9, 9], [-5, 9]]
+    const outline = ring.map((p, i) => [p, ring[(i + 1) % 4]])
+    for (const segs of [[...gridSegments(2), ...outline], [...outline.map(([a, b]) => [b, a]).reverse(), ...gridSegments(2)]]) {
+      const areas = facesFromSegments(segs, 1e-6).map(f => f.area).sort((a, b) => a - b)
+      expect(areas).toEqual([1, 1, 1, 1, 14 * 14])
+    }
+  })
+
+  it('insetRegions splits where the shape is too narrow', () => {
+    // Two 10 × 10 rooms joined by a corridor 1 wide.
+    const p = [[0, 0], [10, 0], [10, 4], [20, 4], [20, 0], [30, 0], [30, 10], [20, 10], [20, 5], [10, 5], [10, 10], [0, 10]]
+    const parts = insetRegions(p, 1, 1e-6)
+    expect(parts).toHaveLength(2)
+    for (const q of parts) expect(signedArea(q)).toBeCloseTo(64, 0)
   })
 
   it('segmentsFromPolylines drops degenerate pieces', () => {

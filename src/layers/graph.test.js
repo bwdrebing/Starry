@@ -157,6 +157,132 @@ describe('layer graph', () => {
     expect(run(inGaps).ops.some(o => o.group === 'arabesque-ink' && o.paths.length)).toBe(true)
   })
 
+  it('an Art nouveau node feeds bands, gaps and cut paper, and reads any motif\'s gaps', () => {
+    const engine = createEngine(builtinRegistry())
+    const S = []
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+      const x = i * 100, y = j * 100
+      S.push([[[x, y], [x + 100, y], [x + 100, y + 100], [x, y + 100]], {}])
+    }
+    const run = g => {
+      const { stack, problems } = compileGraph(g)
+      expect(problems.size).toBe(0)
+      return engine.evaluate(stack.map(e => e.layer === 'tiles' ? { ...e, params: { ...e.params, shapes: S } } : e))
+    }
+    // Bands into a bevel: over the strands, each with its own width.
+    const g = GRAPH_PRESETS.find(p => p.id === 'nouveau-gilt').make()
+    const { byId, ops } = run(g)
+    const id = g.nodes.find(n => n.layer === 'nouveau').id
+    const at = group => ops.findIndex(o => o.group === group)
+    expect(at('nouveau-ground')).toBeLessThan(at('nouveau-strands'))
+    expect(at('nouveau-strands')).toBeLessThan(at('finish'))
+    const bands = byId.get(`${id}~bands`).value.faces
+    expect(bands.length).toBeGreaterThan(100)
+    expect(new Set(bands.map(b => b.halfWidth.toFixed(2))).size).toBeGreaterThan(3)
+    // Gaps and Centres: at most the open water between four tiles (a little
+    // over a tile's worth), never the patch, with or without plants.
+    for (const curve of ['coil', 'flow']) for (const fill of ['curves', 'both', 'plants']) for (const port of ['gaps', 'centres']) {
+      const t = makeNode('tiles'), n = makeNode('nouveau', { curve, fill }), f = makeNode('face-fill')
+      let gg = connect({ nodes: [t, n, f] }, t.id, 'tiles', n.id)
+      gg = connect(gg, n.id, port, f.id)
+      const { faces } = run(gg).byId.get(`${n.id}~${port}`).value
+      expect(faces.length, `${curve} ${fill} ${port}`).toBeGreaterThan(9)
+      expect(Math.max(...faces.map(x => x.area)), `${curve} ${fill} ${port}`).toBeLessThan(100 * 100 * 1.5)
+    }
+    // Strands into cut paper: the ground is the paper.
+    const t = makeNode('tiles'), n = makeNode('nouveau'), c = makeNode('cut-paper')
+    let gc = connect({ nodes: [t, n, c] }, t.id, 'tiles', n.id)
+    gc = connect(gc, n.id, 'strands', c.id)
+    expect(run(gc).byId.get(c.id).value.length).toBeGreaterThan(50)
+    // The glazed tile lights its coils over their own colour.
+    const tile = run(GRAPH_PRESETS.find(p => p.id === 'nouveau-tile').make()).ops.map(o => o.group)
+    expect(tile.lastIndexOf('nouveau-strands')).toBeLessThan(tile.indexOf('finish'))
+    // In another motif's gaps, and on a Subtiling.
+    const inGaps = GRAPH_PRESETS.find(p => p.id === 'nouveau-gaps').make()
+    expect(run(inGaps).ops.some(o => o.group === 'nouveau-leaves' && o.paths.length)).toBe(true)
+    const t2 = makeNode('tiles'), sub = makeNode('subtile'), n2 = makeNode('nouveau')
+    let g2 = connect({ nodes: [t2, sub, n2] }, t2.id, 'tiles', sub.id)
+    g2 = connect(g2, sub.id, 'tiles', n2.id)
+    expect(run(g2).byId.get(n2.id).value.polylines.length).toBeGreaterThan(0)
+  })
+
+  it('a Flowers node feeds bands, gaps and cut paper, and reads gaps and subtilings', () => {
+    const engine = createEngine(builtinRegistry())
+    const S = []
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+      const x = i * 100, y = j * 100
+      S.push([[[x, y], [x + 100, y], [x + 100, y + 100], [x, y + 100]], {}])
+    }
+    const run = g => {
+      const { stack, problems } = compileGraph(g)
+      expect(problems.size).toBe(0)
+      return engine.evaluate(stack.map(e => e.layer === 'tiles' ? { ...e, params: { ...e.params, shapes: S } } : e))
+    }
+    // The pillow bevel lies over the petals.
+    const { ops } = run(GRAPH_PRESETS.find(p => p.id === 'flowers-glazed').make())
+    const groups = ops.map(o => o.group)
+    expect(groups.lastIndexOf('flowers')).toBeLessThan(groups.indexOf('finish'))
+    // Gaps and Centres are the petals: nothing covers a whole tile.
+    for (const port of ['gaps', 'centres']) {
+      const t = makeNode('tiles'), n = makeNode('flowers'), f = makeNode('face-fill')
+      let g = connect({ nodes: [t, n, f] }, t.id, 'tiles', n.id)
+      g = connect(g, n.id, port, f.id)
+      const { faces } = run(g).byId.get(`${n.id}~${port}`).value
+      expect(faces.length).toBeGreaterThanOrEqual(16 * 4)
+      expect(Math.max(...faces.map(x => x.area))).toBeLessThan(100 * 100 * 0.6)
+    }
+    const t = makeNode('tiles'), n = makeNode('flowers'), c = makeNode('cut-paper')
+    let g = connect({ nodes: [t, n, c] }, t.id, 'tiles', n.id)
+    g = connect(g, n.id, 'strands', c.id)
+    expect(run(g).ops.length).toBeGreaterThan(0)
+    const inGaps = run(GRAPH_PRESETS.find(p => p.id === 'flowers-gaps').make())
+    expect(inGaps.ops.some(o => o.group === 'flowers' && o.paths.length)).toBe(true)
+    const t2 = makeNode('tiles'), sub = makeNode('subtile'), n2 = makeNode('flowers')
+    let g2 = connect({ nodes: [t2, sub, n2] }, t2.id, 'tiles', sub.id)
+    g2 = connect(g2, sub.id, 'tiles', n2.id)
+    expect(run(g2).byId.get(n2.id).value.polylines.length).toBeGreaterThan(0)
+  })
+
+  it('a Leaves node feeds bands, gaps and cut paper, and reads any motif\'s gaps', () => {
+    const engine = createEngine(builtinRegistry())
+    const S = []
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+      const x = i * 100, y = j * 100
+      S.push([[[x, y], [x + 100, y], [x + 100, y + 100], [x, y + 100]], {}])
+    }
+    const run = g => {
+      const { stack, problems } = compileGraph(g)
+      expect(problems.size).toBe(0)
+      return engine.evaluate(stack.map(e => e.layer === 'tiles' ? { ...e, params: { ...e.params, shapes: S } } : e))
+    }
+    // The gilt bevel folds every leaf, over its paint.
+    const g = GRAPH_PRESETS.find(p => p.id === 'leaves-gilt').make()
+    const { byId, ops } = run(g)
+    const id = g.nodes.find(n => n.layer === 'leaves').id
+    const groups = ops.map(o => o.group)
+    expect(groups.lastIndexOf('leaves')).toBeLessThan(groups.indexOf('finish'))
+    expect(byId.get(`${id}~bands`).value.faces.length).toBe(32)   // a leaf and a stem per tile
+    // Gaps and Centres are the leaves.
+    for (const port of ['gaps', 'centres']) {
+      const t = makeNode('tiles'), n = makeNode('leaves'), f = makeNode('face-fill')
+      let gg = connect({ nodes: [t, n, f] }, t.id, 'tiles', n.id)
+      gg = connect(gg, n.id, port, f.id)
+      const { faces } = run(gg).byId.get(`${n.id}~${port}`).value
+      expect(faces.length).toBeGreaterThanOrEqual(16)
+      expect(Math.max(...faces.map(x => x.area))).toBeLessThan(100 * 100)
+    }
+    const t = makeNode('tiles'), n = makeNode('leaves'), c = makeNode('cut-paper')
+    let gc = connect({ nodes: [t, n, c] }, t.id, 'tiles', n.id)
+    gc = connect(gc, n.id, 'strands', c.id)
+    expect(run(gc).byId.get(c.id).value.length).toBeGreaterThanOrEqual(33)   // two halves per tile, and the sheet
+    const inGaps = run(GRAPH_PRESETS.find(p => p.id === 'leaves-gaps').make())
+    expect(inGaps.ops.some(o => o.group === 'leaves' && o.paths.length)).toBe(true)
+    const t2 = makeNode('tiles'), sub = makeNode('subtile'), n2 = makeNode('leaves')
+    let g2 = connect({ nodes: [t2, sub, n2] }, t2.id, 'tiles', sub.id)
+    g2 = connect(g2, sub.id, 'tiles', n2.id)
+    expect(run(g2).byId.get(n2.id).value.polylines.length).toBeGreaterThan(0)
+  })
+
   it('sanitizes saved graphs and lays nodes out by depth', () => {
     const g = GRAPH_PRESETS[0].make()
     const back = sanitizeGraph(JSON.parse(JSON.stringify(g)))

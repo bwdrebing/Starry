@@ -8,6 +8,9 @@ import { VERTEX_COLORS } from './truchet'
 import { SQUARE_VERTEX_COLORS } from './squareTruchet'
 import { KNOT_DEFAULTS } from './knotFill.js'
 import { ARABESQUE_DEFAULTS } from './arabesque.js'
+import { NOUVEAU_DEFAULTS } from './nouveau.js'
+import { LEAVES_DEFAULTS } from './leaves.js'
+import { FLOWERS_DEFAULTS } from './flowers.js'
 import './App.css'
 
 const TILING_GROUPS = [
@@ -147,7 +150,7 @@ TILINGS.push(...TILINGS
 export default function App() {
   const canvasRef = useRef(null)
   const [tilingIndex, setTilingIndexState] = useState(0)
-  const [motifType, setMotifType] = useState('hankin') // 'hankin' | 'rosette' | 'celtic' | 'truchet' | 'edge' | 'kufic' | 'knot' | 'arabesque'
+  const [motifType, setMotifType] = useState('hankin') // 'hankin' | 'rosette' | 'celtic' | 'truchet' | 'edge' | 'kufic' | 'knot' | 'arabesque' | 'nouveau' | 'leaves' | 'flowers'
   const [showMotif, setShowMotif] = useState(true)
   const [thetaDeg, setThetaDeg] = useState(45)
   const [parquetDirection, setParquetDirection] = useState('none')
@@ -197,6 +200,15 @@ export default function App() {
   // Knotwork fill: a Celtic knot in every tile (src/knotFill.js).
   const [knotOpts, setKnotOpts] = useState({ ...KNOT_DEFAULTS })
   const setKnot = (key, value) => setKnotOpts(o => ({ ...o, [key]: typeof value === 'function' ? value(o[key]) : value }))
+  // Art nouveau fill: whiplash curves and tile-fitted plants (src/nouveau.js).
+  const [nouveauOpts, setNouveauOpts] = useState({ ...NOUVEAU_DEFAULTS })
+  const setNouveau = (key, value) => setNouveauOpts(o => ({ ...o, [key]: typeof value === 'function' ? value(o[key]) : value }))
+  // Leaves fill: leaves drawn to fit every tile (src/leaves.js).
+  const [leavesOpts, setLeavesOpts] = useState({ ...LEAVES_DEFAULTS })
+  const setLeaves = (key, value) => setLeavesOpts(o => ({ ...o, [key]: typeof value === 'function' ? value(o[key]) : value }))
+  // Flowers fill: one flower sharing out every tile (src/flowers.js).
+  const [flowersOpts, setFlowersOpts] = useState({ ...FLOWERS_DEFAULTS })
+  const setFlowers = (key, value) => setFlowersOpts(o => ({ ...o, [key]: typeof value === 'function' ? value(o[key]) : value }))
   // Arabesque fill: scrolling stems, leaves and flowers in every tile (src/arabesque.js).
   const [arabesqueOpts, setArabesqueOpts] = useState({ ...ARABESQUE_DEFAULTS })
   const setAra = (key, value) => setArabesqueOpts(o => ({ ...o, [key]: typeof value === 'function' ? value(o[key]) : value }))
@@ -288,6 +300,9 @@ export default function App() {
   const isRosette       = motifType === 'rosette'
   const isKufic         = motifType === 'kufic'
   const isKnot          = motifType === 'knot'
+  const isNouveau       = motifType === 'nouveau'
+  const isLeaves        = motifType === 'leaves'
+  const isFlowers       = motifType === 'flowers'
   const isArabesque     = motifType === 'arabesque'
 
   const thetaBySides = useMemo(() => {
@@ -553,6 +568,9 @@ export default function App() {
           kuficOutlineWidth={kuficOutlineWidth}
           knotOpts={knotOpts}
           arabesqueOpts={arabesqueOpts}
+          nouveauOpts={nouveauOpts}
+          leavesOpts={leavesOpts}
+          flowersOpts={flowersOpts}
           starFill={starFill && !isRosette}
           laceria={laceria}
           hideTiling={!showTilingGuide}
@@ -646,6 +664,21 @@ export default function App() {
                         title="Arabesque: scrolling stems, leaves and flowers filling every tile"
                         onClick={() => { setMotifType('arabesque'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
                         Arabesque
+                      </button>
+                      <button id="motif-nouveau" className={motifType === 'nouveau' ? 'active' : ''}
+                        title="Art nouveau: whiplash curves flowing round flowers and leaves that fit their tile"
+                        onClick={() => { setMotifType('nouveau'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
+                        Nouveau
+                      </button>
+                      <button id="motif-leaves" className={motifType === 'leaves' ? 'active' : ''}
+                        title="Leaves: leaves that swell to fill their tile"
+                        onClick={() => { setMotifType('leaves'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
+                        Leaves
+                      </button>
+                      <button id="motif-flowers" className={motifType === 'flowers' ? 'active' : ''}
+                        title="Flowers: one off-centre flower per tile, its petals filling the whole tile"
+                        onClick={() => { setMotifType('flowers'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
+                        Flowers
                       </button>
                     </div>
                   </div>
@@ -872,6 +905,320 @@ export default function App() {
                         </button>
                       </div>
                     </div>
+                  </>
+                )}
+
+                {isFlowers && (
+                  <>
+                    <div className="prop-row">
+                      <span className="prop-label">Petals</span>
+                      <div className="prop-control">
+                        <input id="flowers-petals-slider" type="range" min={0} max={9} step={1}
+                          title="Petals per flower; 0 picks a number that suits each tile"
+                          value={flowersOpts.petals} onChange={e => setFlowers('petals', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{flowersOpts.petals || 'Auto'}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Open</span>
+                      <div className="prop-control">
+                        <input id="flowers-open-slider" type="range" min={0} max={1} step={0.05}
+                          title="0 fills the whole tile with petals; higher lets the ground show between them"
+                          value={flowersOpts.open} onChange={e => setFlowers('open', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{flowersOpts.open.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Big petal</span>
+                      <div className="prop-control">
+                        <input id="flowers-big-slider" type="range" min={0} max={1} step={0.05}
+                          title="How far the largest petal spreads"
+                          value={flowersOpts.big} onChange={e => setFlowers('big', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{flowersOpts.big.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Sway</span>
+                      <div className="prop-control">
+                        <input id="flowers-sway-slider" type="range" min={0} max={1} step={0.05}
+                          title="How far the petals hook round"
+                          value={flowersOpts.sway} onChange={e => setFlowers('sway', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{flowersOpts.sway.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Off centre</span>
+                      <div className="prop-control">
+                        <input id="flowers-offset-slider" type="range" min={0} max={1} step={0.05}
+                          title="How far the eye sits from the middle of the tile"
+                          value={flowersOpts.offset} onChange={e => setFlowers('offset', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{flowersOpts.offset.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Ruffle</span>
+                      <div className="prop-control">
+                        <input id="flowers-ruffle-slider" type="range" min={0} max={1} step={0.05}
+                          title="Waves along the petal edges"
+                          value={flowersOpts.ruffle} onChange={e => setFlowers('ruffle', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{flowersOpts.ruffle.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Eye</span>
+                      <div className="prop-control">
+                        <button id="flowers-eye-toggle"
+                          className={`toggle-switch${flowersOpts.eye ? ' on' : ''}`}
+                          onClick={() => setFlowers('eye', v => !v)}
+                          aria-label="Toggle eye" />
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Facing</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          {[['vary', 'Vary'], ['same', 'Same way']].map(([k, label]) => (
+                            <button key={k} id={`flowers-turn-${k}`} className={flowersOpts.turn === k ? 'active' : ''}
+                              onClick={() => setFlowers('turn', k)}>{label}</button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    {flowersOpts.turn === 'vary' && (
+                      <div className="prop-row">
+                        <span className="prop-label">Reshuffle</span>
+                        <div className="prop-control">
+                          <button id="flowers-reshuffle" className="action-btn" title="Turn the flowers another way"
+                            onClick={() => setFlowers('seed', s => s + 1)}>Reshuffle</button>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {isLeaves && (
+                  <>
+                    <div className="prop-row">
+                      <span className="prop-label">Layout</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          {[['inflated', 'Inflated'], ['rosette', 'Rosette'], ['sprig', 'Sprig'], ['single', 'Single'], ['auto', 'Mixed']].map(([k, label]) => (
+                            <button key={k} id={`leaves-layout-${k}`} className={leavesOpts.layout === k ? 'active' : ''}
+                              onClick={() => setLeaves('layout', k)}>{label}</button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Edge</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          {[['smooth', 'Smooth'], ['toothed', 'Toothed'], ['lobed', 'Lobed']].map(([k, label]) => (
+                            <button key={k} id={`leaves-edge-${k}`} className={leavesOpts.edge === k ? 'active' : ''}
+                              onClick={() => setLeaves('edge', k)}>{label}</button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Size</span>
+                      <div className="prop-control">
+                        <input id="leaves-size-slider" type="range" min={0.4} max={1} step={0.02}
+                          title="How wide the leaves grow in the room they have"
+                          value={leavesOpts.size} onChange={e => setLeaves('size', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{leavesOpts.size.toFixed(2)}</span>
+                    </div>
+                    {leavesOpts.layout === 'inflated' && (
+                      <>
+                        <div className="prop-row">
+                          <span className="prop-label">Inlets</span>
+                          <div className="prop-control">
+                            <input id="leaves-inlets-slider" type="range" min={0} max={1} step={0.05}
+                              title="How far the inlets push in towards the midrib"
+                              value={leavesOpts.inlets} onChange={e => setLeaves('inlets', Number(e.target.value))} />
+                          </div>
+                          <span className="prop-value">{leavesOpts.inlets.toFixed(2)}</span>
+                        </div>
+                        <div className="prop-row">
+                          <span className="prop-label">Inlet width</span>
+                          <div className="prop-control">
+                            <input id="leaves-mouth-slider" type="range" min={0} max={1} step={0.05}
+                              title="How wide the inlets are"
+                              value={leavesOpts.mouth} onChange={e => setLeaves('mouth', Number(e.target.value))} />
+                          </div>
+                          <span className="prop-value">{leavesOpts.mouth.toFixed(2)}</span>
+                        </div>
+                        <div className="prop-row">
+                          <span className="prop-label">Round ends</span>
+                          <div className="prop-control">
+                            <button id="leaves-drops-toggle"
+                              className={`toggle-switch${leavesOpts.drops ? ' on' : ''}`}
+                              onClick={() => setLeaves('drops', v => !v)}
+                              aria-label="Toggle round inlet ends" />
+                          </div>
+                        </div>
+                      </>
+                    )}
+                    <div className="prop-row">
+                      <span className="prop-label">Sway</span>
+                      <div className="prop-control">
+                        <input id="leaves-sway-slider" type="range" min={0} max={1} step={0.05}
+                          title="How far the midrib leans, or the inlets curve"
+                          value={leavesOpts.sway} onChange={e => setLeaves('sway', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{leavesOpts.sway.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Veins</span>
+                      <div className="prop-control">
+                        <button id="leaves-veins-toggle"
+                          className={`toggle-switch${leavesOpts.veins ? ' on' : ''}`}
+                          onClick={() => setLeaves('veins', v => !v)}
+                          aria-label="Toggle veins" />
+                      </div>
+                    </div>
+                    {leavesOpts.layout !== 'inflated' && (
+                    <div className="prop-row">
+                      <span className="prop-label">Berries</span>
+                      <div className="prop-control">
+                        <button id="leaves-berries-toggle"
+                          className={`toggle-switch${leavesOpts.berries ? ' on' : ''}`}
+                          onClick={() => setLeaves('berries', v => !v)}
+                          aria-label="Toggle berries" />
+                      </div>
+                    </div>
+                    )}
+                  </>
+                )}
+
+                {isNouveau && (
+                  <>
+                    <div className="prop-row">
+                      <span className="prop-label">Fill</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          {[['both', 'Both'], ['curves', 'Curves'], ['plants', 'Plants']].map(([k, label]) => (
+                            <button key={k} id={`nouveau-fill-${k}`} className={nouveauOpts.fill === k ? 'active' : ''}
+                              onClick={() => setNouveau('fill', k)}>{label}</button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    {nouveauOpts.fill !== 'curves' && (
+                    <div className="prop-row">
+                      <span className="prop-label">Plant</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          {[['flower', 'Flower'], ['tulip', 'Tulip'], ['leaf', 'Leaf'], ['mixed', 'Mixed']].map(([k, label]) => (
+                            <button key={k} id={`nouveau-plant-${k}`} className={nouveauOpts.plant === k ? 'active' : ''}
+                              onClick={() => setNouveau('plant', k)}>{label}</button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    )}
+                    {nouveauOpts.fill === 'both' && (
+                    <div className="prop-row">
+                      <span className="prop-label">Plants in</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          {[['auto', 'Auto'], ['small', 'Small'], ['large', 'Large']].map(([k, label]) => (
+                            <button key={k} id={`nouveau-where-${k}`} className={nouveauOpts.where === k ? 'active' : ''}
+                              onClick={() => setNouveau('where', k)}>{label}</button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    )}
+                    {nouveauOpts.fill !== 'plants' && (
+                      <>
+                    <div className="prop-row">
+                      <span className="prop-label">Curves</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          {[['coil', 'Pointed'], ['flow', 'Flowing']].map(([k, label]) => (
+                            <button key={k} id={`nouveau-curve-${k}`} className={nouveauOpts.curve === k ? 'active' : ''}
+                              onClick={() => setNouveau('curve', k)}>{label}</button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Flow</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          {[['mirror', 'Mirrored'], ['pin', 'Pinwheel']].map(([k, label]) => (
+                            <button key={k} id={`nouveau-flow-${k}`} className={nouveauOpts.flow === k ? 'active' : ''}
+                              onClick={() => setNouveau('flow', k)}>{label}</button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    {nouveauOpts.curve === 'flow' && (
+                    <div className="prop-row">
+                      <span className="prop-label">Strands</span>
+                      <div className="prop-control">
+                        <input id="nouveau-strands-slider" type="range" min={1} max={7} step={1}
+                          title="Curves on each side of an edge"
+                          value={nouveauOpts.strands} onChange={e => setNouveau('strands', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{nouveauOpts.strands}</span>
+                    </div>
+                    )}
+                    <div className="prop-row">
+                      <span className="prop-label">Weight</span>
+                      <div className="prop-control">
+                        <input id="nouveau-weight-slider" type="range" min={0.25} max={0.85} step={0.01}
+                          title="How much of the tile the curves cover"
+                          value={nouveauOpts.weight} onChange={e => setNouveau('weight', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{nouveauOpts.weight.toFixed(2)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Curl</span>
+                      <div className="prop-control">
+                        <input id="nouveau-curl-slider" type="range" min={0.2} max={1.8} step={0.05}
+                          title="How tightly the curves coil"
+                          value={nouveauOpts.curl} onChange={e => setNouveau('curl', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{nouveauOpts.curl.toFixed(2)}</span>
+                    </div>
+                    {nouveauOpts.curve === 'flow' && (
+                    <div className="prop-row">
+                      <span className="prop-label">Spiral</span>
+                      <div className="prop-control">
+                        <input id="nouveau-reach-slider" type="range" min={0.28} max={0.56} step={0.01}
+                          title="How far the coils sit from the corners"
+                          value={nouveauOpts.reach} onChange={e => setNouveau('reach', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{nouveauOpts.reach.toFixed(2)}</span>
+                    </div>
+                    )}
+                    {nouveauOpts.curve === 'flow' && (
+                    <div className="prop-row">
+                      <span className="prop-label">Berries</span>
+                      <div className="prop-control">
+                        <button id="nouveau-berries-toggle"
+                          className={`toggle-switch${nouveauOpts.berries ? ' on' : ''}`}
+                          onClick={() => setNouveau('berries', v => !v)}
+                          aria-label="Toggle berries" />
+                      </div>
+                    </div>
+                    )}
+                    <div className="prop-row">
+                      <span className="prop-label">Centre</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          {[['lily', 'Lily'], ['poppy', 'Poppy'], ['none', 'None']].map(([k, label]) => (
+                            <button key={k} id={`nouveau-bloom-${k}`} className={nouveauOpts.bloom === k ? 'active' : ''}
+                              onClick={() => setNouveau('bloom', k)}>{label}</button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                      </>
+                    )}
                   </>
                 )}
 
@@ -1299,6 +1646,112 @@ export default function App() {
                   </>
                 )}
 
+                {isFlowers && (
+                  <>
+                    <div className="prop-row">
+                      <span className="prop-label">Colours</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          {[['blush', 'Blush'], ['narcissus', 'Narcissus'], ['iris', 'Iris'], ['sage', 'Sage'], ['ink', 'Ink'], ['tiles', 'Tiles']].map(([k, label]) => (
+                            <button key={k} id={`flowers-scheme-${k}`} className={flowersOpts.scheme === k ? 'active' : ''}
+                              onClick={() => setFlowers('scheme', k)}>{label}</button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Line</span>
+                      <div className="prop-control">
+                        <input id="flowers-weight-slider" type="range" min={0.01} max={0.1} step={0.005}
+                          title="Width of the leading between petals"
+                          value={flowersOpts.weight} onChange={e => setFlowers('weight', Number(e.target.value))} />
+                      </div>
+                      <span className="prop-value">{flowersOpts.weight.toFixed(3)}</span>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Light rim</span>
+                      <div className="prop-control">
+                        <button id="flowers-rim-toggle"
+                          className={`toggle-switch${flowersOpts.rim ? ' on' : ''}`}
+                          onClick={() => setFlowers('rim', v => !v)}
+                          aria-label="Toggle light rim" />
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {isLeaves && (
+                  <>
+                    <div className="prop-row">
+                      <span className="prop-label">Colours</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          {[['forest', 'Forest'], ['autumn', 'Autumn'], ['glaze', 'Glazed'], ['gold', 'Gold'], ['paper', 'Paper'], ['tiles', 'Tiles']].map(([k, label]) => (
+                            <button key={k} id={`leaves-scheme-${k}`} className={leavesOpts.scheme === k ? 'active' : ''}
+                              onClick={() => setLeaves('scheme', k)}>{label}</button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Line</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          {[['solid', 'Solid'], ['outline', 'Outlined']].map(([k, label]) => (
+                            <button key={k} id={`leaves-style-${k}`} className={leavesOpts.style === k ? 'active' : ''}
+                              onClick={() => setLeaves('style', k)}>{label}</button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Two-tone</span>
+                      <div className="prop-control">
+                        <button id="leaves-shade-toggle"
+                          className={`toggle-switch${leavesOpts.shade ? ' on' : ''}`}
+                          onClick={() => setLeaves('shade', v => !v)}
+                          aria-label="Toggle two-tone" />
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Ground</span>
+                      <div className="prop-control">
+                        <button id="leaves-ground-toggle"
+                          className={`toggle-switch${leavesOpts.ground ? ' on' : ''}`}
+                          onClick={() => setLeaves('ground', v => !v)}
+                          aria-label="Toggle ground" />
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {isNouveau && (
+                  <>
+                    <div className="prop-row">
+                      <span className="prop-label">Colours</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          {[['glaze', 'Glazed'], ['gold', 'Gold'], ['paper', 'Paper'], ['blush', 'Blush'], ['green', 'Green'], ['tiles', 'Tiles']].map(([k, label]) => (
+                            <button key={k} id={`nouveau-scheme-${k}`} className={nouveauOpts.scheme === k ? 'active' : ''}
+                              onClick={() => setNouveau('scheme', k)}>{label}</button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="prop-row">
+                      <span className="prop-label">Line</span>
+                      <div className="prop-control">
+                        <div className="seg-ctrl">
+                          {[['solid', 'Solid'], ['outline', 'Outlined']].map(([k, label]) => (
+                            <button key={k} id={`nouveau-style-${k}`} className={nouveauOpts.style === k ? 'active' : ''}
+                              onClick={() => setNouveau('style', k)}>{label}</button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                )}
+
                 {isArabesque && (
                   <>
                     <div className="prop-row">
@@ -1339,7 +1792,7 @@ export default function App() {
                   </>
                 )}
 
-                {!isAnyTruchet && !isEdgeTruchet && !isKufic && !isKnot && !isArabesque && (
+                {!isAnyTruchet && !isEdgeTruchet && !isKufic && !isKnot && !isArabesque && !isNouveau && !isLeaves && !isFlowers && (
                   <>
                     {!isCeltic && (
                       <div className="prop-row">
@@ -1651,7 +2104,16 @@ export default function App() {
                     {cutPaper && isArabesque && showMotif && (
                       <div className="empty-hint">Arabesque cuts the ink as paper; the ground between the stems is cut away</div>
                     )}
-                    {cutPaper && !((isKufic || isArabesque) && showMotif) && (
+                    {cutPaper && isNouveau && showMotif && (
+                      <div className="empty-hint">Nouveau cuts the curves and petals out; the ground is the paper, in one piece</div>
+                    )}
+                    {cutPaper && isFlowers && showMotif && (
+                      <div className="empty-hint">Every petal is cut out; the lines between them are the paper, so set Line wide enough to hold</div>
+                    )}
+                    {cutPaper && isLeaves && showMotif && (
+                      <div className="empty-hint">Leaves are cut out of the ground, in one piece; with veins on, each keeps a strip of paper for its midrib</div>
+                    )}
+                    {cutPaper && !((isKufic || isArabesque || isNouveau || isLeaves || isFlowers) && showMotif) && (
                       <>
                         <div className="prop-row prop-row-sub">
                           <span className="prop-label">Width</span>

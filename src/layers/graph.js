@@ -5,7 +5,7 @@
 // reads from: from = { node, port }. Nodes have named outputs:
 //
 //   Tiling, Subtiling         → Tiles, Edges (the tile outlines as strands)
-//   Hankin / Celtic / Edges / Kufic / Knotwork / Arabesque → Strands, Gaps, Centres, Bands (faces)
+//   Hankin / Celtic / Edges / Kufic / Knotwork / Arabesque / Nouveau / Leaves / Flowers → Strands, Gaps, Centres, Bands (faces)
 //   fills, outlines, cut paper → nothing (they only paint)
 //
 // Gaps, Centres and Bands (the shapes inside the bands, empty for thin
@@ -23,10 +23,10 @@ import { LAYER_UI, defaultParams } from './catalogue.js'
 
 const DEG = Math.PI / 180
 
-export const MOTIF_LAYERS = ['hankin', 'celtic', 'edge', 'kufic', 'knot', 'arabesque']
+export const MOTIF_LAYERS = ['hankin', 'celtic', 'edge', 'kufic', 'knot', 'arabesque', 'nouveau', 'leaves', 'flowers']
 
 // The node types the editor offers, in menu order.
-export const GRAPH_LAYERS = ['subtile', 'hankin', 'celtic', 'edge', 'kufic', 'knot', 'arabesque', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'guides', 'cut-paper']
+export const GRAPH_LAYERS = ['subtile', 'hankin', 'celtic', 'edge', 'kufic', 'knot', 'arabesque', 'nouveau', 'leaves', 'flowers', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'guides', 'cut-paper']
 
 export const TYPE_LABEL = { tiles: 'Tiles', strands: 'Strands', faces: 'Shapes', paint: 'Paint', region: 'Paint', none: '' }
 
@@ -315,6 +315,41 @@ export const GRAPH_PRESETS = [
     ['tiles'],
     ['arabesque', { ink: 'gold', ground: 'dark', stem: 0.5 }, 0, 'tiles'],
     ['bevel', { finish: 'gilt' }, 1, 'bands'],
+  ]) },
+  { id: 'nouveau-gilt', label: 'Gilt whiplash', make: () => chain([
+    ['tiles'],
+    ['nouveau', { curve: 'flow', fill: 'curves', scheme: 'green', style: 'solid', gapMargin: 0 }, 0, 'tiles'],
+    ['bevel', { finish: 'gilt' }, 1, 'bands'],
+  ]) },
+  { id: 'nouveau-tile', label: 'Glazed whiplash tile', make: () => chain([
+    ['tiles'],
+    ['nouveau', { plant: 'tulip' }, 0, 'tiles'],
+    ['bevel', { finish: 'stone', profile: 'pillow', base: false, width: 0.03 }, 1, 'bands'],
+  ]) },
+  { id: 'nouveau-gaps', label: 'Leaves in Hankin gaps', make: () => chain([
+    ['tiles'],
+    ['hankin', { theta: 54 * DEG, thick: true, overlap: true, bandWidth: 0.12, gapMargin: 0.02, color: GOLD }, 0, 'tiles'],
+    ['nouveau', { curve: 'flow', scheme: 'green', style: 'solid', plant: 'leaf', strands: 2 }, 1, 'gaps'],
+  ]) },
+  { id: 'leaves-gaps', label: 'Leaves between Hankin bands', make: () => chain([
+    ['tiles'],
+    ['hankin', { theta: 54 * DEG, thick: true, overlap: true, bandWidth: 0.12, gapMargin: 0.02, color: GOLD }, 0, 'tiles'],
+    ['leaves', { scheme: 'forest' }, 1, 'gaps'],
+  ]) },
+  { id: 'leaves-gilt', label: 'Gilded leaves', make: () => chain([
+    ['tiles'],
+    ['leaves', { scheme: 'gold', veins: false }, 0, 'tiles'],
+    ['bevel', { finish: 'gilt' }, 1, 'bands'],
+  ]) },
+  { id: 'flowers-glazed', label: 'Glazed flower tiles', make: () => chain([
+    ['tiles'],
+    ['flowers', { open: 0.6, scheme: 'iris' }, 0, 'tiles'],
+    ['bevel', { finish: 'stone', profile: 'pillow', base: false, width: 0.03 }, 1, 'bands'],
+  ]) },
+  { id: 'flowers-gaps', label: 'Flowers between Hankin bands', make: () => chain([
+    ['tiles'],
+    ['hankin', { theta: 54 * DEG, thick: true, overlap: true, bandWidth: 0.12, gapMargin: 0.02, color: GOLD }, 0, 'tiles'],
+    ['flowers', { scheme: 'narcissus', open: 0.4, weight: 0.03 }, 1, 'gaps'],
   ]) },
   { id: 'subtile-penrose', label: 'Decagons on Penrose', make: () => chain([
     ['tiles', { config: 'penrose' }],

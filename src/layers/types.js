@@ -93,7 +93,8 @@ function sampleBezier(B, steps = BEZIER_STEPS) {
 // bands: optional function returning { spines, stopAt } for band faces (see
 // bands.js): the band centrelines as drawn after the weave (cut short under
 // other bands) and how far such a cut end sits from the over band's
-// centreline. Thin strands have no bands.
+// centreline. Strands whose width varies (Nouveau) also return `faces`, the
+// finished band faces, which are used as they are. Thin strands have no bands.
 export function makeStrands({
   under = [], over = [], center = [], polylines = [], beziers = [], dots = [],
   halfWidth = 0, source = null, centreline = null, refLen = null, bands = null, cutLines = null,

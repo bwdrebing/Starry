@@ -1198,6 +1198,193 @@ test.describe('arabesque fill', () => {
   })
 })
 
+// ── Art nouveau fill ────────────────────────────────────────────────────────
+
+// Whiplash curves and tile-fitted plants (src/nouveau.js). No randomness, so
+// pixel baselines work.
+async function nouveau(page, tiling) {
+  await page.goto('/')
+  await waitForRender(page)
+  await selectTiling(page, tiling)
+  await openTab(page, 1)
+  await page.locator('#motif-nouveau').click()
+  await page.waitForTimeout(300)
+}
+
+test.describe('art nouveau fill', () => {
+  test('Penrose — flowers among flowing curves, gold', async ({ page }) => {
+    await nouveau(page, 'Quasi-periodic: 5-fold (Penrose P3)')
+    await page.locator('#nouveau-curve-flow').click()
+    await openTab(page, 2)
+    await page.locator('#nouveau-scheme-gold').click()
+    await page.locator('#nouveau-style-solid').click()
+    await page.waitForTimeout(200)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('nouveau-penrose-flowers.png')
+  })
+
+  test('4.8.8 — curves only, pinwheel, five strands, on paper', async ({ page }) => {
+    await nouveau(page, '1-Uniform: 4.8² — Truncated Square')
+    await page.locator('#nouveau-fill-curves').click()
+    await page.locator('#nouveau-curve-flow').click()
+    await page.locator('#nouveau-flow-pin').click()
+    await setRange(page, '#nouveau-strands-slider', 5)
+    await setRange(page, '#nouveau-curl-slider', 1.3)
+    await openTab(page, 2)
+    await page.locator('#nouveau-scheme-paper').click()
+    await page.locator('#nouveau-style-solid').click()
+    await page.waitForTimeout(200)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('nouveau-488-curves-paper.png')
+  })
+
+  test('girih — a plant in every tile, outlined', async ({ page }) => {
+    await nouveau(page, 'Girih: Decagons, Hexagons & Bowties')
+    await page.locator('#nouveau-fill-plants').click()
+    await page.locator('#nouveau-plant-mixed').click()
+    await openTab(page, 2)
+    await page.locator('#nouveau-scheme-green').click()
+    await page.locator('#nouveau-style-outline').click()
+    await page.waitForTimeout(200)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('nouveau-girih-plants.png')
+  })
+
+  test('hexagons — tulips, cut paper', async ({ page }) => {
+    await nouveau(page, '1-Uniform: 6³ — Hexagonal')
+    await page.locator('#nouveau-plant-tulip').click()
+    await page.locator('#nouveau-curve-flow').click()
+    await openTab(page, 2)
+    await page.locator('#render-cut').click()
+    await page.waitForTimeout(300)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('nouveau-hex-cut.png')
+  })
+
+  test('squares — pointed coils round flowers, glazed', async ({ page }) => {
+    await nouveau(page, '1-Uniform: 4⁴ — Square')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('nouveau-square-coils.png')
+  })
+
+  test('4.8.8 — pointed coils, pinwheel, cut paper', async ({ page }) => {
+    await nouveau(page, '1-Uniform: 4.8² — Truncated Square')
+    await page.locator('#nouveau-fill-curves').click()
+    await page.locator('#nouveau-flow-pin').click()
+    await openTab(page, 2)
+    await page.locator('#render-cut').click()
+    await page.waitForTimeout(300)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('nouveau-488-coils-cut.png')
+  })
+})
+
+// ── Leaves fill ─────────────────────────────────────────────────────────────
+
+test.describe('leaves fill', () => {
+  const leaves = async (page, tiling) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, tiling)
+    await openTab(page, 1)
+    await page.locator('#motif-leaves').click()
+    await page.waitForTimeout(300)
+  }
+
+  test('Penrose — a leaf in every rhomb', async ({ page }) => {
+    await leaves(page, 'Quasi-periodic: 5-fold (Penrose P3)')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('leaves-penrose.png')
+  })
+
+  test('4.8.8 — toothed rosettes, autumn', async ({ page }) => {
+    await leaves(page, '1-Uniform: 4.8² — Truncated Square')
+    await page.locator('#leaves-layout-rosette').click()
+    await page.locator('#leaves-edge-toothed').click()
+    await openTab(page, 2)
+    await page.locator('#leaves-scheme-autumn').click()
+    await page.waitForTimeout(200)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('leaves-488-autumn.png')
+  })
+
+  test('4.8.8 — one toothed leaf per tile, deep inlets', async ({ page }) => {
+    await leaves(page, '1-Uniform: 4.8² — Truncated Square')
+    await page.locator('#leaves-edge-toothed').click()
+    await setRange(page, '#leaves-inlets-slider', 1)
+    await page.waitForTimeout(200)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('leaves-488-inflated.png')
+  })
+
+  test('triangles — scalloped leaves, round inlet ends', async ({ page }) => {
+    await leaves(page, '1-Uniform: 3⁶ — Triangular')
+    await page.locator('#leaves-edge-lobed').click()
+    await setRange(page, '#leaves-mouth-slider', 0.3)
+    await page.locator('#leaves-drops-toggle').click()
+    await openTab(page, 2)
+    await page.locator('#leaves-scheme-autumn').click()
+    await page.waitForTimeout(200)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('leaves-tri-drops.png')
+  })
+
+  test('hexagons — lobed sprigs, line drawing', async ({ page }) => {
+    await leaves(page, '1-Uniform: 6³ — Hexagonal')
+    await page.locator('#leaves-layout-sprig').click()
+    await page.locator('#leaves-edge-lobed').click()
+    await openTab(page, 2)
+    await page.locator('#leaves-scheme-paper').click()
+    await page.locator('#leaves-style-outline').click()
+    await page.waitForTimeout(200)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('leaves-hex-sprigs.png')
+  })
+
+  test('girih — cut paper', async ({ page }) => {
+    await leaves(page, 'Girih: Decagons, Hexagons & Bowties')
+    await openTab(page, 2)
+    await page.locator('#render-cut').click()
+    await page.waitForTimeout(300)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('leaves-girih-cut.png')
+  })
+})
+
+// ── Flowers fill ────────────────────────────────────────────────────────────
+
+test.describe('flowers fill', () => {
+  const flowers = async (page, tiling) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, tiling)
+    await openTab(page, 1)
+    await page.locator('#motif-flowers').click()
+    await page.waitForTimeout(300)
+  }
+
+  test('hexagons — open iris flowers', async ({ page }) => {
+    await flowers(page, '1-Uniform: 6³ — Hexagonal')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('flowers-hex.png')
+  })
+
+  test('squares — petals filling the tile, blush', async ({ page }) => {
+    await flowers(page, '1-Uniform: 4⁴ — Square')
+    await setRange(page, '#flowers-open-slider', 0)
+    await openTab(page, 2)
+    await page.locator('#flowers-scheme-blush').click()
+    await page.waitForTimeout(200)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('flowers-square-blush.png')
+  })
+
+  test('Penrose — same way up, reshuffle hidden', async ({ page }) => {
+    await flowers(page, 'Quasi-periodic: 5-fold (Penrose P3)')
+    await page.locator('#flowers-reshuffle').click()
+    await page.locator('#flowers-turn-same').click()
+    await expect(page.locator('#flowers-reshuffle')).toHaveCount(0)
+    await openTab(page, 2)
+    await page.locator('#flowers-scheme-narcissus').click()
+    await page.waitForTimeout(200)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('flowers-penrose-same.png')
+  })
+
+  test('4.8.8 — cut paper', async ({ page }) => {
+    await flowers(page, '1-Uniform: 4.8² — Truncated Square')
+    await openTab(page, 2)
+    await page.locator('#render-cut').click()
+    await page.waitForTimeout(300)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('flowers-488-cut.png')
+  })
+})
+
 test.describe('tiling menu thumbnails', () => {
   // Thumbnails render in the background (one per task) and are cached, so
   // reopening the Tiling tab redraws them from the cache straight away.
@@ -1362,6 +1549,63 @@ test.describe('layer graph editor', () => {
     await selectTiling(page, 'Girih: Decagons, Hexagons & Bowties')
     await pickPreset(page, 'arabesque-gilt')
     expect(await canvasSnapshot(page)).toMatchSnapshot('stack-girih-arabesque-gilt.png')
+  })
+
+  test('4.8.8 — gilt whiplash: every strand bevelled at its own width', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await pickPreset(page, 'nouveau-gilt')
+    await expect(page.locator(`${CANVAS}[data-engine="layers"]`)).toHaveCount(1)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-488-nouveau-gilt.png')
+  })
+
+  test('hexagons — glazed whiplash tile: coils and tulips lit in relief', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 6³ — Hexagonal')
+    await pickPreset(page, 'nouveau-tile')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-hex-nouveau-tile.png')
+  })
+
+  test('girih — art nouveau leaves in the gaps between Hankin bands', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Girih: Decagons, Hexagons & Bowties')
+    await pickPreset(page, 'nouveau-gaps')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-girih-nouveau-gaps.png')
+  })
+
+  test('girih — leaves in the gaps between Hankin bands', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Girih: Decagons, Hexagons & Bowties')
+    await pickPreset(page, 'leaves-gaps')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-girih-leaves-gaps.png')
+  })
+
+  test('4.8.8 — gilded leaves, folded along the midrib', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 4.8² — Truncated Square')
+    await pickPreset(page, 'leaves-gilt')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-488-leaves-gilt.png')
+  })
+
+  test('hexagons — glazed flower tiles', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, '1-Uniform: 6³ — Hexagonal')
+    await pickPreset(page, 'flowers-glazed')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-hex-flowers-glazed.png')
+  })
+
+  test('girih — flowers in the gaps between Hankin bands', async ({ page }) => {
+    await page.goto('/')
+    await waitForRender(page)
+    await selectTiling(page, 'Girih: Decagons, Hexagons & Bowties')
+    await pickPreset(page, 'flowers-gaps')
+    expect(await canvasSnapshot(page)).toMatchSnapshot('stack-girih-flowers-gaps.png')
   })
 
   test('girih — Hankin in the gaps between Hankin bands', async ({ page }) => {

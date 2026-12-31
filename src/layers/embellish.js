@@ -37,7 +37,7 @@ export const echoLayer = {
 function splitFacet(f, step) {
   const L = Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1])
   const k = Math.max(1, Math.min(12, Math.round(L / step)))
-  if (k === 1) return [f]
+  if (k === 1 || f.whole) return [f]
   const [a, b, c, d] = f.pts   // a, b on the spine; d, c on the side line
   const out = []
   for (let i = 0; i < k; i++) {
@@ -59,10 +59,11 @@ export const bevelLayer = {
     const profile = p.profile ?? 'auto'
     const ridges = [], rims = []
     for (const face of f.faces) {
-      if (face.spine && profile !== 'sunk') ridges.push(face)
+      if (face.spine && profile !== 'sunk' && profile !== 'pillow') ridges.push(face)
       else rims.push(face)
     }
-    const flip = profile === 'raised' ? -1 : 1
+    // Pillow: raised, bands too, which otherwise become opaque ridges.
+    const flip = profile === 'raised' || profile === 'pillow' ? -1 : 1
     return {
       refLen: R,
       bases: p.base === false ? [] : rims.map(f => f.pts),

@@ -123,6 +123,62 @@ export const LAYER_UI = {
       { key: 'ground', label: 'Ground', type: 'select', options: [['cream', 'Cream'], ['dark', 'Dark'], ['tiles', 'Tiles'], ['none', 'None']], default: 'cream', when: p => p.look !== 'outline' },
     ],
   },
+  'nouveau': {
+    label: 'Art nouveau', input: 'tiles', output: 'strands',
+    hint: 'Whiplash curves that fill every tile, as pointed three-cornered coils or flowing strands, round flowers and leaves drawn to fit their tile.',
+    params: [
+      { key: 'fill', label: 'Fill', type: 'select', options: [['both', 'Both'], ['curves', 'Curves'], ['plants', 'Plants']], default: 'both' },
+      { key: 'plant', label: 'Plant', type: 'select', options: [['flower', 'Flower'], ['tulip', 'Tulip'], ['leaf', 'Leaf'], ['mixed', 'Mixed']], default: 'flower', when: p => p.fill !== 'curves' },
+      { key: 'where', label: 'Plants in', type: 'select', options: [['auto', 'Auto'], ['small', 'Small tiles'], ['large', 'Large tiles']], default: 'auto', when: p => (p.fill ?? 'both') === 'both' },
+      { key: 'curve', label: 'Curves', type: 'select', options: [['coil', 'Pointed'], ['flow', 'Flowing']], default: 'coil', when: p => p.fill !== 'plants' },
+      { key: 'flow', label: 'Flow', type: 'select', options: [['mirror', 'Mirrored'], ['pin', 'Pinwheel']], default: 'mirror', when: p => p.fill !== 'plants' },
+      { key: 'strands', label: 'Strands', type: 'range', min: 1, max: 7, step: 1, default: 3, when: p => p.fill !== 'plants' && p.curve === 'flow' },
+      { key: 'weight', label: 'Weight', type: 'range', min: 0.25, max: 0.85, step: 0.01, default: 0.62, when: p => p.fill !== 'plants' },
+      { key: 'curl', label: 'Curl', type: 'range', min: 0.2, max: 1.8, step: 0.05, default: 1, when: p => p.fill !== 'plants' },
+      { key: 'reach', label: 'Spiral', type: 'range', min: 0.28, max: 0.56, step: 0.01, default: 0.42, when: p => p.fill !== 'plants' && p.curve === 'flow' },
+      { key: 'berries', label: 'Berries', type: 'toggle', default: true, when: p => p.fill !== 'plants' && p.curve === 'flow' },
+      { key: 'bloom', label: 'Centre', type: 'select', options: [['lily', 'Lily'], ['poppy', 'Poppy'], ['none', 'None']], default: 'lily', when: p => p.fill !== 'plants' },
+      { key: 'scheme', label: 'Colours', type: 'select', options: [['glaze', 'Glazed'], ['gold', 'Gold'], ['paper', 'Paper'], ['blush', 'Blush'], ['green', 'Green'], ['tiles', 'Tiles']], default: 'glaze' },
+      { key: 'style', label: 'Line', type: 'select', options: [['solid', 'Solid'], ['outline', 'Outlined']], default: 'outline' },
+    ],
+  },
+  'leaves': {
+    label: 'Leaves', input: 'tiles', output: 'strands',
+    hint: 'Leaves drawn to fit every tile: one leaf blown up to its edges with deep inlets, one into each corner, a sprig, or a single leaf. Ground off lays them over other layers.',
+    params: [
+      { key: 'layout', label: 'Layout', type: 'select', options: [['inflated', 'Inflated'], ['rosette', 'Rosette'], ['sprig', 'Sprig'], ['single', 'Single'], ['auto', 'Mixed']], default: 'inflated' },
+      { key: 'edge', label: 'Edge', type: 'select', options: [['smooth', 'Smooth'], ['toothed', 'Toothed'], ['lobed', 'Lobed']], default: 'smooth' },
+      { key: 'size', label: 'Size', type: 'range', min: 0.4, max: 1, step: 0.02, default: 0.94 },
+      { key: 'inlets', label: 'Inlets', type: 'range', min: 0, max: 1, step: 0.05, default: 0.75, when: p => (p.layout ?? 'inflated') === 'inflated' },
+      { key: 'mouth', label: 'Inlet width', type: 'range', min: 0, max: 1, step: 0.05, default: 0.45, when: p => (p.layout ?? 'inflated') === 'inflated' },
+      { key: 'drops', label: 'Round ends', type: 'toggle', default: false, when: p => (p.layout ?? 'inflated') === 'inflated' },
+      { key: 'sway', label: 'Sway', type: 'range', min: 0, max: 1, step: 0.05, default: 0.35 },
+      { key: 'veins', label: 'Veins', type: 'toggle', default: true },
+      { key: 'berries', label: 'Berries', type: 'toggle', default: true, when: p => (p.layout ?? 'inflated') !== 'inflated' },
+      { key: 'scheme', label: 'Colours', type: 'select', options: [['forest', 'Forest'], ['autumn', 'Autumn'], ['glaze', 'Glazed'], ['gold', 'Gold'], ['paper', 'Paper'], ['tiles', 'Tiles']], default: 'forest' },
+      { key: 'style', label: 'Line', type: 'select', options: [['solid', 'Solid'], ['outline', 'Outlined']], default: 'solid' },
+      { key: 'shade', label: 'Two-tone', type: 'toggle', default: true },
+      { key: 'ground', label: 'Ground', type: 'toggle', default: true },
+    ],
+  },
+  'flowers': {
+    label: 'Flowers', input: 'tiles', output: 'strands',
+    hint: 'One off-centre flower per tile whose petals share out the whole tile, with leading between them like cloisonné.',
+    params: [
+      { key: 'petals', label: 'Petals (0 = auto)', type: 'range', min: 0, max: 9, step: 1, default: 0 },
+      { key: 'open', label: 'Open', type: 'range', min: 0, max: 1, step: 0.05, default: 0.6 },
+      { key: 'big', label: 'Big petal', type: 'range', min: 0, max: 1, step: 0.05, default: 0.6 },
+      { key: 'sway', label: 'Sway', type: 'range', min: 0, max: 1, step: 0.05, default: 0.6 },
+      { key: 'offset', label: 'Off centre', type: 'range', min: 0, max: 1, step: 0.05, default: 0.5 },
+      { key: 'ruffle', label: 'Ruffle', type: 'range', min: 0, max: 1, step: 0.05, default: 0.4 },
+      { key: 'eye', label: 'Eye', type: 'toggle', default: true },
+      { key: 'turn', label: 'Facing', type: 'select', options: [['vary', 'Vary'], ['same', 'Same way']], default: 'vary' },
+      { key: 'seed', label: 'Seed', type: 'range', min: 1, max: 50, step: 1, default: 1 },
+      { key: 'scheme', label: 'Colours', type: 'select', options: [['blush', 'Blush'], ['narcissus', 'Narcissus'], ['iris', 'Iris'], ['sage', 'Sage'], ['ink', 'Ink'], ['tiles', 'Tiles']], default: 'iris' },
+      { key: 'weight', label: 'Line', type: 'range', min: 0.01, max: 0.1, step: 0.005, default: 0.04 },
+      { key: 'rim', label: 'Light rim', type: 'toggle', default: true },
+    ],
+  },
   'tile-edges': {
     label: 'Tile edges as strands', input: 'tiles', output: 'strands',
     hint: 'Treats the tile outlines as lines, e.g. for cut paper.',
@@ -168,7 +224,7 @@ export const LAYER_UI = {
     hint: 'Carved stone or gold leaf, lit from the top left. Bands become ridges; gaps sink in.',
     params: [
       { key: 'finish', label: 'Finish', type: 'select', options: [['stone', 'Stone'], ['gilt', 'Gilt']], default: 'stone' },
-      { key: 'profile', label: 'Profile', type: 'select', options: [['auto', 'Auto'], ['sunk', 'Sunk'], ['raised', 'Raised']], default: 'auto' },
+      { key: 'profile', label: 'Profile', type: 'select', options: [['auto', 'Auto'], ['sunk', 'Sunk'], ['raised', 'Raised'], ['pillow', 'Pillow']], default: 'auto' },
       { key: 'width', label: 'Rim', type: 'range', min: 0.02, max: 0.3, step: 0.005, default: 0.07 },
       { key: 'base', label: 'Ground', type: 'toggle', default: true },
     ],
@@ -193,7 +249,7 @@ export const LAYER_UI = {
   },
 }
 
-export const ADDABLE = ['guides', 'hankin', 'celtic', 'edge', 'kufic', 'knot', 'arabesque', 'tile-edges', 'arrange', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'faces-to-tiles', 'cut-paper']
+export const ADDABLE = ['guides', 'hankin', 'celtic', 'edge', 'kufic', 'knot', 'arabesque', 'nouveau', 'leaves', 'flowers', 'tile-edges', 'arrange', 'face-fill', 'face-outline', 'echo', 'bevel', 'band-pattern', 'faces-to-tiles', 'cut-paper']
 
 let counter = 0
 const newId = layer => `${layer}-${Date.now().toString(36)}-${(counter++).toString(36)}`
