@@ -27,7 +27,7 @@ export function leavesStrands(tiles, p) {
     bands: () => ({
       spines: g.leaves.map(l => l.rib), stopAt: widths[widths.length >> 1] ?? g.ref * 0.1,
       faces: [
-        ...g.leaves.map((l, i) => face(outlines[i], { spine: l.rib, halfWidth: l.widest, left: l.left, right: l.right })),
+        ...g.leaves.map((l, i) => face(outlines[i], { spine: l.rib, halfWidth: l.widest, left: l.left, right: l.right, halves: l.blade })),
         ...g.stems.map(s => face(s)),
       ],
     }),

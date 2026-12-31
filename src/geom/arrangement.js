@@ -232,17 +232,28 @@ export function facesFromSegments(segs, eps = 1e-3) {
 // shifted edges are noded against each other and only the cells that really
 // are d away from the outline are kept.
 export function insetRegions(pts, d, eps = 1e-3) {
-  const out = insetOnce(pts, d, eps)
-  if (out.length || pts.length < 3) return out
+  let best = insetOnce(pts, d, eps)
+  if (pts.length < 3 || !(d > 0)) return best
   // Snapping can, rarely, join the wrong points of a finely sampled outline and
-  // lose the face. A shape this roomy can't be empty, so try other tolerances.
-  const around = pts.reduce((s, p, i) => { const q = pts[(i + 1) % pts.length]; return s + Math.hypot(q[0] - p[0], q[1] - p[1]) }, 0)
-  if (signedArea(pts) < around * d * 0.5) return out
-  for (const k of [0.23, 0.07, 3]) {
-    const again = insetOnce(pts, d, eps * k)
-    if (again.length) return again
+  // lose the face or part of it. An inset takes at most d times the outline's
+  // length, plus a wedge at each corner that turns outwards, so when more is
+  // missing try other tolerances and keep the fullest result.
+  let around = 0, turn = 0
+  pts.forEach((p, i) => {
+    const q = pts[(i + 1) % pts.length], r = pts[(i + 2) % pts.length]
+    around += Math.hypot(q[0] - p[0], q[1] - p[1])
+    const ux = q[0] - p[0], uy = q[1] - p[1], vx = r[0] - q[0], vy = r[1] - q[1]
+    turn += Math.max(0, -Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy))
+  })
+  const least = signedArea(pts) - around * d - turn * d * d * 0.5
+  const total = l => l.reduce((s, f) => s + signedArea(f), 0)
+  let got = total(best)
+  for (const k of [0.23, 0.07, 3, 10]) {
+    if (got >= least * 0.98 - d * d) break
+    const again = insetOnce(pts, d, eps * k), a = total(again)
+    if (a > got) { best = again; got = a }
   }
-  return out
+  return best
 }
 
 function insetOnce(pts, d, eps) {

@@ -197,6 +197,12 @@ export function bandFaces(spines, h, { eps = 1e-3, stopAt = h } = {}) {
 export function bandFacets(face) {
   const { spine, left, right } = face
   const out = []
+  // Sides that don't follow the spine station by station (leaves with inlets)
+  // make one facet each.
+  if (face.halves) {
+    const a = spine[0], b = spine[spine.length - 1], d = unit(sub(b, a)), nrm = [-d[1], d[0]]
+    return [{ pts: left, normal: nrm, a, b, whole: true }, { pts: right, normal: mul(nrm, -1), a, b, whole: true }]
+  }
   for (let k = 0; k + 1 < spine.length; k++) {
     const a = spine[k], b = spine[k + 1]
     const d = unit(sub(b, a))

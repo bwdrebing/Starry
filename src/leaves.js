@@ -5,12 +5,14 @@
 // it and smoothed, is the leaf's half-width there, so a leaf swells wherever
 // its cell leaves room and both halves follow their own side.
 //
+//   • Inflated — one leaf as large as the tile with deep inlets, in
+//     leafBlade.js. The rest are for the other layouts.
 //   • Rosette — a leaf from the middle into every corner. Neighbours split
 //     the outline halfway between their corners.
 //   • Sprig — a stem up the tile's mirror axis with pairs of leaves and one at
 //     the top. Slanted cuts between the pairs make the cells.
 //   • Single — one leaf along the axis, as wide as the tile.
-//   • Auto — Single for long tiles, Rosette for the rest.
+//   • Mixed (auto) — Single for long tiles, Rosette for the rest.
 //
 // Edges are smooth, toothed or lobed; teeth and lobes only take away, so a
 // leaf never leaves its cell. There is no randomness.
@@ -20,10 +22,11 @@ import { boundaryEdges, buildCutRegion } from './cutPaper.js'
 import { add, sub, scale, norm, dot, cross, dist, lerp, centroid, signedArea, pointInPolygon, distToBoundary, insetPolygon, thinTogether } from './geom/index.js'
 import { tileFill } from './palette.js'
 import { plantBase } from './nouveauPlants.js'
+import { growBlade } from './leafBlade.js'
 import { fillOp, strokeOp, loop, renderCanvas, renderSVG } from './layers/paint.js'
 
 export const LEAVES_DEFAULTS = {
-  layout: 'auto', edge: 'smooth', size: 0.94, sway: 0.35, veins: true, shade: true, berries: true,
+  layout: 'inflated', edge: 'smooth', size: 0.94, inlets: 0.75, mouth: 0.45, drops: false, sway: 0.35, veins: true, shade: true, berries: true,
   scheme: 'forest', style: 'solid', ground: true,
 }
 
@@ -233,6 +236,15 @@ function sprig(v, E, o) {
   return { leaves, stems: [stem], berries }
 }
 
+// One leaf as large as the tile, with inlets.
+function inflated(v, E, o) {
+  const b = growBlade(v, E, E * (GAP * 0.8 + (1 - o.size) * 0.25), o)
+  if (!b) return null
+  const w = b.unit * 0.013
+  const veins = o.veins ? b.veins.map(q => taper(q.line, w * q.w)) : []
+  return { leaves: [{ ...b, veins, blade: true }], stems: [taper(b.stem, b.stemW)], berries: [] }
+}
+
 function drawTile(v, o) {
   const n = v.length, C = centroid(v), area = Math.abs(signedArea(v))
   const mean = v.reduce((a, p, i) => a + dist(p, v[(i + 1) % n]), 0) / n
@@ -240,8 +252,9 @@ function drawTile(v, o) {
   const tips = corners(v), long = stretch(v, C)
   const open = pointInPolygon(C, v)
   const convex = v.every((p, i) => cross(sub(p, v[(i + n - 1) % n]), sub(v[(i + 1) % n], p)) > -1e-3 * area)
-  const kind = o.layout !== 'auto' ? o.layout : tips.length < 3 ? 'single' : long > 1.25 && tips.length < 7 && convex ? 'single' : 'rosette'
   const tone = tips.length <= 3 ? 1 : long > 1.25 ? 0 : tips.length % 4 === 0 && tips.length < 5 ? 0 : 2
+  if (o.layout === 'inflated') { const d = inflated(v, E, o); if (d) return { ...d, tone } }
+  const kind = o.layout !== 'auto' && o.layout !== 'inflated' ? o.layout : tips.length < 3 ? 'single' : long > 1.25 && tips.length < 7 && convex ? 'single' : 'rosette'
   if (!open) return { leaves: [], stems: [], berries: [], tone }
   const d = kind === 'rosette' && tips.length >= 2 ? rosette(v, C, tips, E, o) : kind === 'sprig' ? sprig(v, E, o) : single(v, E, o)
   return { ...d, tone }
@@ -255,7 +268,7 @@ const disc = ({ c, r }) => Array.from({ length: 16 }, (_, i) => [c[0] + r * Math
 // { tiles, leaves: [{ left, right, rib, veins, widest, tone }], stems, berries (outlines), ref }
 export function getLeavesGeometry(shapes, opts) {
   const o = withDefaults(opts)
-  const key = [o.layout, o.edge, o.size, o.sway, o.veins, o.berries].join('|')
+  const key = [o.layout, o.edge, o.size, o.inlets, o.mouth, o.drops, o.sway, o.veins, o.berries].join('|')
   const hit = cache.get(shapes)
   if (hit?.key === key) return hit.geom
   const geom = { tiles: [], leaves: [], stems: [], berries: [], ref: referenceEdgeLength(shapes) }
@@ -276,7 +289,7 @@ export function getLeavesGeometry(shapes, opts) {
     let d = drawn.get(id)
     if (!d) drawn.set(id, d = drawTile(local, o))
     const put = l => l.map(p => add(p, O))
-    for (const l of d.leaves) geom.leaves.push({ left: put(l.left), right: put(l.right), rib: put(l.rib), veins: l.veins.map(put), widest: l.widest, tone: d.tone })
+    for (const l of d.leaves) geom.leaves.push({ left: put(l.left), right: put(l.right), rib: put(l.rib), veins: l.veins.map(put), widest: l.widest, blade: l.blade, tone: d.tone })
     for (const s of d.stems) geom.stems.push(put(s))
     for (const b of d.berries) geom.berries.push(put(disc(b)))
   }
@@ -345,6 +358,14 @@ export function getLeavesCutContours(shapes, opts) {
   const slots = g.leaves.flatMap(l => {
     if (!o.veins) return [leafOutline(l)]
     const strip = Math.min(g.ref * 0.022, l.widest * 0.12)
+    if (l.blade) {
+      // Keep each half off the midrib; the loop closes along it.
+      const a = l.rib[0], d = norm(sub(l.rib[l.rib.length - 1], a)), side = [-d[1], d[0]]
+      return [l.left, l.right].map(e => {
+        const s = dot(sub(e[e.length >> 1], a), side) < 0 ? -1 : 1
+        return e.map(p => { const w = dot(sub(p, a), side) * s; return w < strip ? add(p, scale(side, s * (strip - w))) : p })
+      })
+    }
     const halves = [l.left, l.right].map(e => {
       const far = [], near = []
       e.forEach((p, i) => {
@@ -357,5 +378,7 @@ export function getLeavesCutContours(shapes, opts) {
     })
     return halves.filter(Boolean)
   })
-  return [...sheet, ...slots.map(slot), ...g.stems.map(slot), ...g.berries.map(slot)]
+  // An inflated leaf's stem stays paper: its slot would cut the midrib loose.
+  const stems = o.layout === 'inflated' ? [] : g.stems
+  return [...sheet, ...slots.map(slot), ...stems.map(slot), ...g.berries.map(slot)]
 }

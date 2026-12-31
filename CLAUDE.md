@@ -546,19 +546,34 @@ The rest of this list is the flowing kind, plants and shared plumbing.
 
 ### 6g. Leaves fill (`src/leaves.js`)
 
-Motif → Type → **Leaves**: veined leaves drawn to fit every tile, and nothing
-else (BD: "just fits leaves into each tile").
+Motif → Type → **Leaves**: leaves drawn to fit every tile, and nothing else.
+The default layout is one leaf blown up to the tile's edges with narrow inlets
+running far in, after BD's plates of leaves fitted to squares and pentagons
+(BD on v1, many small leaves: "the leaf sorta inflates to fit the tile but has
+little inlets"). Take the plates' principles, never trace them.
 
-- **Fit** — `growLeaf(base, tip, cell)` measures the distance from the
+- **Inflated** (`src/leafBlade.js`, `growBlade`) — the outline is the inset
+  tile, walked from the stem (`plantBase`'s axis) up both sides to the top. A
+  lobe goes into every convex corner and the top (outlines with many corners
+  share the length evenly), and between lobes the walk turns off into an inlet:
+  a curved channel that tapers to a point, or ends round (`drops`). Two more
+  either side of the stem make the foot notch when the stem sits on an edge.
+  Inlets shorten until enough leaf is left round them; `sound()` then checks
+  that no half crosses itself or leaves the tile, and inlets are narrowed or
+  dropped until it holds. Details scale with the edge length, kept within
+  0.3–0.68 of √area. `left` / `right` do not follow the midrib station by
+  station (`blade: true`), so bevels get one facet per half (`face.halves` in
+  `bandFacets`) and cut paper pushes each half off the midrib.
+- **Other layouts, fit** — `growLeaf(base, tip, cell)` measures the distance from the
   base–tip line to the cell's outline at 41 stations per side, smooths it and
   tapers the ends; that is the half-width, so the two halves follow their own
   side. Teeth and lobes only take width away. Leaves keep `GAP` to the cell.
 - **Layout** — *Rosette* (a leaf from the middle into every corner, cells split
   halfway along the outline), *Sprig* (stem on `plantBase`'s axis, slanted
-  cuts make the cells), *Single*. *Auto* is Single for long tiles (`stretch`
+  cuts make the cells), *Single*. *Mixed* (`auto`) is Single for long tiles (`stretch`
   > 1.25), Rosette for the rest; sprigs on Penrose rhombs looked thin.
 - **Look** — Edge (smooth / toothed / lobed), Size, Sway (midrib leans),
-  Veins, Berries, Two-tone (one half darker), Colours (three leaf colours by
+  Inlets / Inlet width / Round ends (Inflated only), Veins, Berries, Two-tone (one half darker), Colours (three leaf colours by
   tile shape), Line, Ground (off = leaves lie over other layers).
 - **Cut paper** — the ground is the paper. With veins on each leaf is two
   slots with a strip of paper as its midrib; side veins are not cut.
@@ -762,7 +777,7 @@ All state lives in `App`. Key controls:
 | Cells / Width / Breaks / Frame / Symmetric / Glyphs / Reshuffle / Ground / Border | `knotOpts` (`k`, `width`, `breaks`, `frame`, `symmetric`, `vary`, `seed`, `ground`, `border`) | Knotwork fill controls |
 | Scale / Stem / Scrolls / Curl / Spacing / Leaves / Interlace / Symmetry / Glyphs / Reshuffle / Look / Ink / Ground | `arabesqueOpts` (`width`, `stem`, `scrolls`, `curl`, `fill`, `leaves`, `interlace`, `symmetry`, `vary`, `seed`, `look`, `ink`, `ground`) | Arabesque fill controls |
 | Fill / Plant / Plants in / Curves / Flow / Strands / Weight / Curl / Spiral / Berries / Centre / Colours / Line | `nouveauOpts` (`fill`, `plant`, `where`, `curve`, `flow`, `strands`, `weight`, `curl`, `reach`, `berries`, `bloom`, `scheme`, `style`) | Art nouveau fill controls |
-| Layout / Edge / Size / Sway / Veins / Berries / Colours / Line / Two-tone / Ground | `leavesOpts` (`layout`, `edge`, `size`, `sway`, `veins`, `berries`, `scheme`, `style`, `shade`, `ground`) | Leaves fill controls |
+| Layout / Edge / Size / Inlets / Inlet width / Round ends / Sway / Veins / Berries / Colours / Line / Two-tone / Ground | `leavesOpts` (`layout`, `edge`, `size`, `inlets`, `mouth`, `drops`, `sway`, `veins`, `berries`, `scheme`, `style`, `shade`, `ground`) | Leaves fill controls |
 | Petals / Open / Big petal / Sway / Off centre / Ruffle / Eye / Facing / Reshuffle / Colours / Line / Light rim | `flowersOpts` (`petals`, `open`, `big`, `sway`, `offset`, `ruffle`, `eye`, `turn`, `seed`, `scheme`, `weight`, `rim`) | Flowers fill controls |
 | Engine | `engine` | Legacy draw path or the layer engine (identical output) |
 | Layers tab | `layerGraph`, `useStack` | Draw from a node graph of layers instead of the controls |
@@ -835,7 +850,8 @@ Run `npm run test:update` once to create the baseline, then `npm test` on subseq
 | `src/nouveauCoils.js` | Pointed three-cornered coils for the art nouveau fill, and the buds between them |
 | `src/potentialFlow.js` | Ideal-fluid velocity field in a polygon, streamlines |
 | `src/nouveauPlants.js` | Flowers, tulips and leaves drawn to fit a tile |
-| `src/leaves.js` | Leaves fill: leaves grown to the limits of their tile, as rosettes, sprigs or single leaves |
+| `src/leaves.js` | Leaves fill: one inflated leaf per tile, or rosettes, sprigs and single leaves |
+| `src/leafBlade.js` | The inflated leaf: tile outline with lobes, deep inlets, veins |
 | `src/flowers.js` | Flowers fill: stacked petals from an off-centre eye that share out the tile, split into leaded pieces |
 | `src/edgeTruchet.js` | Edge-arc Truchet for any tiling: edge points, matchings, Bézier arcs, ribbons, weave |
 | `src/cutPaper.js` | Cut-paper render: centreline network → one mitred region (planar faces + offset) |

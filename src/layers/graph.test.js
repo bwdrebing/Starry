@@ -261,20 +261,20 @@ describe('layer graph', () => {
     const id = g.nodes.find(n => n.layer === 'leaves').id
     const groups = ops.map(o => o.group)
     expect(groups.lastIndexOf('leaves')).toBeLessThan(groups.indexOf('finish'))
-    expect(byId.get(`${id}~bands`).value.faces.length).toBe(64)
+    expect(byId.get(`${id}~bands`).value.faces.length).toBe(32)   // a leaf and a stem per tile
     // Gaps and Centres are the leaves.
     for (const port of ['gaps', 'centres']) {
       const t = makeNode('tiles'), n = makeNode('leaves'), f = makeNode('face-fill')
       let gg = connect({ nodes: [t, n, f] }, t.id, 'tiles', n.id)
       gg = connect(gg, n.id, port, f.id)
       const { faces } = run(gg).byId.get(`${n.id}~${port}`).value
-      expect(faces.length).toBeGreaterThanOrEqual(64)
-      expect(Math.max(...faces.map(x => x.area))).toBeLessThan(100 * 100 / 4)
+      expect(faces.length).toBeGreaterThanOrEqual(16)
+      expect(Math.max(...faces.map(x => x.area))).toBeLessThan(100 * 100)
     }
     const t = makeNode('tiles'), n = makeNode('leaves'), c = makeNode('cut-paper')
     let gc = connect({ nodes: [t, n, c] }, t.id, 'tiles', n.id)
     gc = connect(gc, n.id, 'strands', c.id)
-    expect(run(gc).byId.get(c.id).value.length).toBeGreaterThan(100)
+    expect(run(gc).byId.get(c.id).value.length).toBeGreaterThanOrEqual(33)   // two halves per tile, and the sheet
     const inGaps = run(GRAPH_PRESETS.find(p => p.id === 'leaves-gaps').make())
     expect(inGaps.ops.some(o => o.group === 'leaves' && o.paths.length)).toBe(true)
     const t2 = makeNode('tiles'), sub = makeNode('subtile'), n2 = makeNode('leaves')

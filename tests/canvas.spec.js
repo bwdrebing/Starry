@@ -1292,11 +1292,31 @@ test.describe('leaves fill', () => {
 
   test('4.8.8 — toothed rosettes, autumn', async ({ page }) => {
     await leaves(page, '1-Uniform: 4.8² — Truncated Square')
+    await page.locator('#leaves-layout-rosette').click()
     await page.locator('#leaves-edge-toothed').click()
     await openTab(page, 2)
     await page.locator('#leaves-scheme-autumn').click()
     await page.waitForTimeout(200)
     expect(await canvasSnapshot(page)).toMatchSnapshot('leaves-488-autumn.png')
+  })
+
+  test('4.8.8 — one toothed leaf per tile, deep inlets', async ({ page }) => {
+    await leaves(page, '1-Uniform: 4.8² — Truncated Square')
+    await page.locator('#leaves-edge-toothed').click()
+    await setRange(page, '#leaves-inlets-slider', 1)
+    await page.waitForTimeout(200)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('leaves-488-inflated.png')
+  })
+
+  test('triangles — scalloped leaves, round inlet ends', async ({ page }) => {
+    await leaves(page, '1-Uniform: 3⁶ — Triangular')
+    await page.locator('#leaves-edge-lobed').click()
+    await setRange(page, '#leaves-mouth-slider', 0.3)
+    await page.locator('#leaves-drops-toggle').click()
+    await openTab(page, 2)
+    await page.locator('#leaves-scheme-autumn').click()
+    await page.waitForTimeout(200)
+    expect(await canvasSnapshot(page)).toMatchSnapshot('leaves-tri-drops.png')
   })
 
   test('hexagons — lobed sprigs, line drawing', async ({ page }) => {

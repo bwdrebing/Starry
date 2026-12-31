@@ -671,7 +671,7 @@ export default function App() {
                         Nouveau
                       </button>
                       <button id="motif-leaves" className={motifType === 'leaves' ? 'active' : ''}
-                        title="Leaves: veined leaves drawn to fit every tile"
+                        title="Leaves: leaves that swell to fill their tile"
                         onClick={() => { setMotifType('leaves'); setSelectedTileIdx(-1); setSelectedTileMeta(null) }}>
                         Leaves
                       </button>
@@ -1002,7 +1002,7 @@ export default function App() {
                       <span className="prop-label">Layout</span>
                       <div className="prop-control">
                         <div className="seg-ctrl">
-                          {[['auto', 'Auto'], ['rosette', 'Rosette'], ['sprig', 'Sprig'], ['single', 'Single']].map(([k, label]) => (
+                          {[['inflated', 'Inflated'], ['rosette', 'Rosette'], ['sprig', 'Sprig'], ['single', 'Single'], ['auto', 'Mixed']].map(([k, label]) => (
                             <button key={k} id={`leaves-layout-${k}`} className={leavesOpts.layout === k ? 'active' : ''}
                               onClick={() => setLeaves('layout', k)}>{label}</button>
                           ))}
@@ -1029,11 +1029,42 @@ export default function App() {
                       </div>
                       <span className="prop-value">{leavesOpts.size.toFixed(2)}</span>
                     </div>
+                    {leavesOpts.layout === 'inflated' && (
+                      <>
+                        <div className="prop-row">
+                          <span className="prop-label">Inlets</span>
+                          <div className="prop-control">
+                            <input id="leaves-inlets-slider" type="range" min={0} max={1} step={0.05}
+                              title="How far the inlets push in towards the midrib"
+                              value={leavesOpts.inlets} onChange={e => setLeaves('inlets', Number(e.target.value))} />
+                          </div>
+                          <span className="prop-value">{leavesOpts.inlets.toFixed(2)}</span>
+                        </div>
+                        <div className="prop-row">
+                          <span className="prop-label">Inlet width</span>
+                          <div className="prop-control">
+                            <input id="leaves-mouth-slider" type="range" min={0} max={1} step={0.05}
+                              title="How wide the inlets are"
+                              value={leavesOpts.mouth} onChange={e => setLeaves('mouth', Number(e.target.value))} />
+                          </div>
+                          <span className="prop-value">{leavesOpts.mouth.toFixed(2)}</span>
+                        </div>
+                        <div className="prop-row">
+                          <span className="prop-label">Round ends</span>
+                          <div className="prop-control">
+                            <button id="leaves-drops-toggle"
+                              className={`toggle-switch${leavesOpts.drops ? ' on' : ''}`}
+                              onClick={() => setLeaves('drops', v => !v)}
+                              aria-label="Toggle round inlet ends" />
+                          </div>
+                        </div>
+                      </>
+                    )}
                     <div className="prop-row">
                       <span className="prop-label">Sway</span>
                       <div className="prop-control">
                         <input id="leaves-sway-slider" type="range" min={0} max={1} step={0.05}
-                          title="How far the midrib leans"
+                          title="How far the midrib leans, or the inlets curve"
                           value={leavesOpts.sway} onChange={e => setLeaves('sway', Number(e.target.value))} />
                       </div>
                       <span className="prop-value">{leavesOpts.sway.toFixed(2)}</span>
@@ -1047,6 +1078,7 @@ export default function App() {
                           aria-label="Toggle veins" />
                       </div>
                     </div>
+                    {leavesOpts.layout !== 'inflated' && (
                     <div className="prop-row">
                       <span className="prop-label">Berries</span>
                       <div className="prop-control">
@@ -1056,6 +1088,7 @@ export default function App() {
                           aria-label="Toggle berries" />
                       </div>
                     </div>
+                    )}
                   </>
                 )}
 
